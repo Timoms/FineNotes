@@ -177,8 +177,12 @@ export interface ToolbarContribution {
   label: string;
   /** A Lucide icon name. */
   icon: string;
-  /** One of the plugin's own commands, run with the notebook view it was tapped in. */
-  action: { command: ContributionId };
+  /**
+   * What a tap does: run one of the plugin's own commands with the notebook
+   * view it was tapped in, or pick one of its drawing tools (a second tap on
+   * the tool in hand opens the tool's options).
+   */
+  action: { command: ContributionId } | { tool: ContributionId };
 }
 
 export interface UiService {
@@ -193,6 +197,152 @@ export interface UiService {
   notice(message: string): void;
 }
 
+/** One saved value of a plugin. Survives restarts and syncs with the vault's settings. */
+export interface ValueStore<T> {
+  get(): T;
+  /**
+   * Save a new value. Throws `InvalidInput` for a value that is not plain
+   * JSON or is too large, and when the saved value could not be decoded
+   * (it is kept as it was rather than overwritten).
+   */
+  set(value: T): Promise<void>;
+  /** Called after every `set`. Ends with the plugin, or when disposed. */
+  subscribe(listener: (value: T) => void): Disposable;
+}
+
+export interface StorageService {
+  /**
+   * The plugin's value under `key` (lowercase letters, digits, `-`, `_`, `.`).
+   * `decode` turns what was saved into a `T` and should repair what it can;
+   * nothing saved yet gives `fallback`.
+   */
+  open<T extends JsonValue>(
+    key: string,
+    fallback: T,
+    decode: (saved: JsonValue) => T,
+  ): Promise<ValueStore<T>>;
+}
+
+/** The host's pen types. Pressure, smoothing and the stroke pipeline stay the host's. */
+export type PenKind = "fountain" | "ball" | "brush" | "calligraphy" | "highlighter";
+
+/** What a drawing tool writes with. */
+export interface DrawingSettings {
+  pen: PenKind;
+  /** `#rrggbb`. */
+  color: string;
+  /** Stroke width before the pen type's own multiplier, in mm (0 < width <= 5). */
+  widthMm: number;
+}
+
+/** A drawing tool: a named pen recipe the host's stroke pipeline writes with. */
+export interface DrawingToolSpec {
+  id: ContributionId;
+  label: string;
+  /** Read when the tool is picked or refreshed. */
+  settings: () => DrawingSettings;
+  /** Shown in a popover under the tool's toolbar item when it is tapped again. */
+  options?: () => readonly Control[];
+}
+
+export interface ToolService {
+  /** Throws `DuplicateContribution` for a taken id. */
+  registerDrawing(spec: DrawingToolSpec): Disposable;
+  /** Pick the tool in `view`. Throws `InvalidInput` for bad settings. */
+  select(view: ViewContext, id: ContributionId): void;
+  /** The tool's settings changed: apply them in every view where it is still in hand. */
+  refresh(id: ContributionId): void;
+}
+
+/**
+ * Something the host paints for a plugin. Coordinates are in the space of
+ * whoever asked: viewport CSS px for an overlay, page mm for a decoration.
+ */
+export type PaintPrimitive =
+  | {
+      kind: "path";
+      points: readonly Point[];
+      closed?: boolean;
+      /** CSS colour of the outline; none if omitted. */
+      stroke?: string;
+      /** CSS colour of the inside; none if omitted. */
+      fill?: string;
+      /** Outline width in the primitive's units (default 1). */
+      lineWidth?: number;
+      /** 0 to 1 (default 1). */
+      opacity?: number;
+    }
+  | {
+      kind: "text";
+      at: Point;
+      text: string;
+      /** In the primitive's units. */
+      fontSize: number;
+      color: string;
+      opacity?: number;
+      /** Clockwise about `at`. */
+      rotationDeg?: number;
+      /** Horizontal anchor (default "center"). */
+      align?: "start" | "center" | "end";
+    };
+
+/** The viewport an overlay paints into, now. */
+export interface ViewportFrame {
+  /** CSS px. */
+  readonly width: number;
+  readonly height: number;
+  /** CSS px per page mm at the current zoom. */
+  readonly pxPerMm: number;
+}
+
+/** A press an overlay claimed; it follows the pointer until it lifts. */
+export interface OverlayPress {
+  move(point: Point): void;
+  end(): void;
+}
+
+/** Screen chrome over the page, in viewport CSS px. Never saved or exported. */
+export interface ViewportOverlay {
+  paint(frame: ViewportFrame): readonly PaintPrimitive[];
+  /**
+   * A pointer went down at `point`. Return a press to take it away from the
+   * page (no ink, no scroll), or null to let it through.
+   */
+  press?(point: Point, frame: ViewportFrame): OverlayPress | null;
+}
+
+/** A painted layer; ask for a repaint after its state changes. */
+export interface LayerHandle extends Disposable {
+  invalidate(): void;
+}
+
+export interface OverlayService {
+  /** Released with the view binding at the latest. */
+  add(view: ViewContext, overlay: ViewportOverlay): LayerHandle;
+}
+
+/** One page, as a decoration sees it. */
+export interface PageInfo {
+  /** 0-based position in the notebook. */
+  readonly index: number;
+  readonly count: number;
+  readonly widthMm: number;
+  readonly heightMm: number;
+}
+
+/**
+ * Painted over every page on screen, in page mm, so it follows scroll and
+ * zoom. Screen only for now: not part of the notebook, not exported.
+ */
+export interface PageDecoration {
+  paint(page: PageInfo): readonly PaintPrimitive[];
+}
+
+export interface DecorationService {
+  /** Released with the view binding at the latest. */
+  add(view: ViewContext, decoration: PageDecoration): LayerHandle;
+}
+
 /**
  * Every service a plugin can ask for, by capability name. A capability must
  * be declared in the manifest before `service()` hands the service out.
@@ -200,6 +350,10 @@ export interface UiService {
 export interface ServiceMap {
   commands: CommandService;
   ui: UiService;
+  storage: StorageService;
+  tools: ToolService;
+  overlays: OverlayService;
+  decorations: DecorationService;
 }
 
 export type Capability = keyof ServiceMap;

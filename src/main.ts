@@ -175,7 +175,10 @@ import { errorMessage } from "./util/errors";
 import { PluginHost, type PluginProblem } from "./plugin-host/host";
 import { CommandRegistry } from "./plugin-host/commands";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
-import { bundledPlugins } from "./plugins";
+import { LayerRegistry } from "./plugin-host/layers";
+import { pluginDataOf, storageProvider } from "./plugin-host/storage";
+import { ToolRegistry } from "./plugin-host/tools";
+import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
 import type { ViewHandle } from "./sdk";
 import changelogMd from "../CHANGELOG.md";
@@ -261,6 +264,20 @@ export default class GoodObsidianPlugin extends Plugin {
     },
     () => this.app.workspace.getActiveViewOfType(InkView)?.pluginView ?? null,
   );
+  /** SDK plugins' overlays and decorations, per notebook view; each view paints its own. */
+  readonly pluginLayers = new LayerRegistry();
+  /** The open notebook views by the handle plugins know them by. */
+  private readonly pluginViews = new Map<ViewHandle, InkView>();
+  private readonly pluginTools = new ToolRegistry({
+    applyPen: (view, settings) => this.pluginViews.get(view)?.applyPluginPen(settings),
+    holds: (view, settings) => this.pluginViews.get(view)?.holdsPluginPen(settings) ?? false,
+    openOptions: (options) => {
+      const view = this.pluginViews.get(options.view);
+      if (view) return view.openPluginOptions(options);
+      options.closed();
+      return { dispose: () => {} };
+    },
+  });
   /** Counters for the opaque view and document handles plugins see. */
   private pluginViewCount = 0;
   private pluginDocumentCount = 0;
@@ -584,9 +601,24 @@ export default class GoodObsidianPlugin extends Plugin {
           commands: this.pluginCommands,
           dialogs: obsidianDialogs(this.app, this),
           notice: (message) => new Notice(message),
+          tools: this.pluginTools,
         }),
+        storage: storageProvider({
+          read: (pluginId, key) => this.settings.pluginData?.[pluginId]?.[key],
+          write: async (pluginId, key, value) => {
+            const data = (this.settings.pluginData ??= {});
+            data[pluginId] = { ...data[pluginId], [key]: value };
+            await this.saveSettings();
+          },
+        }),
+        tools: this.pluginTools.provider,
+        overlays: this.pluginLayers.overlays,
+        decorations: this.pluginLayers.decorations,
       },
       report: (problem) => this.reportPluginProblem(problem),
+      // The reference plugins are a developer preview, off unless switched on.
+      isEnabled: (id) =>
+        !REFERENCE_PLUGIN_IDS.includes(id) || this.settings.referencePlugins === true,
     });
     this.pluginHost = host;
     this.register(() => {
@@ -597,8 +629,9 @@ export default class GoodObsidianPlugin extends Plugin {
   }
 
   /** A notebook view opened: let plugins bind to it. Returns the view's handle. */
-  openPluginView(): ViewHandle {
+  openPluginView(notebook: InkView): ViewHandle {
     const view = `view-${++this.pluginViewCount}`;
+    this.pluginViews.set(view, notebook);
     this.pluginHost?.openView(view, `document-${++this.pluginDocumentCount}`);
     return view;
   }
@@ -610,6 +643,7 @@ export default class GoodObsidianPlugin extends Plugin {
 
   closePluginView(view: ViewHandle): void {
     this.pluginHost?.closeView(view);
+    this.pluginViews.delete(view);
   }
 
   /** Run a plugin's menu strip action in the notebook view it was tapped in. */
@@ -848,6 +882,10 @@ export default class GoodObsidianPlugin extends Plugin {
     // The folded sections before the compact settings (2026-10-21): now the
     // open ones are kept, and every section starts folded.
     delete loaded.foldedSettingsSections;
+    // Plugin data, checked; kept out of data.json until a plugin saves something.
+    const pluginData = pluginDataOf(saved?.pluginData);
+    if (Object.keys(pluginData).length > 0) this.settings.pluginData = pluginData;
+    else delete this.settings.pluginData;
     // A list of its own, read as pens: the default's must stay as it is.
     this.settings.savedPens = savedPensOf(this.settings.savedPens);
     // "Crosshair cursor" was a toggle until FineNotes#27: on is now the ink dot.
@@ -1480,6 +1518,18 @@ export default class GoodObsidianPlugin extends Plugin {
   // --- Diagnostics ----------------------------------------------------------------
 
   /** The input debug overlay, on or off in every open notebook (the setting and the command). */
+  /** Start or stop the bundled reference plugins (Settings → Advanced). */
+  async setReferencePlugins(enabled: boolean): Promise<void> {
+    this.settings.referencePlugins = enabled;
+    await this.saveSettings();
+    const host = this.pluginHost;
+    if (!host) return;
+    for (const id of REFERENCE_PLUGIN_IDS) {
+      if (enabled) await host.enable(id);
+      else await host.disable(id);
+    }
+  }
+
   async setDebugHud(enabled: boolean, announce = false): Promise<void> {
     this.settings.debugHud = enabled;
     await this.saveSettings();

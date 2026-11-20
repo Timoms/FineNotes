@@ -143,6 +143,8 @@ export default defineConfig({
         "src/util/errors.ts",
         "src/sdk/**/*.ts",
         "src/plugin-host/**/*.ts",
+        "src/plugins/**/*.ts",
+        "src/view/plugin-layer.ts",
       ],
       thresholds: {
         "src/canvas/zoom.ts": { lines: 100, functions: 100, statements: 100, branches: 100 },

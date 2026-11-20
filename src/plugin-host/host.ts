@@ -113,7 +113,14 @@ export interface PluginHostOptions {
 }
 
 /** Every capability the SDK defines; the type makes it complete. */
-const KNOWN_CAPABILITIES: Record<Capability, true> = { commands: true, ui: true };
+const KNOWN_CAPABILITIES: Record<Capability, true> = {
+  commands: true,
+  ui: true,
+  storage: true,
+  tools: true,
+  overlays: true,
+  decorations: true,
+};
 
 interface ViewBinder {
   bind: (view: ViewContext) => void | Promise<void>;

@@ -9,12 +9,30 @@
 
 import type { PluginDefinition } from "../sdk";
 import { changelogPlugin } from "./changelog";
+import { PEN_PLUGIN_ID, referencePenPlugin } from "./reference-pen";
+import { RULER_PLUGIN_ID, referenceRulerPlugin } from "./reference-ruler";
+import { WATERMARK_PLUGIN_ID, referenceWatermarkPlugin } from "./reference-watermark";
 
 export interface BundledData {
   /** Every released section of CHANGELOG.md, as markdown. */
   releaseNotes: () => string;
 }
 
+/**
+ * The reference plugins: examples of the SDK that replace nothing. The host
+ * runs them only while "Reference plugins" is on (Settings → Advanced).
+ */
+export const REFERENCE_PLUGIN_IDS: readonly string[] = [
+  PEN_PLUGIN_ID,
+  RULER_PLUGIN_ID,
+  WATERMARK_PLUGIN_ID,
+];
+
 export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
-  return [changelogPlugin(data.releaseNotes)];
+  return [
+    changelogPlugin(data.releaseNotes),
+    referencePenPlugin(),
+    referenceRulerPlugin(),
+    referenceWatermarkPlugin(),
+  ];
 }

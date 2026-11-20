@@ -23,6 +23,39 @@ the Pen reference plugin; `CommandService.execute` is not public; a
 `null` for plugin-wide dialogs; a control whose `change` throws does not
 restore the value it displays.
 
+**Implementation status (M4):** four additive services, each with a
+reference consumer, behind the Settings → Advanced toggle "Reference plugins
+(developer preview)" (off by default; the key is absent from `data.json`
+until switched on):
+
+- `storage.open(key, fallback, decode)` → `ValueStore` (`get`, `set`,
+  `subscribe`): plain, finite, cycle-free JSON of at most 64 KiB per key,
+  kept in the settings under `pluginData[pluginId]` (absent until a plugin
+  saves). A saved value `decode` rejects is kept untouched and `set` refuses
+  to overwrite it. Global only; per-document storage waits for M6.
+- `tools.registerDrawing({ id, label, settings, options })`, `select`,
+  `refresh`: a pen recipe (`pen`, `#rrggbb`, `0 < widthMm ≤ 5`) written by
+  the host's own stroke pipeline (pressure, smoothing, palm rejection stay
+  host-side). A `{ tool }` toolbar action picks it, or opens its options
+  popover when it is already in hand. This replaces the sketched
+  `ui.options`.
+- `overlays.add(view, { paint, press })`: primitives in viewport CSS px;
+  `press` may claim a pointer before the page sees it (topmost first).
+- `decorations.add(view, { paint(page) })`: primitives in page mm on every
+  page on screen, clipped to the sheet, following scroll and zoom.
+
+Paint output is a small `PaintPrimitive` union (`path`, `text`); the host
+drops what it cannot draw (non-finite values, over 2000 primitives, text over
+500 characters). Overlays and decorations are screen-only: not saved,
+exported or part of undo. Reference plugins: `src/plugins/reference-pen`,
+`reference-ruler`, `reference-watermark`; contract tests in
+`tests/sdk/reference-services.test.ts`, paint layer in
+`tests/view/plugin-layer.test.ts`. `SDK_VERSION` stays `0.1.0` (draft;
+additions only). Still missing, found by the reference plugins: decorations
+in print/PDF export and thumbnails (the watermark saves its choice but cannot
+honour it yet — M6); stroke snapping to an overlay edge and multi-touch
+gestures (the ruler — M9); per-document storage (M6); an activation timeout.
+
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.
 The examples below are interface sketches, not compiled prototypes.

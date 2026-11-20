@@ -1043,6 +1043,11 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       await this.plugin.setShowScrollControls(value === true);
       return;
     }
+    if (key === "referencePlugins") {
+      // Saved by the plugin, which starts or stops the reference plugins.
+      await this.plugin.setReferencePlugins(value === true);
+      return;
+    }
     if (key === "debugHud") {
       // The plugin saves this one itself, and shows or hides the overlay in
       // every open note.
@@ -1627,6 +1632,13 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
           "Hide Obsidian navigation bar",
           "Hide the URL and back/forward bar while FineNotes is open.",
           ["header", "url", "back", "forward", "toolbar"],
+        ),
+        toggle(
+          "referencePlugins",
+          "Reference plugins (developer preview)",
+          "Run the example SDK plugins: a pen, a ruler and a watermark. Add their " +
+            "actions to the menu strip with Customize menu strip.",
+          ["plugin", "SDK", "developer", "watermark", "ruler", "pen", "example"],
         ),
         this.info(
           toggle("debugHud", "Input debug overlay", "", [

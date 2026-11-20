@@ -202,7 +202,7 @@ import {
 } from "../canvas/zoom";
 import { KineticScroller, easeOutCubic, softZoom } from "../canvas/scroll-physics";
 import { scrollThumb } from "../canvas/scroll-thumb";
-import { zoomPercent } from "../model/units";
+import { PAGE_PX_PER_MM, zoomPercent } from "../model/units";
 import { type PageSnapshot, prefersReducedMotion } from "./motion";
 import {
   BRUSH_PRESSURE,
@@ -674,6 +674,8 @@ export interface InkSurfaceCallbacks {
    * it (a third of the way down the view). Every frame of a scroll.
    */
   onReadingPoint?: (index: number, y: number) => void;
+  /** The pages moved on screen: a scroll, a zoom, a resize or a new layout. Every frame. */
+  onViewportChange?: () => void;
   /**
    * "Add to contents" on a lasso selection: the host asks for a title and
    * adds a section to page `index` at `at` (page px, the heading's left and
@@ -2384,6 +2386,63 @@ export class InkSurface {
     return { x: left - box.x, y: top - box.y, w: right - left, h: bottom - top };
   }
 
+  /**
+   * A canvas over the ink and under the text boxes, the size of the pane,
+   * for a host that paints screen-only marks (SDK plugins' layers).
+   */
+  createOverlayCanvas(): HTMLCanvasElement {
+    const canvas = this.surfaceEl.createEl("canvas", {
+      cls: "finenotes-x-canvas finenotes-x-canvas-plugins",
+    });
+    this.surfaceEl.insertBefore(canvas, this.scrollEl);
+    return canvas;
+  }
+
+  /** The surface's root element: the pane the pages are drawn in. */
+  get element(): HTMLElement {
+    return this.surfaceEl;
+  }
+
+  /**
+   * The pane's size and every page at least partly on it, each with its
+   * top-left corner relative to the pane, in CSS px. Null before the first
+   * layout.
+   */
+  screenGeometry(): {
+    width: number;
+    height: number;
+    pxPerMm: number;
+    pages: Array<{
+      index: number;
+      count: number;
+      widthMm: number;
+      heightMm: number;
+      left: number;
+      top: number;
+    }>;
+  } | null {
+    const scale = this.scale;
+    if (!(scale > 0) || this.cssW === 0 || this.cssH === 0) return null;
+    const count = this.pageLayout.boxes.length;
+    const pages = [];
+    for (const box of this.pageLayout.boxes) {
+      const left = this.offsetX + box.x * scale;
+      const top = (box.y - this.viewport.scrollY) * scale;
+      const right = left + box.width * scale;
+      const bottom = top + box.height * scale;
+      if (right <= 0 || bottom <= 0 || left >= this.cssW || top >= this.cssH) continue;
+      pages.push({
+        index: box.index,
+        count,
+        widthMm: box.width / PAGE_PX_PER_MM,
+        heightMm: box.height / PAGE_PX_PER_MM,
+        left,
+        top,
+      });
+    }
+    return { width: this.cssW, height: this.cssH, pxPerMm: scale * PAGE_PX_PER_MM, pages };
+  }
+
   /** Client coordinates over the paper as a page-local drop point. */
   pagePointAtClient(
     clientX: number,
@@ -3351,6 +3410,7 @@ export class InkSurface {
     this.ruler.setPageScale(scale);
     this.renderer.setViewport(this.viewport, this.offsetX, this.userZoom);
     this.updatePageIndicator();
+    this.callbacks.onViewportChange?.();
   }
 
   private updatePageIndicator(): void {

@@ -533,6 +533,8 @@ export interface ToolbarCallbacks {
   /** Actions SDK plugins contribute; placed through the same layout as built-in items. */
   pluginItems?: () => readonly { id: string; label: string; icon: string }[];
   onPluginItem?: (id: string) => void;
+  /** Whether a plugin item stands for the tool in hand (a plugin's drawing tool). */
+  pluginItemActive?: (id: string) => boolean;
   /** The options pill was placed (it may have moved); `chromeSpans` says where. */
   onPillPlaced?: () => void;
   // --- The Text tool (0.5).
@@ -1210,6 +1212,13 @@ export class Toolbar {
   refreshSavedPens(): void {
     const pens = this.callbacks.savedPens?.() ?? [];
     for (const [id, button] of this.itemButtons) {
+      if (isPluginToolbarItem(id)) {
+        const active = this.callbacks.pluginItemActive?.(id) ?? false;
+        button.toggleClass("is-active", active);
+        if (active) button.setAttribute("aria-pressed", "true");
+        else button.removeAttribute("aria-pressed");
+        continue;
+      }
       const index = savedPenToolbarIndex(id);
       if (index < 0) continue;
       const pen = pens[index];
@@ -1520,12 +1529,33 @@ export class Toolbar {
     });
   }
   private intelligentDispose: (() => void) | null = null;
+  /** Told when a plugin's options popover closes. */
+  private pluginPopoverClosed: (() => void) | null = null;
 
   /** Dock tool-owned content; cleanup runs before another toolkit replaces it. */
   closeIntelligentTool(kind: string): boolean {
     if (this.popoverKind !== kind) return false;
     this.closePopover();
     return true;
+  }
+
+  /**
+   * A popover under a plugin's toolbar item (under the strip when the item is
+   * not on it), for the plugin's options. `closed` runs however it closes.
+   */
+  openPluginPopover(itemId: string, title: string, closed: () => void): HTMLElement {
+    const button = isPluginToolbarItem(itemId) ? this.itemButtons.get(itemId) : undefined;
+    const anchor = button?.isConnected && button.offsetParent ? button : this.barEl;
+    const body = this.openPopover(`plugin:${itemId}`, anchor);
+    body.setAttribute("aria-label", title);
+    body.createDiv({ cls: "finenotes-x-popover-title", text: title });
+    this.pluginPopoverClosed = closed;
+    return body;
+  }
+
+  /** Close the popover `openPluginPopover` opened for `itemId`, if it is still open. */
+  closePluginPopover(itemId: string): void {
+    if (this.popoverKind === `plugin:${itemId}`) this.closePopover();
   }
 
   openIntelligentTool(kind: string, title: string, dispose: () => void): HTMLElement {
@@ -4324,6 +4354,8 @@ export class Toolbar {
 
   private closePopover(): void {
     const hideRulerTools = this.popoverKind === "ruler";
+    const pluginClosed = this.pluginPopoverClosed;
+    this.pluginPopoverClosed = null;
     const dispose = this.intelligentDispose;
     const hideExternalTools = dispose !== null;
     this.intelligentDispose = null;
@@ -4344,6 +4376,8 @@ export class Toolbar {
     this.popoverRender = null;
     if ((hideRulerTools || hideExternalTools) && this.optionsEl.hasClass("is-intelligent-strip"))
       this.setIntelligentVisible(false);
+    // Last, once the popover is gone: the plugin side may close it again.
+    pluginClosed?.();
   }
 
   /**
@@ -5030,6 +5064,13 @@ export class Toolbar {
     markChosen(this.penTypeButtons, this.activePenType().id);
     markChosen(this.shapeButtons, shapeModeFor(state), true);
     for (const [id, button] of this.itemButtons) {
+      if (isPluginToolbarItem(id)) {
+        const active = this.callbacks.pluginItemActive?.(id) ?? false;
+        button.toggleClass("is-active", active);
+        if (active) button.setAttribute("aria-pressed", "true");
+        else button.removeAttribute("aria-pressed");
+        continue;
+      }
       const index = savedPenToolbarIndex(id);
       if (index < 0) continue;
       const active = index === this.activeSavedPen;

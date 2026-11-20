@@ -141,6 +141,12 @@ and M3 command/UI services landed with contract tests in `tests/sdk/`. M3
 migrated only the changelog command (same Obsidian id and name, same dialog
 title). Keyboard shortcuts and welcome stay in core for now: they read core
 settings and the active tool state that the SDK does not expose yet.
+M4 added `storage`, `tools`, `overlays` and `decorations` with three
+runnable reference plugins (Pen, Ruler accessory, Watermark), off unless
+"Reference plugins (developer preview)" is switched on; no production tool
+was replaced, and `data.json` keeps its keys while the preview is off.
+Touch/stylus routing of presses claimed by an overlay, and stylus pressure
+through the reference pen, still need manual device testing.
 
 Architecture pass baseline: ten targeted suites/333 tests passed;
 `npm run typecheck` passed. No full CI, build/deployment, coverage,

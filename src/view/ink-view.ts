@@ -31,7 +31,13 @@ import { readShapeToolStyle } from "../model/shape-style";
 import { notebookKeyScope } from "./notebook-keys";
 import { rememberWheelColor } from "../model/color-wheel";
 import { WritingControls } from "./writing-controls";
+import { PluginLayer } from "./plugin-layer";
+import { renderControls } from "../ui/plugin-dialog";
+import { mmToPage } from "../model/units";
+import type { GuardedCall } from "../plugin-host/ui";
+import type { Control, Disposable, DrawingSettings } from "../sdk/types";
 import {
+  Component,
   Modal,
   Notice,
   Platform,
@@ -580,6 +586,8 @@ export class InkView extends TextFileView {
   private unwatchUpdates: (() => void) | null = null;
   /** This view's handle for SDK plugins, while it is open. */
   pluginView: string | null = null;
+  /** Paints SDK plugins' overlays and decorations; null until the view opens. */
+  private pluginLayer: PluginLayer | null = null;
   private unwatchPluginToolbar: (() => void) | null = null;
   /** The wait before the page in view is checked for misread words. */
   private wordCheckTimer = 0;
@@ -835,12 +843,73 @@ export class InkView extends TextFileView {
     this.audio?.documentReplaced();
   }
 
+  // --- SDK plugins ------------------------------------------------------------
+  //
+  // Generic adapters between this view and the plugin host's services: no
+  // plugin is named here. See docs/architecture/PLUGIN_SDK_SPEC.md.
+
+  private mountPluginLayer(): void {
+    const surface = this.surface;
+    const view = this.pluginView;
+    if (!surface || view === null) return;
+    this.pluginLayer = new PluginLayer(
+      () => surface.createOverlayCanvas(),
+      surface.element,
+      this.plugin.pluginLayers,
+      view,
+      () => surface.screenGeometry(),
+    );
+  }
+
+  /** Write with a plugin drawing tool's settings, as picking a saved pen does. */
+  applyPluginPen(settings: DrawingSettings): void {
+    this.toolbar?.applySavedPen(
+      { type: settings.pen, color: settings.color, size: mmToPage(settings.widthMm) },
+      -1,
+    );
+  }
+
+  /** Whether the pen in hand is exactly `settings`. */
+  holdsPluginPen(settings: DrawingSettings): boolean {
+    const state = this.toolState;
+    return (
+      (state.tool === "pen" || state.tool === "highlighter") &&
+      state.penType === settings.pen &&
+      state.color.toLowerCase() === settings.color &&
+      Math.abs(state.size - mmToPage(settings.widthMm)) < 1e-6
+    );
+  }
+
+  /** A plugin tool's options, in a popover under its toolbar item. */
+  openPluginOptions(options: {
+    anchor: string;
+    title: string;
+    controls: readonly Control[];
+    guard: GuardedCall;
+    closed: () => void;
+  }): Disposable {
+    const toolbar = this.toolbar;
+    if (!toolbar) {
+      options.closed();
+      return { dispose: () => {} };
+    }
+    const owner = new Component();
+    owner.load();
+    const body = toolbar.openPluginPopover(options.anchor, options.title, () => {
+      owner.unload();
+      options.closed();
+    });
+    renderControls(body, options.controls, { app: this.app, owner, guard: options.guard });
+    return { dispose: () => toolbar.closePluginPopover(options.anchor) };
+  }
+
   // --- Opening and closing ---------------------------------------------------
 
   override async onOpen(): Promise<void> {
     this.buildDom();
     this.mounted = true;
-    this.pluginView = this.plugin.openPluginView();
+    this.pluginView = this.plugin.openPluginView(this);
+    this.mountPluginLayer();
     this.unwatchPluginToolbar = this.plugin.pluginToolbar.subscribe(() =>
       this.toolbar?.refreshPluginItems(),
     );
@@ -925,6 +994,8 @@ export class InkView extends TextFileView {
   override async onClose(): Promise<void> {
     this.unwatchPluginToolbar?.();
     this.unwatchPluginToolbar = null;
+    this.pluginLayer?.destroy();
+    this.pluginLayer = null;
     if (this.pluginView !== null) this.plugin.closePluginView(this.pluginView);
     this.pluginView = null;
     this.recordLastPage();
@@ -2768,6 +2839,8 @@ export class InkView extends TextFileView {
         toolbarItems: () => this.settings.toolbarItems,
         pluginItems: () => this.plugin.pluginToolbar.items(),
         onPluginItem: (id) => this.plugin.runPluginToolbarItem(id, this.pluginView),
+        pluginItemActive: (id) =>
+          this.plugin.pluginToolbar.get(id)?.isActive?.(this.pluginView) ?? false,
         onEditToolbar: () =>
           new ToolbarEditorModal(
             this.app,
@@ -2946,6 +3019,7 @@ export class InkView extends TextFileView {
         },
         onFlaggedWord: (index, strokeIds, at) => this.askAboutWord(index, strokeIds, at),
         onReadingPoint: (index, y) => this.sidebar?.setReadingPoint(index, y),
+        onViewportChange: () => this.pluginLayer?.schedule(),
         onAddSection: (index, at, strokeIds) => this.addSection(index, at, strokeIds),
         onLinkStrokes: (index, strokeIds, current) => this.linkInk(index, strokeIds, current),
         onMakeTask: (index, strokeIds) => this.makeInkTask(index, strokeIds),

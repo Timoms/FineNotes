@@ -9,6 +9,7 @@
  */
 
 import { type ShapeToolStyle } from "./model/shape-style";
+import type { JsonValue } from "./sdk/types";
 import type { LearnedModel } from "./recognition/hwr/learned-model";
 import {
   DEFAULT_ERASER_SIZE,
@@ -89,6 +90,16 @@ export interface GoodObsidianSettings {
 
   recognitionProviderId: string;
   desynchronizedCanvas: boolean;
+  /**
+   * Run the bundled reference SDK plugins (Pen, Ruler, Watermark): a developer
+   * preview. Absent (off) until switched on, so data.json keeps its keys.
+   */
+  referencePlugins?: boolean;
+  /**
+   * What SDK plugins saved through their `storage` service, by plugin id and
+   * key. Absent until a plugin saves something.
+   */
+  pluginData?: Record<string, Record<string, JsonValue>>;
   /** The input overlay: raw pointer events drawn over the page. */
   debugHud: boolean;
   /** The iPad Scribble notice is shown once; this says it has been. */

@@ -15813,3 +15813,11 @@ body.is-mobile .finenotes-x-smart-clip-action {
 .finenotes-x-app-clip-selection.is-drawing {
   visibility: visible;
 }
+
+/* SDK plugins' screen-only marks (a watermark, a ruler): over the ink,
+   under the text boxes, never taking presses itself. */
+.finenotes-x-canvas-plugins {
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+}
