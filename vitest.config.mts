@@ -141,6 +141,8 @@ export default defineConfig({
         "src/search/hit-strokes.ts",
         "src/search/link-choices.ts",
         "src/util/errors.ts",
+        "src/sdk/**/*.ts",
+        "src/plugin-host/**/*.ts",
       ],
       thresholds: {
         "src/canvas/zoom.ts": { lines: 100, functions: 100, statements: 100, branches: 100 },

@@ -172,6 +172,8 @@ import { NOTEBOOK_FILE_SUFFIX, PRACTICE_FILE_SUFFIX, SINGLE_PAGE_FILE_SUFFIX } f
 import { DEFAULT_PAGE_GEOMETRY } from "./model/document";
 import type { TextStyle } from "./model/text-style";
 import { errorMessage } from "./util/errors";
+import { PluginHost, type PluginProblem } from "./plugin-host/host";
+import { BUNDLED_PLUGINS } from "./plugins";
 import changelogMd from "../CHANGELOG.md";
 import { type PenInks } from "./model/pen-inks";
 import { type PenStabilization, penStabilizationOf } from "./model/pen-stabilization";
@@ -244,6 +246,8 @@ export default class GoodObsidianPlugin extends Plugin {
   private settingsSave: Promise<void> = Promise.resolve();
   /** `![[Notebook#page=3]]` previews in notes; repainted when the page appearance changes. */
   private pageEmbeds: PageEmbeds | null = null;
+  /** Runs the bundled SDK plugins of `src/plugins` while FineNotes is loaded. */
+  pluginHost: PluginHost | null = null;
   /** Transcription engines by id. Manual always; the cloud one is added on load. */
   readonly providers = createProviderRegistry();
   /** Where API keys live: Obsidian's keychain when it has one (see key-store.ts). */
@@ -534,6 +538,7 @@ export default class GoodObsidianPlugin extends Plugin {
     });
     this.syncSmartClipPosition();
     this.addCommands();
+    await this.startPlugins();
 
     this.settingTab = new GoodObsidianSettingTab(this.app, this);
     this.addSettingTab(this.settingTab);
@@ -547,6 +552,32 @@ export default class GoodObsidianPlugin extends Plugin {
       this.app.workspace.getActiveViewOfType(InkView)?.togglePencilMenu();
     });
     this.startup.mark("onload done");
+  }
+
+  /**
+   * Start the bundled SDK plugins. The catalogue is an explicit list compiled
+   * into FineNotes; nothing is discovered in or loaded from the vault.
+   */
+  private async startPlugins(): Promise<void> {
+    const host = new PluginHost({
+      definitions: BUNDLED_PLUGINS,
+      services: {},
+      report: (problem) => this.reportPluginProblem(problem),
+    });
+    this.pluginHost = host;
+    this.register(() => {
+      this.pluginHost = null;
+      void host.dispose();
+    });
+    await host.start();
+  }
+
+  private reportPluginProblem(problem: PluginProblem): void {
+    console.error(`FineNotes: plugin "${problem.pluginId}" (${problem.phase})`, problem.error);
+    // Cleanup errors are diagnostics; the plugin is stopping anyway.
+    if (problem.phase === "cleanup") return;
+    const outcome = problem.phase === "catalogue" ? "can't start" : "stopped after an error";
+    new Notice(`FineNotes: the "${problem.pluginId}" feature ${outcome}.`, 8000);
   }
 
   /**

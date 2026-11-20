@@ -1,0 +1,9 @@
+/**
+ * The FineNotes plugin SDK: the only module a plugin imports from FineNotes.
+ * See docs/architecture/PLUGIN_SDK_SPEC.md.
+ */
+
+export type * from "./types";
+export { PluginHostError, isPluginHostError } from "./errors";
+export { SDK_VERSION, satisfiesRange } from "./version";
+export { isContributionIdOf, checkContributionId } from "./ids";

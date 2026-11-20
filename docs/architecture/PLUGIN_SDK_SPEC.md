@@ -2,6 +2,12 @@
 
 ## Status, package boundary and versioning
 
+**Implementation status (M2):** `src/sdk/` holds the public types, errors,
+version-range and id helpers; `src/plugin-host/` holds the private lifecycle
+host and scope tree; `src/plugins/index.ts` is the explicit bundled catalogue.
+Only services with a shipped consumer are in `ServiceMap`; the error-code union
+grows the same way. Contract tests: `tests/sdk/`.
+
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.
 The examples below are interface sketches, not compiled prototypes.
@@ -86,9 +92,13 @@ export interface ViewContext {
   readonly resources: Resources;
 }
 export interface FineNotesPlugin {
-  manifest: PluginManifest;
   activate(context: PluginContext): void | Promise<void>;
   deactivate?(): void | Promise<void>;
+}
+/** Catalogue entry: manifest read before code runs; `create` per activation. */
+export interface PluginDefinition {
+  manifest: PluginManifest;
+  create(): FineNotesPlugin;
 }
 export interface PluginContext {
   readonly id: PluginId;
