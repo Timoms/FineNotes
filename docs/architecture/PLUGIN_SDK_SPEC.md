@@ -1,0 +1,645 @@
+# Public Plugin SDK specification
+
+## Status, package boundary and versioning
+
+Proposed TypeScript contracts, not implemented declarations. Draft SDK version
+`0.1.0`; do not advertise API stability until reference contract tests pass.
+The examples below are interface sketches, not compiled prototypes.
+
+Initially use `src/sdk/` as the sole public import boundary and
+`src/plugins/<feature>/` for bundled features. A later independently buildable
+SDK package exports declarations, pure helpers and test utilities, without
+Obsidian/DOM implementation dependencies or a runtime singleton. Do not require
+a monorepo conversion to start migration.
+
+SDK version, FineNotes app version, plugin version, settings schema and ink
+schema are independent. At draft stage require a matching tested SDK range;
+before stable 1.0 freeze behavior, error codes and supported contribution shapes.
+Stable major releases may break APIs; compatible minor additions are optional.
+Deprecation needs documentation, an adapter and a published removal release,
+not silent reinterpretation of old IDs.
+
+## Common contracts
+
+```ts
+export type JsonValue =
+  null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+
+export type PluginId = string;
+export type ContributionId = string;
+export type DocumentHandle = string;
+export type PageHandle = string;
+export type PageReference = string;
+export type ViewHandle = string;
+export type RenderTarget = "screen" | "thumbnail" | "export" | "print";
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+export interface Disposable {
+  dispose(): void;
+}
+export interface Resources {
+  readonly signal: AbortSignal;
+  add(resource: Disposable): Disposable;
+}
+export type ErrorCode =
+  | "PermissionDenied"
+  | "IncompatibleApi"
+  | "DuplicateContribution"
+  | "DependencyUnavailable"
+  | "InvalidInput"
+  | "ReadOnly"
+  | "HeldLoad"
+  | "StaleContext"
+  | "Conflict"
+  | "Cancelled"
+  | "Unsupported"
+  | "StorageFailure"
+  | "ProviderFailure";
+export interface PluginHostError extends Error {
+  readonly code: ErrorCode;
+  readonly pluginId: PluginId;
+}
+export interface PluginManifest {
+  id: PluginId;
+  name: string;
+  version: string;
+  api: string;
+  capabilities: readonly Capability[];
+  dependencies?: readonly {
+    id: PluginId;
+    version: string;
+    optional?: boolean;
+  }[];
+}
+export interface ViewContext {
+  readonly id: ViewHandle;
+  readonly document: DocumentHandle;
+  readonly documentEpoch: number;
+  readonly resources: Resources;
+}
+export interface FineNotesPlugin {
+  manifest: PluginManifest;
+  activate(context: PluginContext): void | Promise<void>;
+  deactivate?(): void | Promise<void>;
+}
+export interface PluginContext {
+  readonly id: PluginId;
+  readonly resources: Resources;
+  service<K extends Capability>(capability: K): ServiceMap[K];
+  onView(bind: (view: ViewContext) => void | Promise<void>): Disposable;
+}
+```
+
+IDs are namespaced `plugin-id/local-id` and checked at runtime; no needless
+brand-casting APIs. Opaque handles are host-minted, document-scoped and
+generation-checked. They are not vault paths or stored raw page IDs. Registry
+duplicates reject; replacement requires disposing the old instance first.
+
+`PageReference` is a persistent, document-scoped selection token backed by
+existing stored page identity, without changing ink bytes. It survives reopen;
+it is not a generation-bound `PageHandle`. Host owns mapping on document copy
+and exposes deleted/unresolved selections to settings UI. Global settings must
+not contain another notebook's references.
+
+JSON boundary validates finite numbers, supported shapes, paths and bounded
+sizes. TypeScript is not runtime validation. Borrowed read-only buffers are
+host-owned; plugins may copy them outside the input path but never retain a
+mutable reference to document storage.
+
+## Capabilities and safe service access
+
+```ts
+export interface ServiceMap {
+  commands: CommandService;
+  ui: UiService;
+  tools: ToolService;
+  "document.read": DocumentReader;
+  "document.edit": DocumentEditor;
+  coordinates: CoordinateService;
+  overlays: OverlayService;
+  "page.decorations": DecorationService;
+  settings: SettingsService;
+  "storage.global": GlobalStorage;
+  "storage.document": DocumentStorage;
+  events: EventService;
+  "files.import": ImportService;
+  "files.export": ExportService;
+  templates: TemplateService;
+  assets: AssetService;
+  jobs: JobService;
+  connections: ConnectionService;
+  services: SharedServiceRegistry;
+}
+export type Capability = keyof ServiceMap;
+```
+
+Access is restricted to manifest-declared, granted capabilities. `service`
+throws `PermissionDenied` otherwise, including access from old scopes.
+Document edits, connections and microphone/camera/clipboard services are
+additionally operation-/consent-gated. No `App`, `Vault`, renderer or secret
+store is exposed. Permissions limit SDK use, not arbitrary same-process code.
+
+Asset operations include attachment creation, PDF/image resolution and
+gesture-bound clipboard/camera/audio facilities **when their migrating
+consumer needs them**. Do not implement all such services before that batch.
+Built-ins have no implicit privileged bypass.
+
+## Commands and consistent UI (first usable milestone)
+
+```ts
+export interface CommandSpec {
+  id: ContributionId;
+  label: string;
+  available?: (view: ViewContext | null) => boolean;
+  run: (view: ViewContext | null) => void | Promise<void>;
+  legacyObsidianId?: string;
+}
+export interface CommandService {
+  register(spec: CommandSpec): Disposable;
+  execute(id: ContributionId, view: ViewContext | null): Promise<void>;
+}
+export type Control =
+  | {
+      kind: "action";
+      id: string;
+      label: string;
+      icon?: string;
+      run: () => void | Promise<void>;
+    }
+  | {
+      kind: "number";
+      id: string;
+      label: string;
+      min: number;
+      max: number;
+      step: number;
+      unit?: "mm" | "page-px" | "degrees" | "percent";
+      read: () => number;
+      change: (value: number) => void | Promise<void>;
+    }
+  | {
+      kind: "toggle";
+      id: string;
+      label: string;
+      read: () => boolean;
+      change: (value: boolean) => void | Promise<void>;
+    }
+  | {
+      kind: "text" | "color";
+      id: string;
+      label: string;
+      read: () => string;
+      change: (value: string) => void | Promise<void>;
+    }
+  | {
+      kind: "select";
+      id: string;
+      label: string;
+      choices: readonly { id: string; label: string }[];
+      read: () => string;
+      change: (value: string) => void | Promise<void>;
+    }
+  | { kind: "group"; id: string; label: string; children: readonly Control[] };
+export interface MountContext {
+  readonly view: ViewContext;
+  readonly resources: Resources;
+  invalidate(): void;
+}
+export interface ToolbarContribution {
+  id: ContributionId;
+  label: string;
+  icon: string;
+  action: { command: ContributionId } | { tool: ContributionId };
+  legacyLayoutId?: string;
+}
+export interface UiService {
+  toolbar(item: ToolbarContribution): Disposable;
+  options(
+    view: ViewContext,
+    title: string,
+    build: (mount: MountContext) => readonly Control[],
+  ): Disposable;
+  contextAction(
+    spec: CommandSpec & {
+      target: "page" | "selection" | "image" | "text" | "file";
+      group?: string;
+      destructive?: boolean;
+    },
+  ): Disposable;
+  openDialog(view: ViewContext, title: string, controls: readonly Control[]): Disposable;
+  openPanel(view: ViewContext, title: string, controls: readonly Control[]): Disposable;
+  confirm(view: ViewContext, message: string): Promise<boolean>;
+  notice(message: string): void;
+}
+```
+
+Groups render as nested Intelligent Strip details with Back, not plugin
+floating popouts. Toolbar _layout_ containers are host-owned and keep current
+capacity/overflow/order settings; they are not another plugin API. IDs whose
+plugin is disabled are kept dormant in persisted layouts and restored on
+enable. Existing built-in aliases preserve hotkeys/layouts; aliases cannot
+impersonate another plugin. Host reserves shipped aliases centrally.
+
+Controls reuse current picker, mm/stroke-width previews, range fill, tap
+binding, focus, theme-ink swatch and keyboard-safe shells. Specialized
+calculator/scan/chat content needs a later scoped host mount with a dedicated
+template/stylesheet, not a universal JSX/render framework or arbitrary global
+DOM. UI API support is added with its actual consumer and tests.
+
+## Tools, normalized interaction and overlays
+
+```ts
+export interface InkSettings {
+  ink: "pen" | "highlighter";
+  penType: "fountain" | "ball" | "brush" | "calligraphy" | "highlighter";
+  color: string;
+  widthMm: number;
+  pressure: boolean;
+  stabilization: number;
+  holdToSnap: boolean;
+  autoShape: boolean;
+}
+export interface DrawingTool {
+  id: ContributionId;
+  create(view: ViewContext): {
+    settings: () => InkSettings;
+    options: (mount: MountContext) => readonly Control[];
+  };
+}
+export interface InteractionEvent {
+  readonly phase: "start" | "move" | "end" | "cancel";
+  readonly pointerType: "pen" | "mouse" | "touch";
+  readonly points: readonly Point[];
+  readonly client: Point;
+  readonly pressure: number;
+  readonly time: number;
+  readonly cancelReason?: "browser" | "tool-change" | "disable" | "reload";
+}
+export interface ToolService {
+  registerDrawing(tool: DrawingTool): Disposable;
+  select(view: ViewContext, id: ContributionId | null): void;
+  registerInteraction(
+    view: ViewContext,
+    spec: {
+      id: ContributionId;
+      create: (view: ViewContext) => {
+        start: (event: InteractionEvent) => boolean;
+        update: (event: InteractionEvent) => void;
+      };
+    },
+  ): Disposable;
+}
+export interface CoordinateService {
+  clientToPage(view: ViewContext, client: Point): { page: PageHandle; point: Point } | null;
+  pageToClient(view: ViewContext, page: PageHandle, point: Point): Point;
+  visiblePageRect(view: ViewContext, page: PageHandle): Rect | null;
+  pageScale(view: ViewContext, page: PageHandle): number;
+}
+export type Guide =
+  | { kind: "line"; origin: Point; direction: Point }
+  | { kind: "arc"; center: Point; radius: number };
+export interface OverlayService {
+  register(
+    view: ViewContext,
+    spec: {
+      id: ContributionId;
+      space: "viewport" | "page";
+      page?: PageHandle;
+      scene: () => readonly PaintPrimitive[];
+      interaction?: ContributionId;
+      materialHit?: (client: Point) => boolean;
+      materialCrosses?: (from: Point, to: Point) => boolean;
+      guideAt?: (client: Point) => Guide | null;
+    },
+  ): Disposable;
+  invalidate(view: ViewContext, id: ContributionId): void;
+}
+```
+
+`registerDrawing` delegates stylus handling to the calibrated host pipeline.
+Registering an editing recipe requires `tools` and `document.edit`; host checks
+document writability and the owning plugin's grant again before gesture commit.
+It does not put `Promise`, plugin event-bus dispatch or document cloning between
+samples and wet ink. Settings are captured at gesture start. Pen pose,
+coalescing/fallback, min distance, nib multipliers, highlighter blending, timed
+commit, sticky-local ink and cancellation remain host-controlled.
+
+Future eraser/selection/shape migration adds corresponding typed session
+operations backed by existing algorithms; do not falsely implement them as
+freehand drawing tools. Normalized pose sample type can expose the existing
+`PointerSample` fields when a real custom-tool consumer needs them. The ruler
+only needs normalized point/gesture/coordinate data.
+
+Interaction claims apply only on host-owned registered overlay hit regions.
+Interaction registrations are owned by the passed view binding and their IDs
+are scoped to that plugin/view; drawing-tool definitions are plugin-wide.
+Host gives modal/UI first priority, then overlay interaction, then modifier/
+active-tool routing, with fingers otherwise reserved for navigation. A claim
+binds the session until end/cancel; lower-priority consumers cannot see the
+same gesture as their own edit. Guide acquisition and material crossing are
+deterministic; only one guide wins per drawing gesture. Line directions must
+be finite normalized nonzero vectors; radius positive. No arbitrary input
+transform that could alter pressure or timestamps.
+
+Overlay scenes use the same host primitives as page decorations but are never
+saved/exported. Ruler viewport anchoring intentionally differs from a page
+watermark. Host overlays own hit routing/capture; plugins cannot capture global
+events directly.
+
+## Page decorations: sufficient for watermark and furniture
+
+```ts
+export type PaintPrimitive =
+  | {
+      kind: "text";
+      text: string;
+      x: number;
+      y: number;
+      font: "sans" | "serif" | "times" | "mono" | "verdana" | "trebuchet";
+      fontSize: number;
+      color: string;
+      opacity: number;
+      rotation: number;
+      align: "left" | "center" | "right";
+    }
+  | {
+      kind: "path";
+      points: readonly Point[];
+      color: string;
+      width: number;
+      opacity: number;
+      closed: boolean;
+    };
+export interface PageSnapshot {
+  readonly id: PageHandle;
+  readonly reference: PageReference;
+  readonly revision: number;
+  readonly geometry: { readonly width: number; readonly height: number };
+  readonly index: number;
+  readonly cover: boolean;
+}
+export interface DecorationService {
+  register(
+    view: ViewContext,
+    spec: {
+      id: ContributionId;
+      placement: "paper-furniture" | "above-content";
+      targets: readonly RenderTarget[];
+      revision: () => number;
+      build: (page: PageSnapshot) => readonly PaintPrimitive[];
+    },
+  ): Disposable;
+  invalidate(view: ViewContext, id: ContributionId): void;
+}
+```
+
+Rotation is radians clockwise around `(x,y)`; text font size and path width
+are page pixels for page decorations, CSS pixels for viewport overlays.
+Host validates, clips and resets alpha/blend/transform state between lists.
+Text alignment uses the anchor as the horizontal alignment origin; baseline is
+alphabetic. `stabilization` must use existing native slider units/range, proved
+at the drawing adapter milestone, not an invented percentage.
+Decoration ordering is deterministic by placement then stable contribution ID;
+no priority wars or arbitrary insertion between every renderer operation.
+
+`paper-furniture` preserves current header/footer semantics. `above-content`
+is replayed above page content, including front images and text. Export
+composition must preserve that order across JPEG streaming and vector-backed
+PDF overlay paths. Print target is a contract for a future print route; current
+code has PDF export, not an independently verified native print subsystem.
+
+Export captures lists, settings revisions and page snapshots before output is
+published. If opted-in contribution building fails, fail export clearly; user
+may retry with explicit exclusion. Plugin disable cannot leave stale tile
+decorations or silently drop captured required export data.
+
+## Document reading and edits (incremental family expansion)
+
+```ts
+export interface DocumentReader {
+  revision(view: ViewContext): number;
+  pages(view: ViewContext): readonly PageSnapshot[];
+  page(view: ViewContext, id: PageHandle): PageSnapshot;
+}
+export type EditIntent =
+  | {
+      kind: "add-text";
+      page: PageHandle;
+      text: string;
+      x: number;
+      y: number;
+      width: number;
+      fontSize: number;
+      color: string;
+    }
+  | { kind: "add-page"; after: PageHandle; template: ContributionId }
+  | { kind: "set-page-title"; page: PageHandle; title: string }
+  | { kind: "bookmark"; page: PageHandle; bookmarked: boolean };
+export interface EditReceipt {
+  readonly revision: number;
+  readonly changedPages: readonly PageHandle[];
+}
+export interface DocumentEditor {
+  commit(
+    view: ViewContext,
+    request: {
+      label: string;
+      expectedRevision: number;
+      intents: readonly EditIntent[];
+    },
+  ): Promise<EditReceipt>;
+  undo(view: ViewContext): Promise<void>;
+  redo(view: ViewContext): Promise<void>;
+}
+```
+
+Small initial union illustrates the host-owned intent boundary, **not the final
+set sufficient to migrate every feature**. Add image, selection, graph, table,
+comments/tasks/links, page-transfer and protection operations with their own
+batches. Published intents are declarative values mapped to host commands;
+never user-defined `apply` callbacks.
+
+Prepare/validate all targets/data/permissions before applying. Host must test
+failure rollback before promising atomic ink batches. Missing/stale targets
+are explicit errors, not current private-command silent no-ops. Host-owned
+inverse deltas restore original identity, order and absent fields. Fast drawing
+uses a host drawing-session commit, not this asynchronous generic method.
+No raw page arrays, file paths or arbitrary document JSON writes.
+
+## Settings, storage and events
+
+```ts
+export interface ValueStore<T> {
+  readonly value: Readonly<T>;
+  readonly revision: number;
+  update(value: T, expectedRevision: number): Promise<void>;
+  subscribe(changed: () => void): Disposable;
+}
+export interface GlobalStorage {
+  open<T>(key: string, fallback: T, decode: (raw: JsonValue) => T): Promise<ValueStore<T>>;
+}
+export interface DocumentStorage {
+  open<T>(
+    view: ViewContext,
+    key: string,
+    fallback: T,
+    decode: (raw: JsonValue) => T,
+  ): Promise<ValueStore<T>>;
+  setUndoable<T>(view: ViewContext, key: string, value: T, expectedRevision: number): Promise<void>;
+}
+export interface SettingsService {
+  register(spec: {
+    id: ContributionId;
+    label: string;
+    controls: () => readonly Control[];
+  }): Disposable;
+}
+export interface HostEventMap {
+  "document.changed": {
+    view: ViewHandle;
+    revision: number;
+    pages: readonly PageHandle[];
+    cause: "edit" | "undo" | "redo" | "reload";
+  };
+  "view.changed": {
+    view: ViewHandle;
+    reason: "viewport" | "theme" | "active-page";
+  };
+  "tool.changed": { view: ViewHandle; tool: ContributionId | null };
+  "activity.changed": { view: ViewHandle; penDown: boolean; idle: boolean };
+  "asset.ready": { asset: string };
+}
+export interface EventService {
+  on<K extends keyof HostEventMap>(name: K, listener: (event: HostEventMap[K]) => void): Disposable;
+}
+```
+
+Storage keys are plugin-scoped automatically. Host validates size/JSON,
+serializes saves, compares revisions, preserves disabled/unknown records and
+reports failures. Decoder exceptions retain original data and disable that
+store until corrected, rather than overwriting with fallback. Fallback applies
+only to an absent record. JSON store types must serialize safely; reject
+functions, cyclic objects, bigint and nonfinite values.
+
+Global preset UI writes are not document history. `setUndoable` companion
+changes use host-managed persistent history with inert inverse values and
+stale-revision guards, separate from synchronous ink batches. See
+[CORE_BOUNDARIES](./CORE_BOUNDARIES.md) for copy/move/sync behavior.
+
+Events are typed post-commit observations, not edit hooks or a per-sample bus.
+Deliver document changes after indexes/history/invalidation are consistent;
+batch affected pages once per commit. Isolate each listener; disconnect on scope
+end. Reload is distinguishable from user edits. Asset/viewport invalidation may
+coalesce, but edit/history event order cannot be reordered.
+
+## Provider and shared-service contracts (later consumer-backed milestones)
+
+```ts
+export interface ImportedNotebook {
+  readonly data: JsonValue;
+  readonly warnings: readonly string[];
+  readonly attachments: readonly { name: string; bytes: Uint8Array }[];
+}
+export interface ImportService {
+  register(spec: {
+    id: ContributionId;
+    accepts: (header: Uint8Array, name: string) => boolean;
+    read: (bytes: Uint8Array, signal: AbortSignal) => Promise<ImportedNotebook>;
+  }): Disposable;
+}
+export interface ExportSnapshot {
+  readonly pages: readonly PageSnapshot[];
+  readonly signal: AbortSignal;
+}
+export interface ExportService {
+  register(spec: {
+    id: ContributionId;
+    label: string;
+    run: (
+      snapshot: ExportSnapshot,
+      output: {
+        write(chunk: Uint8Array): Promise<void>;
+      },
+    ) => Promise<void>;
+  }): Disposable;
+}
+export interface TemplateService {
+  register(spec: {
+    id: ContributionId;
+    label: string;
+    geometry: { width: number; height: number };
+    backdrop: JsonValue;
+  }): Disposable;
+}
+export interface AssetService {
+  insertImage(
+    view: ViewContext,
+    bytes: Uint8Array,
+    mime: string,
+    page: PageHandle,
+    bounds: Rect,
+  ): Promise<EditReceipt>;
+}
+export interface JobService {
+  run<T>(view: ViewContext, task: (signal: AbortSignal) => Promise<T>): Promise<T>;
+}
+export interface ConnectionService {
+  request(connection: string, payload: JsonValue, signal: AbortSignal): Promise<JsonValue>;
+}
+export interface SharedServiceRegistry {
+  provide<T>(id: ContributionId, api: string, value: T): Disposable;
+  acquire<T>(id: ContributionId, api: string): { value: T; lifetime: AbortSignal };
+}
+```
+
+These sketches expose unresolved specialization explicitly:
+
+- Import result must become a validated SDK DTO equivalent to current
+  `ImportResult`, not arbitrary `JsonValue` passed into the document. Host owns
+  sniff precedence/ambiguity UI, archive/PDF budgets, parser jobs, path checks,
+  attachment relinking, writes/rollback and per-notebook warning summaries.
+- PDF export needs public host composition/source services, not source PDF.js
+  or private Renderer imports. `output` is a bounded staged writer and the host
+  owns final file/rename/share/cleanup. Add its detailed descriptor at that batch.
+- Template backdrop accepts only current validated supported representations.
+  New arbitrary backdrop kind/codec registration is deferred.
+- `jobs.run` is cancellation/epoch ownership, not worker isolation for arbitrary
+  functions. Recognition gets a typed provider job/data contract based on
+  existing `recognition/provider.ts`, with explicit result validation.
+- Connections use configured opaque host connections with existing consent,
+  endpoints/size limits and secrets. Audio/camera/clipboard need gesture tokens
+  from host UI; they are not implied by the generic image method.
+- Shared service generic types are authoring convenience, not runtime proof.
+  Freeze concrete public recognition/calculator service contracts before use;
+  host checks API/dependency/capabilities and lifetime. No untyped topic bus or
+  private instance exchange. Defer this registry until math/search actually
+  require cross-plugin reading.
+
+The broad catalogue is a migration specification, **not an instruction to
+implement every interface in the first SDK batch**.
+
+## Developer docs and test utilities
+
+Ship a fake host/view clock, immutable fixture reader, counting resource scopes,
+injected failure/permission/stale-epoch scenarios, drawing stream driver and
+recording page-paint sink. Reuse current Obsidian fake, pointer controller rig,
+real-ink fixtures, model goldens and renderer draw log. New tests import the SDK
+only; do not build them with `Object.create(InkSurface.prototype)` or private
+toolbar methods, although existing characterization tests remain unchanged.
+
+Documentation must explain first plugin setup, manifests/capabilities,
+settings migrations, lifecycle/disposal, UI controls, coordinates/units,
+render targets/export, supported edit intents, compatibility/deprecations,
+error codes, performance/mobile constraints, licensing and testing.
+
+Acceptance: build/test a watermark that imports only SDK types/services plus
+its own pure helpers, with no core or built-in edits. SDK host conformance and
+real device tests are separate gates from headless example-plugin tests.

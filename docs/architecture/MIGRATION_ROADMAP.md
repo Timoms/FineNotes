@@ -1,0 +1,148 @@
+# Incremental migration roadmap and quality gates
+
+## Scope
+
+First pass: architecture documents and documented reference prototypes only.
+No migration, SDK implementation, new dependencies, remote-code loader or
+application behavior change is authorized.
+
+Strangler strategy: characterize one seam, put a public contract in front of
+it, adapt legacy callers, migrate one coherent feature group, prove regression
+parity, then remove the obsolete implementation. Feature flags choose exactly
+one implementation per group; do not run old/new edit handlers together.
+
+All existing features remain enabled by default. Old notebooks/settings remain
+readable and writable with their existing bytes/markers/suffixes. Disabling a
+plugin retains data and host rendering; no drawing when no drawing tool remains.
+
+## Milestones
+
+Each row is independently reviewable. An implementation milestone may consist
+of several focused PRs, but the acceptance boundary is not "files got smaller".
+
+| Milestone / prerequisites                                     | Scope and affected components                                                                                                                                                                               | Acceptance                                                                                                                                                                  | Rollback                                                                                                                                                     |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M0 architecture / none                                        | Publish these seven documents after approval; verify converter/input/UI gaps; reconcile historical-vs-current storage description without changing schema                                                   | Inventory coverage and unverified ledger explicit; owner approves draft contracts and defaults                                                                              | Keep documents draft/session-only; no runtime rollback                                                                                                       |
+| M1 characterization / M0                                      | Existing model goldens/wire/history, surface/controller/strip/ruler tests; add only missing failure/cleanup/fast-path characterization; record same-device performance                                      | No tests weakened; command/layout/input baseline captured; actual Obsidian/mobile journeys recorded or gate remains blocked                                                 | Test-only revert for own added characterization; do not remove existing tests                                                                                |
+| M2 lifecycle kernel / M1                                      | Small `src/sdk/` public types, registry, scope/generation tracking, explicit bundled manifest list; no feature migration                                                                                    | Staged activation atomic; failure/disable/reload/duplicate/dependency/permission tests; scopes return to baseline; unchanged app behavior                                   | Turn off unused registry integration; retain existing app wiring; no data migration                                                                          |
+| M3 shared UI adapter and low-risk help / M2                   | Host strip/dialog/command adapters; migrate shortcuts/help/changelog controls through SDK                                                                                                                   | Same labels, stable command aliases, focus/touch behavior, Back navigation; built-ins use public registration                                                               | Group flag back to old actions; dispose SDK registrations first; settings remain unchanged                                                                   |
+| M4 reference contract validation / M3                         | Isolated **documented designs become runnable only with implementation approval**: pen host recipe adapter, ruler accessory, watermark page decoration; no replacement of default built-ins                 | Examples use SDK only; missing gesture/DTO rules resolved; error/resource tests pass; SDK remains draft until this gate                                                     | Disable reference plugins; remove registrations/layers; core adapters keep old behavior; keep stored settings                                                |
+| M5 low-risk bundled feature workflows / M4                    | One batch each: palette/sticker picker; template catalogue/library UI; calculator/symbol UI. Existing asset/content backends remain host-controlled                                                         | No source-private access in migrated plugins; aliases/settings preserved; enable/disable independent; specialized host mounts match UX                                      | Per-group legacy flag; old backend remains during parity window; no destructive data cleanup                                                                 |
+| M6 target-aware composition and storage / M4                  | Finish page decoration compositor across renderer/thumbnails/JPEG stream/vector PDF; global plugin storage and companion file with CAS/move/copy/history; migrate furniture UI after parity                 | Watermark independent-extension criterion passes; screen-only defaults; opt-in export exact; companion corrupt/conflict/rename/copy tests; no ink format change             | Disable new decorations/overrides; leave companion data intact and readable; old furniture rendering retained until verified; older builds ignore companions |
+| M7 read-only/page/content actions / M5,M6                     | One group per batch: page navigation/contents/bookmarks; page actions/transfer; images/scan; comments/tasks/links; text/table/graph editing. Expand typed intents and session operations only as needed     | Every feature from inventory covered; exact inverses and source-file integrity; locks enforced even when editor off; stale results refuse; transfer rollback tests          | Group flag restores old action/editor, not stored data; host codecs always retained; recover staged writes before retry                                      |
+| M8 providers and semantic workflows / M7                      | One group each: search + typed recognition service; local HWR/training/word check; cloud AI/Ask/image; audio/replay/speech; import formats; export workflow. Keep bounded jobs/assets/consent/core composer | Existing parser fidelity/warnings, transcripts, keys, audio timing/capture and export semantics unchanged; public provider contracts tested; no direct secrets/vault access | Disable provider group and route legacy pipeline; flush host critical audio/save jobs; preserve models/chats/attachments/settings                            |
+| M9 critical drawing/editor migration / M4,M7,M8               | One group each: pen/highlighter recipes; shapes/gesture policies; ruler instruments; eraser; lasso/selection/ruled/protection editing. Host retains normalization/render/transactions                       | Same calibrated streams, pose/timing/ink bytes and undo; no full-document relayout on stroke; hardware/performance gates pass; no plugin-specific core branches             | Restore group handler at gesture boundary; never duplicate input; discard only uncommitted new drafts; committed edits retain host inverses                  |
+| M10 SDK freeze and legacy deletion / all migrated group gates | Independent package/declarations/test rig/docs; import-boundary enforcement; remove proven redundant implementation per group                                                                               | Built-ins/reference plugins import public SDK + documented pure libraries only; full CI and regression journeys; no renderer/codecs removed because editor disabled         | Prior release/group implementation remains until parity accepted; do not delete old adapters before reversible release checkpoint                            |
+| M11 companion ecosystem / stable SDK, separate approval       | Developer template/package; optional public Obsidian companion bridge/discovery; policy recheck                                                                                                             | Load-order/host-presence/unload/version/mobile tests; user installation, no host executable installer                                                                       | Remove bridge registrations; standalone plugin disabled through Obsidian; persisted values retained                                                          |
+
+M4 deliberately prototypes adapters before replacing any drawing feature.
+M3/M5 prioritize low-risk UI; M9 migrates the critical drawing implementation
+only after core/session/provider contracts are proven. M6 is a universal
+decoration/storage capability, not special-case watermark code.
+
+Do not rename the current `.notebook.md` representation or implement historical
+page-per-file schema proposals. Existing global settings adapters map one
+feature's known keys; no bulk migration/drop of settings. Legacy aliases are
+explicit and centrally reserved.
+
+## Feature-group acceptance template
+
+For every group, require:
+
+1. Inventory rows covered and deliberate core/library residuals listed.
+2. Public API used by migrated feature; no new private `InkView`/Toolbar/
+   Renderer/App access hidden inside plugin.
+3. Old/new snapshots agree for unchanged documents, effective settings,
+   selected tool, UI placement, input sequence and resource counts.
+4. Focused regression cases cover that group's edge behavior and failures.
+5. Disabling/reloading its plugin leaves committed content, undo/redo and
+   shared host services working.
+6. Exact commands/results and tested devices recorded. Failed/unrun gate is
+   not marked complete.
+7. Rollback restores old workflow using additive stored data; obsolete code
+   removed only in a separately reviewable follow-up after parity.
+
+## Automated gates
+
+### Public contract tests
+
+New future `tests/sdk/` tests use public imports only:
+
+- duplicate IDs, aliases, compatibility/dependency cycles and denied operations;
+- staged registration and scope ownership, early unregister and reverse cleanup;
+- event payload shape/order/affected pages and independent failing listeners;
+- immutable snapshots, invalid data, stale view/document/page handles;
+- typed edit batch prevalidation and injected mid-apply rollback;
+- undo/redo after plugin unload, exact key absence/order and fresh IDs;
+- global/CAS companion storage, unknown record retention, corrupt data, reload,
+  rename/move/copy/delete and sync conflicts;
+- targets/ordering/clipping/zoom/DPR; no stale cached decoration after disable;
+- source-only SDK import boundary for built-ins and independent examples.
+
+Contract tests must assert behavior, not just interface constants or registry
+counts. Add new pure SDK modules to existing coverage includes; do not lower
+thresholds. Current thresholds include global 80% lines/functions/statements,
+70% branches and stricter per-module thresholds in `vitest.config.mts`.
+
+### Integration and regression
+
+Keep existing model byte goldens, renderer draw-log golden, real Pencil/ink
+fixtures, pointer ordered logs and current UI tests. New integration tests
+exercise actual registry-to-host adapters, not only private prototype methods.
+Use injected failure at activation, controls, workers, file writes, async
+results, decoration builds and disposal.
+
+Run the smallest relevant selectors first, then required CI for code batches:
+
+```sh
+npm run lint
+npm run lint:review
+npm run typecheck
+npm test
+npm run format:check
+npm run build
+```
+
+Production build **may deploy automatically** via configuration. During
+implementation use the documented deploy-target mechanism with an explicitly
+approved disposable target or disabled copy, never an uninspected real vault.
+Do not casually run it as a planning check. SDK declarations and reference
+examples must compile at their implementation gate.
+
+### Performance and mobile
+
+Record baseline and migrated builds on the same device/workload, using existing
+`bench:scale` plus device input/frame diagnostics. Headless laptop benchmarks
+do not certify iPad performance.
+
+Candidate measurable gates to confirm against M1 noise:
+
+- Preserve 6 ms moving-frame rasterization and 5 ms prefetch budgets
+  (`ink-surface.ts:439,443`), tile size and existing cache limits.
+- No additional full-document copy/index rebuild per pen move/commit; no
+  Promise/event-bus hop on the wet-ink sample path.
+- Compare p50/p95 input-to-wet-paint, missed frames, save latency and peak memory
+  against baseline. Require measured parity; decide numeric tolerances during
+  M1 characterization from same-device noise and owner-reviewed evidence.
+  No percentage or absolute latency target is assumed in this pass.
+- Stream 50/200-page typical notebooks, dense/zoomed/PDF-backed workloads and
+  multi-view enable/disable cycles; distinguish JPEG streaming from PDF-vector
+  composer memory behavior.
+- Coalesced fallback, zero-pressure, tilt/twist/pose, stationary hold, missing
+  lift, cancel-as-hold, barrel/Alt/Space and multi-finger undo/redo match logs.
+- Physical iPad/Pencil and Android stylus journeys, desktop mouse/trackpad/
+  keyboard, phone layout, theme contrast and accessibility/touch targets.
+  Untested device gate remains open; never inferred from source.
+
+## Current verification and open constraints
+
+Architecture pass baseline: ten targeted suites/333 tests passed;
+`npm run typecheck` passed. No full CI, build/deployment, coverage,
+benchmark/hardware journey or executable prototype is claimed.
+
+Remaining design validation: view-scoped transform gesture events; public
+specialized mount visuals; complete typed element/intent/provider DTOs;
+companion page identity/sync/copy/history semantics; frozen export decoration
+layers in both PDF paths; actual native print route (none verified); safe
+partial-command rollback. Each is assigned to a milestone rather than hidden
+behind an oversized "plugin framework" implementation.
