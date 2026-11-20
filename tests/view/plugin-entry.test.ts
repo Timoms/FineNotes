@@ -509,6 +509,65 @@ describe("registration", () => {
     for (const c of registered.commands) expect(c.name.trim()).not.toBe("");
   });
 
+  // Characterization before commands move behind the plugin SDK: the palette
+  // shows these names, and users search for them.
+  it("keeps every command's palette name", async () => {
+    await load();
+    expect(Object.fromEntries(registered.commands.map((c) => [c.id, c.name]))).toEqual({
+      "create-handwriting-note": "New notebook or page…",
+      "create-notebook-with-last-settings": "Create notebook with last settings",
+      "show-welcome": "Show the welcome",
+      "create-notebook-from-pdf": "New notebook from a PDF in the vault…",
+      "convert-to-notebook": "Convert single page to notebook",
+      "scan-document": "Scan document into this notebook",
+      "import-pdf": "Import PDF…",
+      "import-vault-pdf": "Import PDF from vault…",
+      "search-notebook": "Search this notebook…",
+      "copy-page-link": "Copy link to current page",
+      "copy-highlighted-text": "Copy highlighted text on this page",
+      "export-pdf": "Export as PDF…",
+      "save-as-template": "Save notebook as template…",
+      "save-page-as-template": "Save page as template",
+      "new-from-template": "New notebook from template…",
+      "template-gallery": "Browse template gallery…",
+      "share-template": "Share a template with the community…",
+      "toggle-canvas-markdown-view": "Switch between notebook and Markdown view",
+      "toggle-text-layer": "Show or hide the text layer",
+      "recognize-handwriting": "Transcribe this notebook's handwriting",
+      "write-handwriting-practice": "Write a handwriting practice set",
+      "write-handwriting-symbol-practice": "Write a handwriting symbol sheet",
+      "learn-handwriting": "Learn my handwriting from the practice files",
+      "show-keyboard-shortcuts": "Show keyboard shortcuts",
+      "read-handwriting-on-device": "Show this page read on this device",
+      "fit-reset-view": "Fit the page and go to the top",
+      "zoom-in": "Zoom in",
+      "zoom-out": "Zoom out",
+      "toggle-input-debug-overlay": "Show or hide the input debug overlay",
+      "copy-shape-diagnostics": "Copy shape diagnostics",
+      "view-changelog": "Show the changelog",
+    });
+  });
+
+  it("offers the changelog anywhere, but keyboard shortcuts only in a notebook", async () => {
+    await load();
+    expect(offered("view-changelog")).toBe(true);
+    expect(offered("show-keyboard-shortcuts")).toBe(false);
+    const toggleShortcuts = vi.fn();
+    app.workspace.active = inkView({ toggleShortcuts });
+    expect(offered("show-keyboard-shortcuts")).toBe(true);
+    run("show-keyboard-shortcuts");
+    expect(toggleShortcuts).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes its image menu rows when the plugin unloads", async () => {
+    await load();
+    const { imageMenuEntries } = await import("../../src/view/image-menu");
+    expect(imageMenuEntries().map((entry) => entry.id)).toContain("scan");
+    loadedPlugins.splice(loadedPlugins.indexOf(registered), 1);
+    registered.unload();
+    expect(imageMenuEntries().map((entry) => entry.id)).not.toContain("scan");
+  });
+
   it("registers the notebook view, ribbon and Smart Clip status buttons", async () => {
     await load();
     expect([...registered.views.keys()]).toEqual([INK]);
