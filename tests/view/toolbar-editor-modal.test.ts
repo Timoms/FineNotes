@@ -42,4 +42,42 @@ describe("toolbar editor preview", () => {
     expect(list.findAll("finenotes-x-strip-empty-slot")).toHaveLength(0);
     expect(host.find("finenotes-x-strip-slot-count")?.text).toBe("10 / 25 slots");
   });
+
+  it("adds new plugin actions to the catalogue, off the strip, and hides those of stopped plugins", () => {
+    const contributed = [{ id: "demo/go", label: "Go", icon: "star" }];
+    const editor = new ToolbarEditorModal(
+      {} as never,
+      [
+        { id: "gone/old", visible: true, group: "strip" },
+        { id: "pen", visible: true, group: "strip" },
+      ],
+      () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => contributed,
+    ) as unknown as {
+      items: ToolbarItemChoice[];
+      area(host: HTMLElement, destination: string, label: string): void;
+    };
+    // Kept, so the layout survives the plugin being off; the new action is not placed.
+    expect(editor.items.find((item) => item.id === "gone/old")?.visible).toBe(true);
+    expect(editor.items.find((item) => item.id === "demo/go")).toEqual({
+      id: "demo/go",
+      visible: false,
+      group: "strip",
+    });
+
+    const strip = new PreviewEl();
+    editor.area(strip as unknown as HTMLElement, "strip", "Menu strip");
+    expect(strip.findAll("is-gone/old")).toHaveLength(0);
+    expect(strip.findAll("is-pen")).toHaveLength(1);
+
+    const content = new PreviewEl();
+    Object.assign(editor, { contentEl: content });
+    (editor as unknown as { render(): void }).render();
+    const library = content.find("finenotes-x-strip-catalogue")!;
+    expect(library.findAll("is-demo/go")).toHaveLength(1);
+    expect(library.findAll("is-gone/old")).toHaveLength(0);
+  });
 });

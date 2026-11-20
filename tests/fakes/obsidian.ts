@@ -271,6 +271,52 @@ export class DropdownComponent extends ValueComponent {
 
 export class ColorComponent extends ValueComponent {}
 
+export class ToggleComponent {
+  value = false;
+  private handler: ((value: boolean) => unknown) | null = null;
+  setValue(value: boolean): this {
+    this.value = value;
+    return this;
+  }
+  onChange(handler: (value: boolean) => unknown): this {
+    this.handler = handler;
+    return this;
+  }
+  /** What a user flipping the toggle to `value` would cause. */
+  async pick(value: boolean): Promise<void> {
+    this.value = value;
+    await this.handler?.(value);
+  }
+}
+
+export class SliderComponent {
+  value = 0;
+  limits: [number, number, number] | null = null;
+  tooltip = false;
+  private handler: ((value: number) => unknown) | null = null;
+  setLimits(min: number, max: number, step: number): this {
+    this.limits = [min, max, step];
+    return this;
+  }
+  setDynamicTooltip(): this {
+    this.tooltip = true;
+    return this;
+  }
+  setValue(value: number): this {
+    this.value = value;
+    return this;
+  }
+  onChange(handler: (value: number) => unknown): this {
+    this.handler = handler;
+    return this;
+  }
+  /** What a user dragging the slider to `value` would cause. */
+  async pick(value: number): Promise<void> {
+    this.value = value;
+    await this.handler?.(value);
+  }
+}
+
 export class ExtraButtonComponent {
   readonly extraSettingsEl: FakeEl;
   constructor(parent?: FakeEl) {
@@ -313,6 +359,8 @@ export class Setting {
   readonly buttons: ButtonComponent[] = [];
   readonly dropdowns: DropdownComponent[] = [];
   readonly colors: ColorComponent[] = [];
+  readonly toggles: ToggleComponent[] = [];
+  readonly sliders: SliderComponent[] = [];
   readonly extras: ExtraButtonComponent[] = [];
 
   /** Every row built so far, for code that builds one inside a dialog. */
@@ -365,6 +413,18 @@ export class Setting {
     const color = new ColorComponent();
     this.colors.push(color);
     build(color);
+    return this;
+  }
+  addToggle(build: (toggle: ToggleComponent) => unknown): this {
+    const toggle = new ToggleComponent();
+    this.toggles.push(toggle);
+    build(toggle);
+    return this;
+  }
+  addSlider(build: (slider: SliderComponent) => unknown): this {
+    const slider = new SliderComponent();
+    this.sliders.push(slider);
+    build(slider);
     return this;
   }
   addExtraButton(build: (button: ExtraButtonComponent) => unknown): this {

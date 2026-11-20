@@ -7,6 +7,7 @@ import {
   DEFAULT_TOOLBAR_ITEMS,
   TOOLBAR_ITEMS,
   TOOLBAR_LAYOUT_ITEMS,
+  isPluginToolbarItem,
   isToolbarLayoutItem,
   moveStripItem,
   savedPenToolbarIndex,
@@ -15,8 +16,14 @@ import {
 } from "../model/toolbar-items";
 import { savedPenLabel, type SavedPen } from "../model/saved-pens";
 import { penGlyph } from "./pen-glyph-svg";
-const specs = new Map([...TOOLBAR_ITEMS, ...TOOLBAR_LAYOUT_ITEMS].map((s) => [s.id, s]));
+const specs = new Map<string, ItemSpec>(
+  [...TOOLBAR_ITEMS, ...TOOLBAR_LAYOUT_ITEMS].map((s) => [s.id, s]),
+);
 type Destination = "strip" | "more" | "library";
+interface ItemSpec {
+  readonly label: string;
+  readonly icon: string;
+}
 
 /** Apple's catalogue/preview pattern, with explicit group containers. */
 export class ToolbarEditorModal extends Modal {
@@ -31,9 +38,22 @@ export class ToolbarEditorModal extends Modal {
     private readonly reveal?: (visible: boolean) => void,
     private readonly savedPens?: () => readonly SavedPen[],
     private readonly editPens?: () => void,
+    private readonly pluginItems?: () => readonly ({ id: string } & ItemSpec)[],
   ) {
     super(app);
     this.items = stripLayoutOf(value);
+    // Plugin actions new to this layout start in the catalogue, off the strip.
+    for (const plugin of pluginItems?.() ?? []) {
+      if (isPluginToolbarItem(plugin.id) && !this.items.some((item) => item.id === plugin.id))
+        this.items.push({ id: plugin.id, visible: false, group: "strip" });
+    }
+  }
+  /**
+   * Label and icon of an item, or undefined for a plugin action whose plugin
+   * is off: that item stays in the saved layout, but is not shown.
+   */
+  private specOf(id: string): ItemSpec | undefined {
+    return specs.get(id) ?? this.pluginItems?.().find((plugin) => plugin.id === id);
   }
   override onOpen(): void {
     this.modalEl.addClass("finenotes-x-toolbar-editor-modal", "is-strip-preview-editor");
@@ -174,7 +194,8 @@ export class ToolbarEditorModal extends Modal {
     for (const spec of TOOLBAR_LAYOUT_ITEMS)
       this.tile(library, { id: spec.id, visible: false, group: "strip" }, -1);
     this.items.forEach((item, index) => {
-      if (!isToolbarLayoutItem(item.id)) this.tile(library, item, index, true);
+      if (!isToolbarLayoutItem(item.id) && this.specOf(item.id))
+        this.tile(library, item, index, true);
     });
     const foot = root.createDiv({ cls: "finenotes-x-toolbar-editor-footer" });
     foot.createEl("button", { text: "Add menu strip" }).addEventListener("click", () => {
@@ -252,10 +273,10 @@ export class ToolbarEditorModal extends Modal {
         inside.dataset.destination = destination;
         inside.dataset.container = item.key;
         this.items.forEach((child, at) => {
-          if (child.visible && child.container === item.key)
+          if (child.visible && child.container === item.key && this.specOf(child.id))
             this.tile(inside, child, at, false, flexibleSlots);
         });
-      } else this.tile(list, item, index, false, flexibleSlots);
+      } else if (this.specOf(item.id)) this.tile(list, item, index, false, flexibleSlots);
     });
     if (
       destination === "strip" &&
@@ -286,7 +307,7 @@ export class ToolbarEditorModal extends Modal {
     catalogue = false,
     flexibleSlots = 1,
   ): HTMLElement {
-    const spec = specs.get(item.id)!;
+    const spec = this.specOf(item.id)!;
     const savedPen = this.savedPens?.()[savedPenToolbarIndex(item.id)];
     const label = savedPen
       ? `${spec.label}: ${savedPenLabel(savedPen)}`

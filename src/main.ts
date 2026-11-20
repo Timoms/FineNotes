@@ -173,7 +173,11 @@ import { DEFAULT_PAGE_GEOMETRY } from "./model/document";
 import type { TextStyle } from "./model/text-style";
 import { errorMessage } from "./util/errors";
 import { PluginHost, type PluginProblem } from "./plugin-host/host";
-import { BUNDLED_PLUGINS } from "./plugins";
+import { CommandRegistry } from "./plugin-host/commands";
+import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
+import { bundledPlugins } from "./plugins";
+import { obsidianDialogs } from "./ui/plugin-dialog";
+import type { ViewHandle } from "./sdk";
 import changelogMd from "../CHANGELOG.md";
 import { type PenInks } from "./model/pen-inks";
 import { type PenStabilization, penStabilizationOf } from "./model/pen-stabilization";
@@ -248,6 +252,18 @@ export default class GoodObsidianPlugin extends Plugin {
   private pageEmbeds: PageEmbeds | null = null;
   /** Runs the bundled SDK plugins of `src/plugins` while FineNotes is loaded. */
   pluginHost: PluginHost | null = null;
+  /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
+  readonly pluginToolbar = new ToolbarRegistry();
+  private readonly pluginCommands = new CommandRegistry(
+    {
+      add: (command) => this.addCommand(command),
+      remove: (id) => this.removeCommand(id),
+    },
+    () => this.app.workspace.getActiveViewOfType(InkView)?.pluginView ?? null,
+  );
+  /** Counters for the opaque view and document handles plugins see. */
+  private pluginViewCount = 0;
+  private pluginDocumentCount = 0;
   /** Transcription engines by id. Manual always; the cloud one is added on load. */
   readonly providers = createProviderRegistry();
   /** Where API keys live: Obsidian's keychain when it has one (see key-store.ts). */
@@ -560,8 +576,16 @@ export default class GoodObsidianPlugin extends Plugin {
    */
   private async startPlugins(): Promise<void> {
     const host = new PluginHost({
-      definitions: BUNDLED_PLUGINS,
-      services: {},
+      definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
+      services: {
+        commands: this.pluginCommands.provider,
+        ui: uiProvider({
+          toolbar: this.pluginToolbar,
+          commands: this.pluginCommands,
+          dialogs: obsidianDialogs(this.app, this),
+          notice: (message) => new Notice(message),
+        }),
+      },
       report: (problem) => this.reportPluginProblem(problem),
     });
     this.pluginHost = host;
@@ -570,6 +594,27 @@ export default class GoodObsidianPlugin extends Plugin {
       void host.dispose();
     });
     await host.start();
+  }
+
+  /** A notebook view opened: let plugins bind to it. Returns the view's handle. */
+  openPluginView(): ViewHandle {
+    const view = `view-${++this.pluginViewCount}`;
+    this.pluginHost?.openView(view, `document-${++this.pluginDocumentCount}`);
+    return view;
+  }
+
+  /** The view now shows another document (another file, or this one reread). */
+  pluginViewDocumentChanged(view: ViewHandle): void {
+    this.pluginHost?.changeViewDocument(view, `document-${++this.pluginDocumentCount}`);
+  }
+
+  closePluginView(view: ViewHandle): void {
+    this.pluginHost?.closeView(view);
+  }
+
+  /** Run a plugin's menu strip action in the notebook view it was tapped in. */
+  runPluginToolbarItem(id: string, view: ViewHandle | null): void {
+    this.pluginToolbar.get(id)?.run(view);
   }
 
   private reportPluginProblem(problem: PluginProblem): void {
@@ -746,12 +791,7 @@ export default class GoodObsidianPlugin extends Plugin {
       name: "Copy shape diagnostics",
       callback: () => void this.copyShapeDiagnostics(),
     });
-
-    this.addCommand({
-      id: "view-changelog",
-      name: "Show the changelog",
-      callback: () => this.showChangelog(releasedChangelog(changelogMd)),
-    });
+    // "Show the changelog" (view-changelog) is the bundled changelog plugin's.
   }
 
   /**

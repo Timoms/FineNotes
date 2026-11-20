@@ -136,6 +136,12 @@ Candidate measurable gates to confirm against M1 noise:
 
 ## Current verification and open constraints
 
+Implementation progress: M1 baseline in `BASELINE.md`; M2 lifecycle kernel
+and M3 command/UI services landed with contract tests in `tests/sdk/`. M3
+migrated only the changelog command (same Obsidian id and name, same dialog
+title). Keyboard shortcuts and welcome stay in core for now: they read core
+settings and the active tool state that the SDK does not expose yet.
+
 Architecture pass baseline: ten targeted suites/333 tests passed;
 `npm run typecheck` passed. No full CI, build/deployment, coverage,
 benchmark/hardware journey or executable prototype is claimed.

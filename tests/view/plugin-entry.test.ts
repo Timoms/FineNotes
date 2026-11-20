@@ -47,6 +47,8 @@ const CHANGELOG = [
 
 const hooks = vi.hoisted(() => ({
   whatsNew: [] as string[],
+  /** Dialogs SDK plugins opened: the title and the markdown they showed. */
+  dialogs: [] as { title: string; markdown: string }[],
   confirmAnswer: true,
   confirms: 0,
   post: null as null | ((url: string, headers: unknown, body: unknown) => Promise<unknown>),
@@ -67,6 +69,14 @@ vi.mock("../../src/ui/whats-new-modal", () => ({
       hooks.whatsNew.push(this.markdown);
     }
   },
+}));
+vi.mock("../../src/ui/plugin-dialog", () => ({
+  obsidianDialogs: () => ({
+    open: ({ title, controls }: { title: string; controls: { markdown?: string }[] }) => {
+      hooks.dialogs.push({ title, markdown: controls.map((c) => c.markdown ?? "").join("\n") });
+      return { dispose: () => undefined };
+    },
+  }),
 }));
 vi.mock("../../src/ui/confirm-modal", () => ({
   ConfirmModal: {
@@ -300,6 +310,7 @@ const openWindow = vi.fn();
 beforeEach(() => {
   resetFakes();
   hooks.whatsNew.length = 0;
+  hooks.dialogs.length = 0;
   hooks.confirmAnswer = true;
   hooks.confirms = 0;
   hooks.post = null;
@@ -681,13 +692,18 @@ describe("notebook commands", () => {
     expect(auto).toBe(false);
   });
 
+  // The command moved into the bundled changelog plugin (M3), which shows the
+  // notes in a host dialog with the same title instead of WhatsNewModal.
   it("view-changelog opens every released section", async () => {
     await load();
     run("view-changelog");
-    expect(opened).toHaveLength(1);
-    expect(opened[0]).toContain("Nine.");
-    expect(opened[0]).toContain("Eight.");
-    expect(opened[0]).not.toContain("Not out yet.");
+    await Promise.resolve();
+    expect(hooks.dialogs).toHaveLength(1);
+    expect(hooks.dialogs[0]!.title).toBe("What's new in FineNotesX");
+    const shown = hooks.dialogs[0]!.markdown;
+    expect(shown).toContain("Nine.");
+    expect(shown).toContain("Eight.");
+    expect(shown).not.toContain("Not out yet.");
   });
 });
 

@@ -74,7 +74,19 @@ export const TOOLBAR_ITEMS = [
   ...MORE_ACTIONS,
 ] as const;
 
-export type ToolbarItemId = (typeof TOOLBAR_ITEMS)[number]["id"] | ToolbarLayoutId;
+/**
+ * An action an SDK plugin contributes, named `plugin-id/local-id`. Saved
+ * layouts keep these even while the plugin is off, so its place returns
+ * when the plugin does.
+ */
+export type PluginToolbarItemId = `${string}/${string}`;
+const PLUGIN_ITEM = /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export function isPluginToolbarItem(id: string): id is PluginToolbarItemId {
+  return PLUGIN_ITEM.test(id);
+}
+
+export type ToolbarItemId =
+  (typeof TOOLBAR_ITEMS)[number]["id"] | ToolbarLayoutId | PluginToolbarItemId;
 export type ToolbarGroup = "left" | "center" | "right" | "more" | "strip";
 
 const LEFT = new Set<ToolbarItemId>([
@@ -150,7 +162,8 @@ export function toolbarItemsOf(value: unknown): ToolbarItemChoice[] {
         alignment?: unknown;
       };
       if (item.id === "color-wheel" || item.id === "intelligent-strip") continue;
-      if (typeof item.id !== "string" || !known.has(item.id as ToolbarItemId)) continue;
+      if (typeof item.id !== "string") continue;
+      if (!known.has(item.id as ToolbarItemId) && !isPluginToolbarItem(item.id)) continue;
       const id = item.id as ToolbarItemId;
       if (!isToolbarLayoutItem(id) && seen.has(id)) continue;
       seen.add(id);

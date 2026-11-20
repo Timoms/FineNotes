@@ -1,25 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("obsidian", async () => {
-  const fakes = await import("../fakes/obsidian");
-  interface Toggle {
-    setValue(value: boolean): Toggle;
-    onChange(handler: (value: boolean) => unknown): Toggle;
-  }
-  return {
-    ...fakes,
-    Setting: class extends fakes.Setting {
-      addToggle(build: (toggle: Toggle) => unknown): this {
-        const toggle: Toggle = {
-          setValue: () => toggle,
-          onChange: () => toggle,
-        };
-        build(toggle);
-        return this;
-      }
-    },
-  };
-});
+vi.mock("obsidian", () => import("../fakes/obsidian"));
 vi.mock("../../src/view/dialog-keyboard", () => ({
   DialogKeyboard: class {
     watch(): void {}

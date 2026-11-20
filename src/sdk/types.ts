@@ -110,7 +110,87 @@ export interface CommandSpec {
 }
 
 export interface CommandService {
+  /** Throws `DuplicateContribution` for a taken id, `PermissionDenied` for an unreserved alias. */
   register(spec: CommandSpec): Disposable;
+}
+
+/**
+ * A host-rendered control. Plugins describe controls; the host draws them
+ * with FineNotes' own components, so every plugin looks and behaves alike.
+ * `read` is called when the control is drawn; `change` and `run` errors stop
+ * the plugin like any other callback error.
+ */
+export type Control =
+  | {
+      kind: "action";
+      id: string;
+      label: string;
+      run: () => void | Promise<void>;
+    }
+  | {
+      kind: "number";
+      id: string;
+      label: string;
+      min: number;
+      max: number;
+      step: number;
+      read: () => number;
+      change: (value: number) => void | Promise<void>;
+    }
+  | {
+      kind: "toggle";
+      id: string;
+      label: string;
+      read: () => boolean;
+      change: (value: boolean) => void | Promise<void>;
+    }
+  | {
+      kind: "text" | "color";
+      id: string;
+      label: string;
+      read: () => string;
+      change: (value: string) => void | Promise<void>;
+    }
+  | {
+      kind: "select";
+      id: string;
+      label: string;
+      choices: readonly { id: string; label: string }[];
+      read: () => string;
+      change: (value: string) => void | Promise<void>;
+    }
+  | {
+      /** Read-only text, rendered as Obsidian markdown. */
+      kind: "markdown";
+      id: string;
+      markdown: string;
+    }
+  | { kind: "group"; id: string; label: string; children: readonly Control[] };
+
+/**
+ * An action the user can place in the menu strip, a submenu or More via
+ * "Customize menu strip". New items start in the catalogue, not on the strip.
+ */
+export interface ToolbarContribution {
+  /** Namespaced id; also the id saved in the user's toolbar layout. */
+  id: ContributionId;
+  label: string;
+  /** A Lucide icon name. */
+  icon: string;
+  /** One of the plugin's own commands, run with the notebook view it was tapped in. */
+  action: { command: ContributionId };
+}
+
+export interface UiService {
+  /** Throws `DuplicateContribution` for a taken id. */
+  toolbar(item: ToolbarContribution): Disposable;
+  /**
+   * Show a host dialog. With a view, it closes when that view goes away;
+   * without one, it closes when the plugin stops. Dispose to close it early.
+   */
+  openDialog(view: ViewContext | null, title: string, controls: readonly Control[]): Disposable;
+  /** A short, transient message. */
+  notice(message: string): void;
 }
 
 /**
@@ -119,6 +199,7 @@ export interface CommandService {
  */
 export interface ServiceMap {
   commands: CommandService;
+  ui: UiService;
 }
 
 export type Capability = keyof ServiceMap;

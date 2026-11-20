@@ -121,6 +121,11 @@ export class Plugin extends Component {
     return command;
   }
 
+  removeCommand(id: string): void {
+    const at = this.commands.findIndex((command) => command.id === id);
+    if (at >= 0) this.commands.splice(at, 1);
+  }
+
   registerView(type: string, factory: (leaf: WorkspaceLeaf) => unknown): void {
     this.views.set(type, factory);
   }

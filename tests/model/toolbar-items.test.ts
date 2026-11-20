@@ -47,6 +47,15 @@ describe("toolbar item settings", () => {
     expect(new Set(parsed.map((item) => item.id)).size).toBe(TOOLBAR_ITEMS.length);
   });
 
+  it("keeps a plugin action's place while its plugin is off", () => {
+    const parsed = toolbarItemsOf([
+      { id: "demo/go", visible: true, group: "center" },
+      { id: "Bad/Id", visible: true },
+    ]);
+    expect(parsed[0]).toEqual({ id: "demo/go", visible: true, group: "center" });
+    expect(parsed.some((item) => item.id === "Bad/Id")).toBe(false);
+  });
+
   it("treats malformed visibility as visible", () => {
     expect(toolbarItemsOf([{ id: "pen", visible: "no" }])[0]).toEqual({
       id: "pen",

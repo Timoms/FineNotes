@@ -578,6 +578,9 @@ export class InkView extends TextFileView {
   private wordPopover: WordPopover | null = null;
   /** Stops the gear's update mark following the plugin's check. */
   private unwatchUpdates: (() => void) | null = null;
+  /** This view's handle for SDK plugins, while it is open. */
+  pluginView: string | null = null;
+  private unwatchPluginToolbar: (() => void) | null = null;
   /** The wait before the page in view is checked for misread words. */
   private wordCheckTimer = 0;
   private calculationTimer = 0;
@@ -807,6 +810,8 @@ export class InkView extends TextFileView {
 
   /** Hand the current notebook to everything that shows it. */
   private showDocument(): void {
+    // Plugins bound to the old document let go of it first.
+    if (this.pluginView !== null) this.plugin.pluginViewDocumentChanged(this.pluginView);
     this.surface?.setDocument(this.doc);
     this.sidebar?.setDocument(this.doc);
     this.syncSingle();
@@ -835,6 +840,10 @@ export class InkView extends TextFileView {
   override async onOpen(): Promise<void> {
     this.buildDom();
     this.mounted = true;
+    this.pluginView = this.plugin.openPluginView();
+    this.unwatchPluginToolbar = this.plugin.pluginToolbar.subscribe(() =>
+      this.toolbar?.refreshPluginItems(),
+    );
     // The file loaded before the view opened: put it on its page now.
     if (this.loadedPath !== null) this.applyPendingPage();
     void this.plugin.maybeShowScribbleNotice();
@@ -914,6 +923,10 @@ export class InkView extends TextFileView {
   }
 
   override async onClose(): Promise<void> {
+    this.unwatchPluginToolbar?.();
+    this.unwatchPluginToolbar = null;
+    if (this.pluginView !== null) this.plugin.closePluginView(this.pluginView);
+    this.pluginView = null;
     this.recordLastPage();
     this.audio?.destroy();
     this.audio = null;
@@ -2753,6 +2766,8 @@ export class InkView extends TextFileView {
         onStripAction: (id, anchor) => this.runStripAction(id, anchor),
         stripActionEnabled: (id) => this.stripActionEnabled(id),
         toolbarItems: () => this.settings.toolbarItems,
+        pluginItems: () => this.plugin.pluginToolbar.items(),
+        onPluginItem: (id) => this.plugin.runPluginToolbarItem(id, this.pluginView),
         onEditToolbar: () =>
           new ToolbarEditorModal(
             this.app,
@@ -2772,6 +2787,7 @@ export class InkView extends TextFileView {
             },
             () => savedPensOf(this.settings.savedPens),
             () => this.plugin.openSettingsTab(),
+            () => this.plugin.pluginToolbar.items(),
           ).open(),
         onPillPlaced: () => this.surface?.placeToasts(),
       },

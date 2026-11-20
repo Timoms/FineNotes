@@ -8,6 +8,21 @@ host and scope tree; `src/plugins/index.ts` is the explicit bundled catalogue.
 Only services with a shipped consumer are in `ServiceMap`; the error-code union
 grows the same way. Contract tests: `tests/sdk/`.
 
+**Implementation status (M3):** `ServiceMap` adds `ui` (toolbar items,
+host dialogs drawn from `Control` descriptions, notices). `commands` is
+adapted onto Obsidian's palette by `src/plugin-host/commands.ts`; a legacy
+Obsidian id is honoured only when `RESERVED_COMMAND_ALIASES` reserves it for
+that exact contribution. Toolbar items appear in "Customize menu strip" and
+start in the catalogue (off the strip); a plugin's saved strip position is
+kept while it is disabled. The first migrated feature is
+`src/plugins/changelog` (command `view-changelog`, optional strip action).
+Deviations from the sketches below, each for lack of a consumer yet:
+`ui.options` (nested tool options) and `{ tool }` toolbar actions wait for
+the Pen reference plugin; `CommandService.execute` is not public; a
+`markdown` control was added (the changelog needs it); `openDialog` accepts
+`null` for plugin-wide dialogs; a control whose `change` throws does not
+restore the value it displays.
+
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.
 The examples below are interface sketches, not compiled prototypes.

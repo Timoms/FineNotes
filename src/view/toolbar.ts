@@ -201,6 +201,7 @@ import {
   stripLayoutOf,
   MORE_ACTIONS,
   TOOLBAR_ITEMS,
+  isPluginToolbarItem,
   isToolbarLayoutItem,
   type MoreActionId,
   type ToolbarItemChoice,
@@ -529,6 +530,9 @@ export interface ToolbarCallbacks {
   /** Read and edit the persistent order and visibility of tier-1 controls. */
   toolbarItems?: () => unknown;
   onEditToolbar?: () => void;
+  /** Actions SDK plugins contribute; placed through the same layout as built-in items. */
+  pluginItems?: () => readonly { id: string; label: string; icon: string }[];
+  onPluginItem?: (id: string) => void;
   /** The options pill was placed (it may have moved); `chromeSpans` says where. */
   onPillPlaced?: () => void;
   // --- The Text tool (0.5).
@@ -1158,9 +1162,48 @@ export class Toolbar {
         ),
       );
     }
+    this.buildPluginItems();
     this.applyToolbarItems(toolbarItemsOf(cb.toolbarItems?.()));
     this.refreshSavedPens();
     this.watchCrowding();
+  }
+
+  /** A button per SDK plugin action; the layout places or stashes it like any other. */
+  private buildPluginItems(): void {
+    const run = this.callbacks.onPluginItem;
+    for (const spec of this.callbacks.pluginItems?.() ?? []) {
+      if (!isPluginToolbarItem(spec.id)) continue;
+      const button = this.foldButton(
+        this.barEl,
+        0,
+        spec.icon,
+        spec.label,
+        run ? () => run(spec.id) : undefined,
+      );
+      button.dataset.toolbarItem = spec.id;
+      this.itemButtons.set(spec.id, button);
+    }
+  }
+
+  /** Plugins added or removed actions: rebuild their buttons and lay the strip out again. */
+  refreshPluginItems(): void {
+    for (const [id, button] of this.itemButtons) {
+      if (!isPluginToolbarItem(id)) continue;
+      this.itemButtons.delete(id);
+      button.remove();
+      const folded = this.foldable.findIndex((item) => item.button === button);
+      if (folded >= 0) this.foldable.splice(folded, 1);
+    }
+    this.buildPluginItems();
+    this.setToolbarItems(this.callbacks.toolbarItems?.());
+  }
+
+  /** Label and icon of a toolbar item, built in or contributed by a plugin. */
+  private itemSpec(id: ToolbarItemId): { label: string; icon: string } | undefined {
+    return (
+      TOOLBAR_ITEMS.find((spec) => spec.id === id) ??
+      this.callbacks.pluginItems?.().find((spec) => spec.id === id)
+    );
   }
 
   /** Redraw favorite actions after their saved pen is edited. */
@@ -1523,7 +1566,7 @@ export class Toolbar {
         return;
       }
       const source = this.itemButtons.get(item.id) as HTMLButtonElement | undefined;
-      const spec = TOOLBAR_ITEMS.find((spec) => spec.id === item.id);
+      const spec = this.itemSpec(item.id);
       if (!source || !spec) return;
       const button = parent.createEl("button", {
         cls: "finenotes-x-tool clickable-icon",
@@ -1678,7 +1721,7 @@ export class Toolbar {
         });
         continue;
       }
-      const spec = TOOLBAR_ITEMS.find((item) => item.id === choice.id);
+      const spec = this.itemSpec(choice.id);
       const button = this.itemButtons.get(choice.id) as HTMLButtonElement | undefined;
       if (!spec || !button) continue;
       const folded = this.foldable.find((item) => item.button === button);

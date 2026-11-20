@@ -82,11 +82,17 @@ export interface PluginSession {
    * reported and stops the plugin; after the plugin stopped the wrapper
    * returns `undefined` without calling anything.
    */
-  guard<Args extends unknown[], Result>(
+  readonly guard: <Args extends unknown[], Result>(
     callback: (...args: Args) => Result,
-  ): (...args: Args) => Result | undefined;
+  ) => (...args: Args) => Result | undefined;
   /** Whether the plugin still runs and `view` still shows the same document. */
   isCurrent(view: ViewContext): boolean;
+  /**
+   * The plugin's context for an open view, for callbacks the host starts
+   * itself (a command, a toolbar tap). Null for no view, an unknown view or
+   * a stopped plugin. Its resources are released with the view binding.
+   */
+  viewContext(view: ViewHandle | null): ViewContext | null;
 }
 
 export type ServiceProviders = {
@@ -107,7 +113,7 @@ export interface PluginHostOptions {
 }
 
 /** Every capability the SDK defines; the type makes it complete. */
-const KNOWN_CAPABILITIES: Record<Capability, true> = { commands: true };
+const KNOWN_CAPABILITIES: Record<Capability, true> = { commands: true, ui: true };
 
 interface ViewBinder {
   bind: (view: ViewContext) => void | Promise<void>;
@@ -135,6 +141,8 @@ interface Activation {
   failure: unknown;
   revoked: boolean;
   services: Map<Capability, unknown>;
+  /** Contexts handed to host-started callbacks, one per open view. */
+  viewContexts: Map<ViewHandle, { context: ViewContext; scope: Scope }>;
 }
 
 interface PluginRecord {
@@ -480,6 +488,7 @@ export class PluginHost {
       failure: undefined,
       revoked: false,
       services: new Map(),
+      viewContexts: new Map(),
     };
   }
 
@@ -494,6 +503,7 @@ export class PluginHost {
           this.runGuarded(record, activation, "callback", () => callback(...args)),
       isCurrent: (view) =>
         this.isLive(record, activation) && this.views.get(view.id)?.epoch === view.documentEpoch,
+      viewContext: (view) => this.viewContextFor(record, activation, view),
     };
   }
 
@@ -622,6 +632,26 @@ export class PluginHost {
     void this.runGuarded(record, activation, "view", () => binder.bind(context));
   }
 
+  private viewContextFor(
+    record: PluginRecord,
+    activation: Activation,
+    id: ViewHandle | null,
+  ): ViewContext | null {
+    const view = id === null ? undefined : this.views.get(id);
+    if (!view || !this.isLive(record, activation)) return null;
+    const known = activation.viewContexts.get(view.id);
+    if (known && known.context.documentEpoch === view.epoch) return known.context;
+    const scope = activation.viewsScope.child();
+    const context: ViewContext = {
+      id: view.id,
+      document: view.document,
+      documentEpoch: view.epoch,
+      resources: scope.asResources(),
+    };
+    activation.viewContexts.set(view.id, { context, scope });
+    return context;
+  }
+
   private forEachBinder(
     visit: (record: PluginRecord, activation: Activation, binder: ViewBinder) => void,
   ): void {
@@ -634,6 +664,11 @@ export class PluginHost {
 
   private releaseView(id: ViewHandle): void {
     for (const record of this.records.values()) {
+      const plain = record.activation?.viewContexts.get(id);
+      if (plain) {
+        record.activation?.viewContexts.delete(id);
+        this.disposeReporting(record.definition.manifest.id, plain.scope);
+      }
       for (const binder of record.activation?.binders ?? []) {
         const scope = binder.perView.get(id);
         if (!scope) continue;
