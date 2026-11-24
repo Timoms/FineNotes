@@ -133,6 +133,9 @@ export type Control =
       icon?: string;
       /** Close its toolbar menu after invoking it. */
       closeOnRun?: boolean;
+      /** A full-width toolbar menu row, optionally with a live label and availability. */
+      presentation?: "link";
+      state?: () => { label: string; disabled: boolean };
     }
   | {
       kind: "number";
@@ -143,6 +146,12 @@ export type Control =
       step: number;
       read: () => number;
       change: (value: number) => void | Promise<void>;
+      presentation?: "compact" | "degree";
+      disabled?: () => boolean;
+      suffix?: string;
+      ariaLabel?: string;
+      hint?: string;
+      commit?: "input" | "change";
     }
   | {
       kind: "toggle";
@@ -150,6 +159,9 @@ export type Control =
       label: string;
       read: () => boolean;
       change: (value: boolean) => void | Promise<void>;
+      presentation?: "switch" | "icon";
+      disabled?: () => boolean;
+      icon?: string;
     }
   | {
       kind: "text" | "color";
@@ -178,6 +190,8 @@ export type Control =
       id: string;
       label: string;
       presentation?: "quick" | "detail";
+      /** Stroke-shaped choices and an editable millimetre field. */
+      appearance?: "stroke";
       read: () => {
         value: number;
         quick: readonly number[];
@@ -185,10 +199,45 @@ export type Control =
         stops: readonly number[];
         defaultValue: number;
         previewScale: number;
+        stroke?: { style: PenKind; color: string; scale: number; floor: number };
       };
       format: (value: number) => string;
       change: (value: number) => void | Promise<void>;
     }
+  | {
+      /** A hue strip and recent/pinned swatches, drawn by the host. */
+      kind: "color-strip";
+      id: string;
+      label: string;
+      read: () => {
+        color: string;
+        themeColor: string;
+        swatches: readonly { color: string; slot: number; locked: boolean }[];
+        canPin: boolean;
+      };
+      change: (color: string) => void | Promise<void>;
+      pin: (slot: number, color: string | null) => void | Promise<void>;
+    }
+  | {
+      /** A menu of host-drawn pen illustrations and optional keyboard hints. */
+      kind: "graphic-choices";
+      id: string;
+      label: string;
+      emptyText?: string;
+      read: () => {
+        selected: string | readonly string[] | null;
+        choices: readonly {
+          id: string;
+          label: string;
+          style: PenKind;
+          color: string;
+          shortcut?: string;
+        }[];
+      };
+      change: (id: string) => void | Promise<void>;
+      closeOnChange?: boolean;
+    }
+  | { kind: "toolbar-label" | "divider"; id: string; label?: string }
   | {
       /** A menu of mutually exclusive switches, with an all-off value. */
       kind: "switch-menu";
@@ -226,13 +275,23 @@ export type Control =
       id: string;
       markdown: string;
     }
-  | { kind: "group"; id: string; label: string; children: readonly Control[] }
+  | {
+      kind: "group";
+      id: string;
+      label: string;
+      presentation?: "switch-list";
+      children: readonly Control[];
+    }
   | {
       /** An item-attached submenu, rendered and dismissed by the host. */
       kind: "submenu";
       id: string;
       label: string;
       children: readonly Control[];
+      presentation?: "link" | "icon" | "pen";
+      icon?: string;
+      heading?: () => string;
+      graphic?: () => { style: PenKind; color: string; label: string };
     };
 
 /**
@@ -447,7 +506,7 @@ export interface DocumentService {
 export type SelectionMode = "freehand" | "rect" | "lines" | "single";
 
 /** A host tool whose interaction and rendering remain in FineNotes. */
-export type NativeTool = "select" | "laser" | "eraser";
+export type NativeTool = "pen" | "select" | "laser" | "eraser";
 
 export interface NativeToolService {
   /** Own this tool in the view until the plugin stops or the view closes. */
@@ -483,6 +542,69 @@ export interface EraserService {
   setSize(view: ViewContext, size: number): void;
   setFilter(view: ViewContext, filter: EraserFilter): void;
   formatSize(size: number): string;
+}
+
+/** A pen's stored ink and width in page pixels, before its nib multiplier. */
+export interface PenPreset {
+  type: PenKind;
+  color: string;
+  size: number;
+}
+
+export interface PenGestureSettings {
+  scribbleErase: boolean;
+  scribbleErasesAll: boolean;
+  circleLasso: boolean;
+  straightenLines: boolean;
+  rotateStrokesToDegree: boolean;
+  rotationDegrees: number;
+}
+
+/** The current pen and the host-owned preferences used to edit it. */
+export interface PenSnapshot {
+  mainSelected: boolean;
+  practice: boolean;
+  pen: PenPreset;
+  typeColors: Readonly<Record<PenKind, string>>;
+  swatches: readonly { color: string; slot: number; locked: boolean }[];
+  canPin: boolean;
+  themeColor: string;
+  quickWidths: readonly number[];
+  widthPresets: readonly number[];
+  widthStops: readonly number[];
+  defaultWidth: number;
+  widthFloor: number;
+  strokeScale: number;
+  previewScale: number;
+  autoShape: boolean;
+  stabilization: number;
+  canStabilize: boolean;
+  gestures: PenGestureSettings;
+  savedPens: readonly PenPreset[];
+  savedMatches: readonly number[];
+  canSave: boolean;
+  canEditSaved: boolean;
+}
+
+/** Changes to the host-owned pen state; none modify notebook content. */
+export type PenChange =
+  | { kind: "select-main" }
+  | { kind: "type"; value: PenKind }
+  | { kind: "color"; value: string }
+  | { kind: "width"; value: number }
+  | { kind: "auto-shape"; value: boolean }
+  | { kind: "color-pin"; slot: number; value: string | null }
+  | { kind: "stabilization"; value: number }
+  | { kind: "gestures"; value: Partial<PenGestureSettings> }
+  | { kind: "save-current" }
+  | { kind: "select-saved"; index: number }
+  | { kind: "edit-saved" };
+
+export interface PenService {
+  read(view: ViewContext): PenSnapshot;
+  change(view: ViewContext, change: PenChange): void;
+  formatWidth(width: number): string;
+  formatPreset(preset: PenPreset): string;
 }
 
 export type RulerKind = "ruler" | "triangle" | "protractor";
@@ -614,6 +736,7 @@ export interface ServiceMap {
   nativeTools: NativeToolService;
   selection: SelectionService;
   eraser: EraserService;
+  pen: PenService;
   overlays: OverlayService;
   decorations: DecorationService;
 }

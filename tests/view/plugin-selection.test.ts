@@ -40,7 +40,7 @@ describe("SDK selection adapter", () => {
       toolState,
       surface,
       toolbar,
-      plugin: { saveLasso },
+      plugin: { saveLasso, pluginToolbar: { has: () => true } },
       requestSave,
     });
 
@@ -66,5 +66,24 @@ describe("SDK selection adapter", () => {
     expect(view.isPluginNativeToolActive("laser")).toBe(true);
     view.releasePluginNativeTool("laser");
     expect(surface.setTool).toHaveBeenLastCalledWith("highlighter");
+  });
+
+  it("does not reactivate the pen when its owner has been disabled", () => {
+    const enabled = new Set(["selection/button", "laser/button"]);
+    const surface = { setTool: vi.fn() };
+    const toolState = { tool: "pen", penType: "highlighter" };
+    const view = Object.assign(Object.create(InkView.prototype), {
+      toolState,
+      surface,
+      toolbar: { setState: vi.fn() },
+      plugin: { pluginToolbar: { has: (id: string) => enabled.has(id) } },
+    });
+
+    view.releasePluginNativeTool("pen");
+    expect(surface.setTool).toHaveBeenLastCalledWith("select");
+    enabled.delete("selection/button");
+    view.releasePluginNativeTool("select");
+    expect(surface.setTool).toHaveBeenLastCalledWith("laser");
+    expect(toolState.tool).toBe("laser");
   });
 });

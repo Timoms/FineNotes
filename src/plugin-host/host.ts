@@ -125,6 +125,7 @@ const KNOWN_CAPABILITIES: Record<Capability, true> = {
   nativeTools: true,
   selection: true,
   eraser: true,
+  pen: true,
   overlays: true,
   decorations: true,
 };

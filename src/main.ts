@@ -179,6 +179,7 @@ import { rulerProvider } from "./plugin-host/ruler";
 import { selectionProvider } from "./plugin-host/selection";
 import { nativeToolProvider } from "./plugin-host/native-tools";
 import { eraserProvider } from "./plugin-host/eraser";
+import { penProvider } from "./plugin-host/pen";
 import { PageActionRegistry } from "./plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { LayerRegistry } from "./plugin-host/layers";
@@ -724,6 +725,14 @@ export default class GoodObsidianPlugin extends Plugin {
             const notebook = this.pluginViews.get(view);
             if (!notebook) throw new Error("No eraser in this view");
             notebook.setPluginEraserFilter(filter);
+          },
+        }),
+        pen: penProvider({
+          read: (view) => this.pluginViews.get(view)?.readPluginPen() ?? null,
+          change: (view, change) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No pen in this view");
+            notebook.changePluginPen(change);
           },
         }),
         ui: uiProvider({

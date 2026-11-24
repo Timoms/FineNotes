@@ -67,10 +67,8 @@ import { DEFAULT_ERASER_SIZE, PALETTE, SIZES } from "../constants";
 import {
   CONNECTOR_PRESETS,
   SHAPE_PRESETS,
-  STAR_INNER_RATIO,
   type ShapeMode,
   isShapeMode,
-  starPoints,
 } from "../ink/shape-geometry";
 import {
   type ArrowHead,
@@ -109,29 +107,19 @@ import { keyboardHeight } from "./keyboard";
 import { wheelPins, wheelSwatches } from "../model/color-wheel";
 import { renderColorPicker } from "./color-picker";
 import { type PenInk, type PenInks, penInkFor, switchPenInk, withPenInk } from "../model/pen-inks";
-import {
-  SWOOSH_HEIGHT,
-  SWOOSH_WIDTH,
-  inkNeedsRim,
-  sampleStroke,
-  swoosh,
-  widthMarkThickness,
-} from "./pen-glyphs";
+import { inkNeedsRim, widthMarkThickness } from "./pen-glyphs";
 import {
   hsvToRgb,
   rgbToHex,
   hexToRgb,
   rgbToHsv,
   DEFAULT_SHAPE_COLOR,
-  contrastMark,
   penColorRow,
   pickPenColor,
   pushRecentColor,
   reservedPenColors,
-  sameColor,
 } from "../model/colors";
-import { formatMm } from "../model/units";
-import { chosenWidth, nearestStop, widthStops } from "../model/pen-widths";
+import { chosenWidth, widthStops } from "../model/pen-widths";
 import { syncRangeFill } from "./range-fill";
 import { PANEL_SLIDE_MS, prefersReducedMotion, springCurve } from "./motion";
 import {
@@ -154,22 +142,17 @@ import {
 import { type LassoFilter, type LassoMode, lassoFilterOf, lassoModeOf } from "../canvas/lasso";
 import { type EraserFilter, eraserFilterOf } from "../ink/stroke-eraser";
 import { type PenGestures, penGesturesOf } from "../ink/pen-gestures";
-import {
-  MAX_SAVED_PENS,
-  type SavedPen,
-  mmText,
-  samePen,
-  savedPenLabel,
-  widthFromMm,
-} from "../model/saved-pens";
+import { MAX_SAVED_PENS, type SavedPen, samePen, savedPenLabel } from "../model/saved-pens";
 import {
   type PenStabilization,
   stabilizationOf,
   withStabilization,
 } from "../model/pen-stabilization";
-import { DialogKeyboard } from "./dialog-keyboard";
+import type { DialogKeyboard } from "./dialog-keyboard";
 import { lassoGraphic } from "../ui/lasso-graphic";
+import { shapeGlyph } from "../ui/tool-graphics";
 import { RESERVED_TOOLBAR_ALIASES } from "../plugin-host/ui";
+import type { PenChange, PenSnapshot } from "../sdk";
 import {
   DEFAULT_ARROW_HEADS,
   type FillMode,
@@ -730,9 +713,6 @@ export class Toolbar {
   private lassoIconMode: LassoMode | null = null;
   /** The eraser mode the eraser button shows now (`drawEraserIcon`). */
   private eraserIconMode: EraserMode | null = null;
-  private readonly colorSwatches = new Map<string, HTMLElement>();
-  private readonly widthButtons = new Map<number, HTMLElement>();
-  private readonly penTypeButtons = new Map<PenType, HTMLButtonElement>();
   private readonly shapeButtons = new Map<ShapeMode, HTMLButtonElement>();
   /** The Table button's "3 × 4" caption, kept in step with the picked size. */
   private tableCaption: HTMLElement | null = null;
@@ -794,7 +774,6 @@ export class Toolbar {
   /** The open popover growing in, and the timer that ends it (and gives back its blur). */
   private popoverGrow: Animation | null = null;
   private popoverGrowTimer = 0;
-  private favoriteHoldTimer: number | null = null;
   private popoverFitObserver: ResizeObserver | null = null;
   /** Popovers still closing, each removed by its own timer, never on `finish`. */
   private readonly leavingPopovers = new Map<HTMLElement, number>();
@@ -825,8 +804,6 @@ export class Toolbar {
   private palette: string[];
   /** The pen or highlighter last in use, which "select again" goes back to. */
   private drawingTool: ActiveTool = "pen";
-  /** The open pen menu's rows, by pen type, so a colour change repaints their icons. */
-  private readonly penMenuRows = new Map<PenType, HTMLElement>();
   /** Keeps the width popover's mm field above the iPad keyboard while it is typed in. */
   private popoverKeyboard: DialogKeyboard | null = null;
 
@@ -1018,14 +995,13 @@ export class Toolbar {
     this.toolsGroup = tools;
     // First, so every button paints over it.
     this.toolIndicator = tools.createDiv({ cls: "finenotes-x-tool-indicator is-hidden" });
-    item("pen", this.addToolButton(tools, "pen", "pen-tool", "Pen (P or W)"));
     for (let index = 0; index < MAX_SAVED_PENS; index++) {
       const id = `saved-pen-${index + 1}` as ToolbarItemId;
       item(
         id,
         this.foldButton(tools, FOLD_RANK.image, "pen-tool", `Favorite pen ${index + 1}`, () => {
           const pen = this.callbacks.savedPens?.()[index];
-          if (pen) this.applySavedPen(pen, index);
+          if (pen && this.penAvailable()) this.applySavedPen(pen, index);
         }),
       );
     }
@@ -1137,7 +1113,10 @@ export class Toolbar {
         : spec.id;
       if (!id) continue;
       const tool =
-        spec.selectable && (spec.legacyToolbarId === "select" || spec.legacyToolbarId === "laser")
+        spec.selectable &&
+        (spec.legacyToolbarId === "pen" ||
+          spec.legacyToolbarId === "select" ||
+          spec.legacyToolbarId === "laser")
           ? spec.legacyToolbarId
           : undefined;
       const handler = run
@@ -1151,7 +1130,7 @@ export class Toolbar {
           }
         : undefined;
       const button =
-        tool === "laser"
+        tool === "laser" || tool === "pen"
           ? this.barButton(this.barEl, spec.icon, spec.label, handler)
           : this.foldButton(
               this.barEl,
@@ -1168,6 +1147,12 @@ export class Toolbar {
       if (tool) {
         this.toolButtons.set(tool, button);
         if (tool === "select") this.lassoIconMode = null;
+        if (tool === "pen") {
+          button.addClass("finenotes-x-tool-pen");
+          this.penToolButton = button;
+          this.penPreviewKey = "";
+          this.drawPenPreview();
+        }
       }
       button.dataset.toolbarItem = id;
       this.itemButtons.set(id, button);
@@ -1207,10 +1192,11 @@ export class Toolbar {
     for (const [id, button] of this.itemButtons) {
       if (!isPluginToolbarItem(id) && !(id in RESERVED_TOOLBAR_ALIASES)) continue;
       this.itemButtons.delete(id);
-      for (const tool of ["select", "laser"] as const) {
+      for (const tool of ["pen", "select", "laser"] as const) {
         if (this.toolButtons.get(tool) !== button) continue;
         this.toolButtons.delete(tool);
         if (tool === "select") this.lassoIconMode = null;
+        if (tool === "pen") this.penToolButton = null;
       }
       const beyond = this.beyondWriting.indexOf(button);
       if (beyond >= 0) this.beyondWriting.splice(beyond, 1);
@@ -1220,7 +1206,12 @@ export class Toolbar {
     }
     this.buildPluginItems();
     this.setToolbarItems(this.callbacks.toolbarItems?.());
+    this.refreshSavedPens();
     this.syncActive();
+  }
+
+  private penAvailable(): boolean {
+    return this.callbacks.pluginItems?.().some((item) => item.id === "pen/button") ?? true;
   }
 
   /** Label and icon of a toolbar item, built in or contributed by a plugin. */
@@ -1251,7 +1242,7 @@ export class Toolbar {
         button.append(penGlyph(pen.type, pen.color, button.ownerDocument));
         button.createSpan({ cls: "finenotes-x-favorite-pen-number", text: String(index + 1) });
       } else iconOrText(button, "pen-tool", "");
-      (button as HTMLButtonElement).disabled = !pen;
+      (button as HTMLButtonElement).disabled = !pen || !this.penAvailable();
       const label = pen
         ? `Favorite pen ${index + 1}: ${savedPenLabel(pen)}`
         : `Favorite pen ${index + 1} (empty)`;
@@ -2495,8 +2486,6 @@ export class Toolbar {
 
   /** Rebuild the options pill for whatever tool is active. */
   private buildOptions(preserveNested = false): void {
-    if (this.favoriteHoldTimer !== null) window.clearTimeout(this.favoriteHoldTimer);
-    this.favoriteHoldTimer = null;
     // Where the pill is now, mid-glide or not, so it can glide from there.
     const before = this.pillBox();
     this.stopPillMorph();
@@ -2512,9 +2501,6 @@ export class Toolbar {
     });
     heading.setAttribute("role", "heading");
     this.optionsVisible = true;
-    this.colorSwatches.clear();
-    this.widthButtons.clear();
-    this.penTypeButtons.clear();
     this.shapeButtons.clear();
 
     // A text box being edited shows the text options whatever the tool is:
@@ -2535,8 +2521,6 @@ export class Toolbar {
       switch (this.state.tool) {
         case "pen":
         case "highlighter":
-          if (this.activeSavedPen < 0) this.buildPenOptions();
-          break;
         case "eraser":
         case "select":
         case "laser":
@@ -2561,140 +2545,12 @@ export class Toolbar {
     this.pillKind = kind;
   }
 
-  private buildCompactColorRow(): void {
-    const row = this.optionsEl.createDiv({ cls: "finenotes-x-compact-color-row" });
-    const strip = row.createEl("input", {
-      cls: "finenotes-x-touch-color-strip",
-      type: "range",
-      attr: { min: "0", max: "359", "aria-label": "Pen color hue" },
-    });
-    strip.value = String(
-      Math.round(rgbToHsv(hexToRgb(this.state.color) ?? { r: 0, g: 0, b: 0 }).h),
-    );
-    strip.addEventListener("input", () =>
-      strip.setAttribute(
-        "aria-valuetext",
-        rgbToHex(hsvToRgb({ h: Number(strip.value), s: 1, v: 1 })),
-      ),
-    );
-    strip.addEventListener("change", () =>
-      this.setPenColor(rgbToHex(hsvToRgb({ h: Number(strip.value), s: 1, v: 1 }))),
-    );
-    for (const { color, slot, locked } of wheelSwatches(
-      [
-        this.state.color,
-        ...(this.callbacks.favoriteColors?.() ?? this.state.recentColors ?? []),
-        ...this.quickColors(),
-        ...PALETTE,
-      ],
-      this.callbacks.favoritePins?.(),
-    ).slice(0, 6)) {
-      let held = false;
-      const swatch = this.swatchButton(row, color, () => {
-        if (!held) this.setPenColor(color);
-      });
-      swatch.setAttribute("title", `${color}; hold to ${locked ? "unlock" : "lock"}`);
-      swatch.toggleClass("is-locked", locked);
-      swatch.addEventListener("pointerdown", () => {
-        held = false;
-        if (this.favoriteHoldTimer !== null) window.clearTimeout(this.favoriteHoldTimer);
-        this.favoriteHoldTimer = window.setTimeout(() => {
-          held = true;
-          const pins = wheelPins(this.callbacks.favoritePins?.());
-          pins[slot] = locked ? null : color;
-          this.callbacks.onFavoritePins?.(pins);
-          this.buildOptions(this.expansionParents.length > 0);
-        }, 650);
-      });
-      for (const event of ["pointerup", "pointercancel", "pointerleave"])
-        swatch.addEventListener(event, () => {
-          if (this.favoriteHoldTimer !== null) window.clearTimeout(this.favoriteHoldTimer);
-          this.favoriteHoldTimer = null;
-        });
-      this.colorSwatches.set(color, swatch);
-    }
-    const theme = this.swatchButton(row, "#000000", () => {
-      const color = this.host.closest(".finenotes-x-view")?.hasClass("theme-dark")
-        ? "#ffffff"
-        : "#000000";
-      this.setPenColor(color);
-    });
-    theme.addClass("is-theme-ink");
-    theme.setAttribute("title", "Theme ink — fixed black or white");
-    this.refreshIntelligentTheme();
-  }
-
-  private buildPenOptions(): void {
-    // One live pen button, not four permanent swatches. The three pen styles
-    // remain one tap away in its menu, keeping the writing area clear.
-    this.toolSubheading("Colour");
-    this.buildCompactColorRow();
-    this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-    this.toolSubheading("Pen type");
-    const active = this.activePenType();
-    const pen = this.optionsEl.createEl("button", { cls: "finenotes-x-pentype" });
-    pen.append(penGlyph(active.id, this.state.color));
-    pen.setAttribute("aria-label", `${active.label} options`);
-    pen.setAttribute("title", `${active.label} options`);
-    pen.addEventListener("click", () => this.togglePenTypeList(pen));
-    this.penTypeButtons.set(active.id, pen);
-    caretIn(pen);
-
-    this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-    this.toolSubheading("Stroke width");
-
-    // Stroke widths, drawn as literal strokes of increasing weight.
-    for (const width of this.quickWidths()) {
-      const button = widthButton(this.optionsEl, width, active.id, () => {
-        this.setWidth(width);
-        this.syncActive();
-      });
-      this.widthButtons.set(width, button);
-    }
-    this.chevron("More widths", (button) => this.toggleWidthList(button));
-
-    this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-
-    // Auto-shape: a stroke that is plainly a shape snaps to it on lift.
-    if (this.practice) return;
-    const auto = this.optionsEl.createEl("button", {
-      cls: "finenotes-x-shape finenotes-x-pen-autoshape clickable-icon",
-    });
-    auto.append(shapeGlyph("auto"));
-    const on = this.state.penAutoShape === true;
-    const label = on ? "Auto shape: on" : "Auto shape: off";
-    auto.setAttribute("aria-label", label);
-    auto.setAttribute("title", `${label} — a stroke that is a shape becomes one`);
-    auto.setAttribute("aria-pressed", String(on));
-    auto.toggleClass("is-active", on);
-    auto.addEventListener("click", () => {
-      this.state.penAutoShape = !on;
-      this.callbacks.onPenAutoShapeChange?.(!on);
-      this.buildOptions(this.expansionParents.length > 0);
-    });
-
-    // The saved pens, as Write and GoodNotes keep favourites (FineNotes#24),
-    // at the far end: used less than the pen, widths and colours. (A
-    // practice file has returned above.)
-    if (this.callbacks.savedPens) {
-      this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-      const saved = this.optionsEl.createEl("button", {
-        cls: "finenotes-x-saved-pens clickable-icon",
-      });
-      iconOrText(saved, "star", "Saved pens");
-      saved.setAttribute("aria-label", "Saved pens (1–8)");
-      saved.setAttribute("title", "Saved pens (1–8)");
-      saved.setAttribute("aria-haspopup", "dialog");
-      saved.addEventListener("click", () => this.toggleSavedPens(saved));
-    }
-  }
-
   /**
    * Write with `color`, and keep it in the row: a colour not there yet takes
    * the slot of `replace` (the swatch its picker opened from) or the first
    * picked slot, and stays until another pick needs the room.
    */
-  private setPenColor(color: string, replace?: string): void {
+  private setPenColor(color: string, replace?: string, refreshOptions = true): void {
     if (this.activeSavedPen >= 0) return;
     this.favoritePenInState = false;
     const reserved = this.reservedColors();
@@ -2707,7 +2563,7 @@ export class Toolbar {
     this.state.color = color;
     this.callbacks.onColorChange(color);
     this.keepPenInk();
-    this.buildOptions(this.expansionParents.length > 0);
+    if (refreshOptions) this.buildOptions(this.expansionParents.length > 0);
     this.syncActive();
   }
 
@@ -2799,94 +2655,6 @@ export class Toolbar {
     this.callbacks.onRecentColors?.(recent);
   }
 
-  /** A colour swatch, shared by the pen pill and the text colour popover. */
-  private swatchButton(parent: HTMLElement, color: string, onPick: () => void): HTMLButtonElement {
-    const swatch = parent.createEl("button", { cls: "finenotes-x-swatch" });
-    // The swatch *is* the ink colour, so this one inline style is the value
-    // itself rather than chrome; everything else comes from Obsidian's vars.
-    // The colour only: the `background` shorthand would reset the stylesheet's
-    // `background-clip`, which keeps the disc smaller than its target.
-    swatch.setCssStyles({ backgroundColor: color });
-    // The chosen swatch wears a ▾ in whichever of dark or white reads on it.
-    swatch.setCssProps({ "--gob-swatch-mark": contrastMark(color) });
-    iconOrText(swatch.createSpan({ cls: "finenotes-x-swatch-mark" }), "chevron-down", "▾");
-    swatch.setAttr("aria-label", color);
-    swatch.addEventListener("click", onPick);
-    return swatch;
-  }
-
-  /**
-   * The saved pens' popover: each pen with its number key, the one in hand
-   * marked; then Save current pen, and a way to the settings, where they are
-   * reordered and deleted.
-   */
-  private toggleSavedPens(anchor: HTMLElement): void {
-    if (this.popoverKind === "saved-pens") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("saved-pens", anchor);
-    body.addClass("finenotes-x-saved-pens-popover");
-    this.popoverRender = () => {
-      body.empty();
-      this.renderSavedPens(body);
-      this.keepPopoverInside(anchor);
-    };
-    this.popoverRender();
-  }
-
-  private renderSavedPens(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Saved pens" });
-    const pens = this.callbacks.savedPens?.() ?? [];
-    const current = penOfState(this.state);
-    const inHand = this.state.tool === "pen" || this.state.tool === "highlighter";
-    pens.forEach((pen, index) => {
-      const spec = PEN_TYPES.find((type) => type.id === pen.type) ?? PEN_TYPES[0];
-      const row = body.createEl("button", {
-        cls: "finenotes-x-wide finenotes-x-pen-row finenotes-x-saved-pen",
-      });
-      row.append(penGlyph(spec.id, pen.color));
-      row.createSpan({ cls: "finenotes-x-saved-pen-label", text: savedPenLabel(pen) });
-      row.createEl("kbd", { cls: "finenotes-x-saved-pen-key", text: String(index + 1) });
-      row.toggleClass("is-active", inHand && samePen(pen, current));
-      row.addEventListener("click", () => {
-        this.closePopover();
-        this.applySavedPen(pen, index);
-      });
-    });
-    if (pens.length === 0) {
-      body.createDiv({ cls: "finenotes-x-popover-hint", text: "No saved pens yet." });
-    }
-    body.createDiv({ cls: "finenotes-x-popover-divider" });
-    const saved = pens.some((pen) => samePen(pen, current));
-    const add = body.createEl("button", {
-      cls: "finenotes-x-wide finenotes-x-popover-link clickable-icon",
-    });
-    add.createSpan({
-      text: saved
-        ? "This pen is saved"
-        : pens.length >= MAX_SAVED_PENS
-          ? `Saved pens are full (${MAX_SAVED_PENS})`
-          : "Save current pen",
-    });
-    add.disabled = !inHand || saved || pens.length >= MAX_SAVED_PENS || !this.callbacks.onSavePen;
-    add.addEventListener("click", () => {
-      if (add.disabled) return;
-      this.callbacks.onSavePen?.(current);
-      this.popoverRender?.();
-    });
-    if (!this.callbacks.onEditPens) return;
-    const edit = body.createEl("button", {
-      cls: "finenotes-x-wide finenotes-x-popover-link clickable-icon",
-    });
-    edit.createSpan({ text: "Edit saved pens" });
-    iconOrText(edit.createSpan({ cls: "finenotes-x-popover-link-icon" }), "chevron-right", ">");
-    edit.addEventListener("click", () => {
-      this.closePopover();
-      this.callbacks.onEditPens?.();
-    });
-  }
-
   /**
    * Write with a saved pen: its type, colour and width, switching to the pen
    * or highlighter if another tool is in hand (the keys 1 to 8, the saved
@@ -2922,6 +2690,111 @@ export class Toolbar {
 
   isFavoritePenSelected(): boolean {
     return this.activeSavedPen >= 0;
+  }
+
+  readPluginPen(): PenSnapshot {
+    const active = this.activePenType();
+    const pen = penOfState(this.state);
+    const savedPens = this.callbacks.savedPens?.() ?? [];
+    const savedMatches = savedPens.flatMap((saved, index) => (samePen(saved, pen) ? [index] : []));
+    const typeColors: Record<PenType, string> = {
+      fountain: this.state.color,
+      ball: this.state.color,
+      brush: this.state.color,
+      calligraphy: this.state.color,
+      highlighter: this.state.color,
+    };
+    for (const spec of PEN_TYPES) typeColors[spec.id] = this.inkColorOf(spec);
+    return {
+      mainSelected:
+        (this.state.tool === "pen" || this.state.tool === "highlighter") &&
+        !this.favoritePenInState,
+      practice: this.practice,
+      pen,
+      typeColors,
+      swatches: wheelSwatches(
+        [
+          this.state.color,
+          ...(this.callbacks.favoriteColors?.() ?? this.state.recentColors ?? []),
+          ...this.quickColors(),
+          ...PALETTE,
+        ],
+        this.callbacks.favoritePins?.(),
+      ).slice(0, 6),
+      canPin: !!this.callbacks.onFavoritePins,
+      themeColor: this.host.closest(".finenotes-x-view")?.hasClass("theme-dark")
+        ? "#ffffff"
+        : "#000000",
+      quickWidths: this.quickWidths(),
+      widthPresets: [...this.widths],
+      widthStops: widthStops(this.widths, active.id !== "highlighter"),
+      defaultWidth: this.options.defaultSize ?? this.widths[Math.floor(this.widths.length / 2)],
+      widthFloor: active.id === "highlighter" ? Math.min(...this.widths) : 0,
+      strokeScale: active.sizeScale,
+      previewScale: this.previewScales().pen,
+      autoShape: this.state.penAutoShape === true,
+      stabilization: stabilizationOf(this.state.penStabilization, active.id),
+      canStabilize: !!this.callbacks.onPenStabilization,
+      gestures: penGesturesOf(this.state.penGestures),
+      savedPens,
+      savedMatches,
+      canSave: !!this.callbacks.onSavePen && savedMatches.length === 0,
+      canEditSaved: !!this.callbacks.onEditPens,
+    };
+  }
+
+  changePluginPen(change: PenChange): void {
+    switch (change.kind) {
+      case "select-main":
+        if (!this.readPluginPen().mainSelected) this.tapTool("pen", this.barEl);
+        return;
+      case "type": {
+        const spec = PEN_TYPES.find((candidate) => candidate.id === change.value);
+        if (!spec) throw new Error("Unknown pen type");
+        this.choosePenType(spec, false);
+        return;
+      }
+      case "color":
+        this.setPenColor(change.value, undefined, false);
+        return;
+      case "width":
+        this.setWidth(change.value);
+        this.syncActive();
+        return;
+      case "auto-shape":
+        this.state.penAutoShape = change.value;
+        this.callbacks.onPenAutoShapeChange?.(change.value);
+        return;
+      case "color-pin": {
+        const pins = wheelPins(this.callbacks.favoritePins?.());
+        pins[change.slot] = change.value;
+        this.callbacks.onFavoritePins?.(pins);
+        return;
+      }
+      case "stabilization":
+        this.state.penStabilization = withStabilization(
+          this.state.penStabilization,
+          this.activePenType().id,
+          change.value,
+        );
+        this.callbacks.onPenStabilization?.(this.state.penStabilization);
+        return;
+      case "gestures":
+        this.state.penGestures = { ...penGesturesOf(this.state.penGestures), ...change.value };
+        this.callbacks.onPenGesturesChange?.(this.state.penGestures);
+        return;
+      case "save-current":
+        this.callbacks.onSavePen?.(penOfState(this.state));
+        return;
+      case "select-saved": {
+        const pen = this.callbacks.savedPens?.()[change.index];
+        if (!pen) throw new Error("Saved pen no longer exists");
+        this.applySavedPen(pen, change.index);
+        return;
+      }
+      case "edit-saved":
+        this.callbacks.onEditPens?.();
+    }
   }
 
   private buildShapeOptions(): void {
@@ -3685,7 +3558,7 @@ export class Toolbar {
     }
   }
 
-  private choosePenType(spec: PenTypeSpec): void {
+  private choosePenType(spec: PenTypeSpec, refreshOptions = true): void {
     // Each pen type keeps its own colour, row and width (GoodNotes): the one
     // being left keeps what it wrote with, the one picked brings back its own.
     const from = this.activePenType().id;
@@ -3731,7 +3604,7 @@ export class Toolbar {
     this.state.pressureEnabled = pressure;
     this.callbacks.onPressureToggle(pressure);
     this.callbacks.onPenTypeChange?.(spec);
-    this.buildOptions(this.expansionParents.length > 0);
+    if (refreshOptions) this.buildOptions(this.expansionParents.length > 0);
     this.syncActive();
   }
 
@@ -3763,126 +3636,7 @@ export class Toolbar {
     return [...reserved, ...pickPenColor(row, reserved.length, this.state.color)];
   }
 
-  private chevron(label: string, onClick: (button: HTMLButtonElement) => void): HTMLButtonElement {
-    const button = this.optionsEl.createEl("button", { cls: "finenotes-x-chevron" });
-    iconOrText(button, "chevron-down", label);
-    button.setAttr("aria-label", label);
-    button.addEventListener("click", () => onClick(button));
-    return button;
-  }
-
   // --- Popovers -------------------------------------------------------------
-
-  private toggleWidthList(anchor: HTMLElement): void {
-    if (this.popoverKind === "widths") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("widths", anchor);
-    body.addClass("finenotes-x-width-popover");
-    // GoodNotes' Stroke Settings: the width in millimetres (a pen stroke has
-    // the same real thickness on every paper size), a reset, a slider whose
-    // track widens like the stroke does, and the presets.
-    const head = body.createDiv({ cls: "finenotes-x-width-head" });
-    head.createDiv({ cls: "finenotes-x-popover-label", text: "Stroke width" });
-    // The width as a field: any width from the thinnest pen to 5 mm can be
-    // typed, to a hundredth of a mm (FineNotes#24).
-    const readout = head.createDiv({ cls: "finenotes-x-width-readout" });
-    const field = readout.createEl("input", {
-      cls: "finenotes-x-width-field",
-      type: "text",
-      attr: {
-        inputmode: "decimal",
-        spellcheck: "false",
-        autocomplete: "off",
-        "aria-label": "Stroke width in millimetres",
-      },
-    });
-    readout.createSpan({ cls: "finenotes-x-width-unit", text: "mm" });
-    const reset = head.createEl("button", {
-      cls: "finenotes-x-width-reset clickable-icon",
-      attr: { "aria-label": "Reset stroke width", title: "Reset stroke width" },
-    });
-    iconOrText(reset, "rotate-ccw", "Reset");
-    const slider = body.createDiv({ cls: "finenotes-x-width-slider" });
-    const range = slider.createEl("input", {
-      cls: "finenotes-x-width-range",
-      type: "range",
-      attr: { "aria-label": "Stroke width" },
-    });
-    // Stops, not widths: the pens' fine end steps in 0.05 mm, the rest in
-    // half px (FineNotes#7). The highlighter keeps the thinnest preset.
-    const highlighter =
-      this.state.tool !== "shape" && penTypeFor(this.state).tool === "highlighter";
-    const floor = highlighter ? Math.min(...this.widths) : 0;
-    const stops = widthStops(this.widths, !highlighter);
-    range.min = "0";
-    range.max = String(stops.length - 1);
-    range.step = "1";
-    const preview = strokePreview(body);
-    const row = body.createDiv({ cls: "finenotes-x-sizes" });
-    const presets = new Map<number, HTMLElement>();
-    // The readout, the thumb, the preview and the presets always show the live width.
-    const show = (): void => {
-      const width = chosenWidth(this.state.size, floor);
-      if (activeDocument.activeElement !== field) field.value = mmText(width);
-      field.setAttribute("title", formatMm(width));
-      range.value = String(nearestStop(stops, width));
-      syncRangeFill(range);
-      markChosen(presets, this.state.size);
-      const color =
-        this.state.tool === "shape"
-          ? (this.state.shapeColor ?? DEFAULT_SHAPE_COLOR)
-          : this.state.color;
-      // A shape's outline is one even line, whatever pen is chosen.
-      const pen = this.state.tool === "shape" ? "ball" : this.activePenType().id;
-      preview(strokeWidthFor(this.state) * this.previewScales().pen, color, pen);
-    };
-    const pick = (width: number): void => {
-      this.setWidth(width);
-      show();
-    };
-    // After a preset or a reset, the pill's quick widths are rebuilt around it.
-    const settle = (): void => {
-      this.buildOptions(this.expansionParents.length > 0);
-      this.syncActive();
-    };
-    for (const width of this.widths) {
-      const preset = widthButton(row, width, this.activePenType().id, () => {
-        pick(width);
-        this.closePopover();
-        settle();
-      });
-      presets.set(width, preset);
-    }
-    // Live while dragging; the pill's widths follow once the thumb is let go.
-    range.addEventListener("input", () => pick(stops[Number(range.value)] ?? this.state.size));
-    range.addEventListener("change", settle);
-    reset.addEventListener("click", () => {
-      pick(this.options.defaultSize ?? this.widths[Math.floor(this.widths.length / 2)]);
-      settle();
-    });
-    const typed = (): void => {
-      const width = widthFromMm(field.value);
-      field.toggleClass("is-invalid", width === null);
-      if (width === null) return;
-      pick(width);
-      field.value = mmText(chosenWidth(this.state.size, floor));
-      settle();
-    };
-    field.addEventListener("change", typed);
-    field.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        typed();
-      }
-    });
-    if (this.popover) {
-      this.popoverKeyboard = new DialogKeyboard(this.popover);
-      this.popoverKeyboard.watch(field, head);
-    }
-    show();
-  }
 
   /** Screen px per page px for the size previews (1 : 1 without a host that knows). */
   private previewScales(): { pen: number; eraser: number } {
@@ -3902,211 +3656,10 @@ export class Toolbar {
     this.keepPenInk();
   }
 
-  private togglePenTypeList(anchor: HTMLElement): void {
-    if (this.popoverKind === "pens") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("pens", anchor);
-    // One popover, three pages, as in GoodNotes: the pen types, and behind
-    // rows at their foot the pen in hand's settings and the pen gestures,
-    // each with a way back.
-    let page: "types" | "settings" | "gestures" = "types";
-    this.popoverRender = () => {
-      body.empty();
-      this.popover?.toggleClass("is-pen-gestures", page !== "types");
-      this.popover?.toggleClass("has-inner-back", page !== "types");
-      const go =
-        (to: typeof page): (() => void) =>
-        () => {
-          page = to;
-          this.popoverRender?.();
-        };
-      if (page === "gestures") this.renderPenGestures(body, go("types"));
-      else if (page === "settings") this.renderPenSettings(body, go("types"));
-      else this.renderPenTypes(body, go("settings"), go("gestures"));
-      this.keepPopoverInside(anchor);
-    };
-    this.popoverRender();
-  }
-
   /** The colour pen type `spec` writes with: the live one in hand, else its own. */
   private inkColorOf(spec: PenTypeSpec): string {
     if (spec.id === this.activePenType().id) return this.state.color;
     return penInkFor(this.state.penInks ?? {}, spec.id, this.inkInHand()).color;
-  }
-
-  private renderPenTypes(
-    body: HTMLElement,
-    openSettings: () => void,
-    openGestures: () => void,
-  ): void {
-    this.penMenuRows.clear();
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Pen type" });
-    for (const spec of PEN_MENU_TYPES) {
-      if (this.practice && spec.tool === "highlighter") continue;
-      const button = body.createEl("button", { cls: "finenotes-x-wide finenotes-x-pen-row" });
-      button.append(penGlyph(spec.id, this.inkColorOf(spec)));
-      this.penMenuRows.set(spec.id, button);
-      button.createSpan({ text: spec.label });
-      button.toggleClass("is-active", spec.id === this.activePenType().id);
-      button.addEventListener("click", () => {
-        this.closePopover();
-        this.choosePenType(spec);
-      });
-    }
-    if (this.practice) return;
-    body.createDiv({ cls: "finenotes-x-popover-divider" });
-    this.popoverLink(body, "Pen settings", "sliders-horizontal", openSettings);
-    this.popoverLink(body, "Pen gestures", "signature", openGestures);
-  }
-
-  /** A row that opens another page of the popover: an icon, its name, and a chevron. */
-  private popoverLink(body: HTMLElement, label: string, icon: string, open: () => void): void {
-    const link = body.createEl("button", {
-      cls: "finenotes-x-wide finenotes-x-popover-link clickable-icon",
-    });
-    const name = link.createSpan({ cls: "finenotes-x-popover-link-name" });
-    iconOrText(name.createSpan({ cls: "finenotes-x-popover-link-icon" }), icon, "");
-    name.createSpan({ text: label });
-    iconOrText(link.createSpan({ cls: "finenotes-x-popover-link-icon" }), "chevron-right", ">");
-    link.addEventListener("click", open);
-  }
-
-  /** A popover page's head: a back arrow, and the page's title centred. */
-  private popoverPageHead(
-    body: HTMLElement,
-    title: string,
-    backLabel: string,
-    back: () => void,
-  ): void {
-    // A nested page has its own Back arrow; avoid a second route above it.
-    this.popover?.addClass("has-inner-back");
-    const head = body.createDiv({ cls: "finenotes-x-popover-head" });
-    const backButton = head.createEl("button", {
-      cls: "finenotes-x-popover-back clickable-icon",
-    });
-    iconOrText(backButton, "arrow-left", "Back");
-    backButton.setAttribute("aria-label", backLabel);
-    backButton.addEventListener("click", back);
-    head.createDiv({ cls: "finenotes-x-popover-title", text: title });
-  }
-
-  /** The pen in hand's own settings, behind "Pen settings" in the pen type menu. */
-  private renderPenSettings(body: HTMLElement, back: () => void): void {
-    this.popoverPageHead(body, `${this.activePenType().label} settings`, "Back to pen types", back);
-    this.renderStabilization(body);
-  }
-
-  /**
-   * The pen in hand's "Stroke stabilization", 0-100%, which Goodnotes keeps
-   * per pen (FineNotes discussion #30). It shapes only the strokes written
-   * next (`ink/stroke-builder.ts`, `stabilizationReach`).
-   */
-  private renderStabilization(body: HTMLElement): void {
-    const spec = this.activePenType();
-    const head = body.createDiv({ cls: "finenotes-x-width-head" });
-    head.createDiv({ cls: "finenotes-x-popover-label", text: "Stroke stabilization" });
-    const readout = head.createDiv({ cls: "finenotes-x-width-readout" });
-    const slider = body.createDiv({ cls: "finenotes-x-width-slider" });
-    const range = slider.createEl("input", {
-      cls: "finenotes-x-width-range",
-      type: "range",
-      attr: { "aria-label": `Stroke stabilization, ${spec.label}` },
-    });
-    range.min = "0";
-    range.max = "100";
-    range.step = "1";
-    const show = (percent: number): void => {
-      range.value = String(percent);
-      range.setAttribute("aria-valuetext", `${percent}%`);
-      readout.setText(`${percent}%`);
-      syncRangeFill(range);
-    };
-    show(stabilizationOf(this.state.penStabilization, spec.id));
-    const save = this.callbacks.onPenStabilization;
-    // A host that keeps no setting gets a slider that does nothing, greyed.
-    range.disabled = !save;
-    range.addEventListener("input", () => {
-      const percent = Number(range.value);
-      this.state.penStabilization = withStabilization(
-        this.state.penStabilization,
-        spec.id,
-        percent,
-      );
-      save?.(this.state.penStabilization);
-      show(percent);
-    });
-    body.createDiv({
-      cls: "finenotes-x-popover-hint",
-      text: "Steadies a shaky hand as you write. Higher settings trail the pen a little and round off small loops.",
-    });
-  }
-
-  /**
-   * GoodNotes' Pen Gestures page: Scribble to erase (and whether it takes
-   * shapes and highlighter too), and Circle to lasso. The second switch is
-   * greyed while the first is off, as GoodNotes has it.
-   */
-  private renderPenGestures(body: HTMLElement, back: () => void): void {
-    this.popoverPageHead(body, "Pen gestures", "Back to pen types", back);
-
-    const gestures = penGesturesOf(this.state.penGestures);
-    const set = (patch: Partial<PenGestures>): void => {
-      this.state.penGestures = { ...penGesturesOf(this.state.penGestures), ...patch };
-      this.callbacks.onPenGesturesChange?.(this.state.penGestures);
-      this.popoverRender?.();
-    };
-
-    const lines = body.createDiv({ cls: "finenotes-x-switch-list" });
-    this.switchRow(lines, "Straighten lines", gestures.straightenLines, (on) =>
-      set({ straightenLines: on }),
-    );
-    const rotate = this.switchRow(
-      lines,
-      "Rotate strokes to degree",
-      gestures.rotateStrokesToDegree,
-      (on) => set({ rotateStrokesToDegree: on }),
-    );
-    rotate.disabled = !gestures.straightenLines;
-    const degreeRow = lines.createEl("label", { cls: "finenotes-x-degree-row" });
-    degreeRow.createSpan({ text: "Angle interval" });
-    const value = degreeRow.createEl("output", { text: `${gestures.rotationDegrees}°` });
-    const slider = degreeRow.createEl("input", {
-      type: "range",
-      attr: { min: "1", max: "90", step: "1", "aria-label": "Rotation interval in degrees" },
-    });
-    slider.value = String(gestures.rotationDegrees);
-    slider.disabled = !gestures.straightenLines || !gestures.rotateStrokesToDegree;
-    slider.addEventListener("input", () => {
-      value.setText(`${slider.value}°`);
-    });
-    slider.addEventListener("change", () => set({ rotationDegrees: Number(slider.value) }));
-
-    const scribble = body.createDiv({ cls: "finenotes-x-switch-list" });
-    this.switchRow(scribble, "Scribble to erase", gestures.scribbleErase, (on) =>
-      set({ scribbleErase: on }),
-    );
-    const all = this.switchRow(
-      scribble,
-      "Erase shapes and highlighter",
-      gestures.scribbleErase && gestures.scribbleErasesAll,
-      (on) => set({ scribbleErasesAll: on }),
-    );
-    all.disabled = !gestures.scribbleErase;
-    body.createDiv({
-      cls: "finenotes-x-popover-hint",
-      text: "Erase handwriting and drawings by scribbling over them.",
-    });
-
-    const lasso = body.createDiv({ cls: "finenotes-x-switch-list" });
-    this.switchRow(lasso, "Circle to lasso", gestures.circleLasso, (on) =>
-      set({ circleLasso: on }),
-    );
-    body.createDiv({
-      cls: "finenotes-x-popover-hint",
-      text: "Draw around anything, then hold the pen on the loop to select it and move it.",
-    });
   }
 
   private openPopover(kind: string, anchor: HTMLElement): HTMLElement {
@@ -4904,9 +4457,6 @@ export class Toolbar {
     // The tool in hand stays on the bar, and a chosen tool is wider.
     if (tool !== this.indicatorTool) this.fitBar(tool);
     this.placeIndicator(favoriteActive ? null : tool, from);
-    markChosen(this.colorSwatches, state.color);
-    markChosen(this.widthButtons, state.size);
-    markChosen(this.penTypeButtons, this.activePenType().id);
     markChosen(this.shapeButtons, shapeModeFor(state), true);
     for (const [id, button] of this.itemButtons) {
       const pluginId = isPluginToolbarItem(id) ? id : RESERVED_TOOLBAR_ALIASES[id];
@@ -4945,16 +4495,6 @@ export class Toolbar {
     this.drawPenPreview();
     this.drawLassoIcon();
     this.drawEraserIcon();
-    // The pen menu, if it is open, shows each pen in its colour now.
-    if (this.popoverKind === "pens") {
-      for (const [id, row] of this.penMenuRows) {
-        if (!row.isConnected) continue;
-        const spec = PEN_TYPES.find((type) => type.id === id);
-        const glyph = row.querySelector("svg");
-        if (spec && glyph) glyph.replaceWith(penGlyph(spec.id, this.inkColorOf(spec)));
-        row.toggleClass("is-active", id === this.activePenType().id);
-      }
-    }
   }
 
   /** Take on a state the host changed (a shortcut, an undo, another note's defaults). */
@@ -4977,7 +4517,6 @@ export class Toolbar {
   /** Close what is open, drop every listener outside the toolbar, and take both tiers away. */
   destroy(): void {
     this.quickColorClose?.();
-    if (this.favoriteHoldTimer !== null) window.clearTimeout(this.favoriteHoldTimer);
     this.closeAllExpansions();
     this.hideUpdateTip();
     for (const [popover, timer] of this.leavingPopovers) {
@@ -5009,140 +4548,6 @@ function markChosen<K>(buttons: Map<K, HTMLElement>, chosen: K, pressed = false)
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-
-/**
- * A Shape-tool control, drawn as the outline it places. Auto-shape is a
- * square and a circle overlapping, after the reference screenshot.
- */
-function shapeGlyph(mode: ShapeMode): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "22");
-  svg.setAttribute("height", "22");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.6");
-  svg.setAttribute("stroke-linejoin", "round");
-  svg.setAttribute("stroke-linecap", "round");
-  const add = (tag: string, attrs: Record<string, string>): void => {
-    const el = activeDocument.createElementNS(SVG_NS, tag);
-    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-    svg.append(el);
-  };
-  const shapes: Record<ShapeMode, () => void> = {
-    auto: () => {
-      add("rect", { x: "8.5", y: "3.5", width: "12", height: "12", rx: "3" });
-      add("circle", { cx: "9", cy: "15", r: "5.5" });
-    },
-    rect: () => add("rect", { x: "4", y: "4", width: "16", height: "16", rx: "1" }),
-    ellipse: () => add("circle", { cx: "12", cy: "12", r: "8.5" }),
-    triangle: () => add("path", { d: "M12 3.8 20.6 19H3.4Z" }),
-    diamond: () => add("path", { d: "M12 3.2 20.8 12 12 20.8 3.2 12Z" }),
-    roundrect: () => add("rect", { x: "3.5", y: "5.5", width: "17", height: "13", rx: "5" }),
-    // The same star the preset places, so the button shows what it draws.
-    star: () => {
-      const tips = starPoints(12, 12.9, 9.6, 9.6 * STAR_INNER_RATIO, -Math.PI / 2);
-      const d = tips.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(2)} ${p.y.toFixed(2)}`);
-      add("path", { d: `${d.join(" ")}Z` });
-    },
-    line: () => add("path", { d: "M5 19 19 5" }),
-    arrow: () => add("path", { d: "M5 19 19 5M10.5 5H19V13.5" }),
-    table: () => {
-      add("rect", { x: "3.5", y: "5", width: "17", height: "14", rx: "1.5" });
-      add("path", { d: "M3.5 9.7h17M3.5 14.3h17M9.2 5v14M14.8 5v14" });
-    },
-  };
-  shapes[mode]();
-  return svg;
-}
-
-/**
- * A strip of paper under the width slider with a sample stroke on it in the
- * pen's own character (`sampleStroke`, the width buttons' shapes drawn
- * large), at the width it will be on the page now. The SVG has no viewBox,
- * so its units are screen px. Returns the function that redraws it.
- */
-function strokePreview(
-  parent: HTMLElement,
-): (screenWidth: number, color: string, pen: string) => void {
-  const strip = parent.createDiv({ cls: "finenotes-x-size-preview" });
-  strip.setAttribute("aria-hidden", "true");
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.classList.add("finenotes-x-size-preview-stroke");
-  const path = activeDocument.createElementNS(SVG_NS, "path");
-  path.setAttribute("stroke-linejoin", "round");
-  svg.append(path);
-  strip.append(svg);
-  return (screenWidth, color, pen) => {
-    // Measured each time: the popover is laid out by then. The fallback is
-    // the stylesheet's strip in a popover that has not been laid out yet.
-    const width = strip.clientWidth || 240;
-    const height = strip.clientHeight || 44;
-    const shape = sampleStroke(pen, screenWidth, width, height);
-    path.setAttribute("d", shape.d);
-    if (shape.strokeWidth === undefined) {
-      path.setAttribute("fill", color);
-      path.removeAttribute("stroke");
-      path.removeAttribute("stroke-width");
-    } else {
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", color);
-      path.setAttribute("stroke-width", shape.strokeWidth.toFixed(2));
-      path.setAttribute("stroke-linecap", shape.cap ?? "round");
-    }
-    if (shape.opacity === undefined) path.removeAttribute("opacity");
-    else path.setAttribute("opacity", String(shape.opacity));
-    strip.toggleClass("is-highlighter", pen === "highlighter");
-    // White ink would vanish on white paper: show it on dark paper instead.
-    strip.toggleClass("is-light-ink", sameColor(color, "#ffffff"));
-  };
-}
-
-/**
- * A preset pen width, in the pill or in the widths popover: the stroke
- * itself, named in millimetres for screen readers and on hover.
- */
-function widthButton(
-  parent: HTMLElement,
-  width: number,
-  pen: string,
-  onPick: () => void,
-): HTMLButtonElement {
-  const button = parent.createEl("button", { cls: "finenotes-x-width" });
-  button.append(widthGlyph(width, pen));
-  button.setAttribute("aria-label", `Width ${formatMm(width)}`);
-  button.setAttribute("title", formatMm(width));
-  button.addEventListener("click", onPick);
-  return button;
-}
-
-/**
- * A stroke-width control drawn as a stroke of that weight, in the pen's own
- * character: tapered for the fountain pen, even for the ballpoint, lifting
- * off for the brush, a flat band for the highlighter (pen-glyphs.ts).
- */
-function widthGlyph(size: number, pen: string): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${SWOOSH_WIDTH} ${SWOOSH_HEIGHT}`);
-  svg.setAttribute("width", String(SWOOSH_WIDTH));
-  svg.setAttribute("height", String(SWOOSH_HEIGHT));
-  svg.setAttribute("aria-hidden", "true");
-  const shape = swoosh(pen, size);
-  const path = activeDocument.createElementNS(SVG_NS, "path");
-  path.setAttribute("d", shape.d);
-  if (shape.strokeWidth === undefined) {
-    path.setAttribute("fill", "currentColor");
-  } else {
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "currentColor");
-    path.setAttribute("stroke-width", String(shape.strokeWidth));
-    path.setAttribute("stroke-linecap", shape.cap ?? "round");
-  }
-  if (shape.opacity !== undefined) path.setAttribute("opacity", String(shape.opacity));
-  svg.append(path);
-  return svg;
-}
 
 /** An outlined 24 × 24 glyph in the pill's own colour, for the text controls. */
 function textGlyph(

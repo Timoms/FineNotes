@@ -672,6 +672,12 @@ body,
   align-items: center;
 }
 
+.finenotes-x-plugin-graphic-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* Shape tool: auto-shape, then the presets, each drawn as its outline. The
    active one sits in a filled well, as in the GoodNotes reference.
    `clickable-icon` keeps Obsidian's iPad button padding off them; these rules

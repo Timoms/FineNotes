@@ -54,28 +54,28 @@ saved positions remain unchanged.
 The current presentation has these consumers, all requiring a parity
 comparison before its removal:
 
-| Consumer                  | Current presentation and behavior to retain                                                                                                     |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pen and highlighter       | Colour hue/swatches, held favourites, theme ink, pen types, widths, auto-shape, saved pens, stabilization and gestures.                         |
-| Eraser                    | The bundled eraser plugin supplies all three modes, quick sizes, slider, reset, presets and erase filters; host retains editing and settings.   |
-| Shapes and tables         | Shapes and connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                                                  |
-| Selection                 | The bundled selection plugin supplies the four existing lasso mode cards; hit testing, selection operations and settings remain host-owned.     |
-| Laser                     | The bundled laser plugin supplies the informational note; the host retains the fading, unsaved trail and input.                                 |
-| Text                      | Presets, colour, size, font, formatting, alignment, spacing, lists, fill, border, pin and delete; preserve text-box focus and undo behavior.    |
-| Ruler                     | The bundled ruler plugin supplies type, theme, unit, snapping and hide controls; its host-owned instrument retains gestures and saved settings. |
-| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested Back behavior.                                                     |
-| AI and math symbols       | Embedded menus, action availability and cleanup; math-symbol placement and practice actions. The calculator currently opens a separate window.  |
-| Add page and cover        | Embedded template and cover pickers; these can originate from page/sidebar controls, not only toolbar buttons.                                  |
-| Stickers and sticky notes | Embedded pickers, insertion and sticker favourites.                                                                                             |
-| Image and PDF             | Embedded source menus and insertion callbacks.                                                                                                  |
-| Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                               |
+| Consumer                  | Current presentation and behavior to retain                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pen and highlighter       | The bundled pen plugin supplies colour hue/swatches, held favourites, theme ink, pen types, widths, auto-shape, saved pens, stabilization and gestures. |
+| Eraser                    | The bundled eraser plugin supplies all three modes, quick sizes, slider, reset, presets and erase filters; host retains editing and settings.           |
+| Shapes and tables         | Shapes and connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                                                          |
+| Selection                 | The bundled selection plugin supplies the four existing lasso mode cards; hit testing, selection operations and settings remain host-owned.             |
+| Laser                     | The bundled laser plugin supplies the informational note; the host retains the fading, unsaved trail and input.                                         |
+| Text                      | Presets, colour, size, font, formatting, alignment, spacing, lists, fill, border, pin and delete; preserve text-box focus and undo behavior.            |
+| Ruler                     | The bundled ruler plugin supplies type, theme, unit, snapping and hide controls; its host-owned instrument retains gestures and saved settings.         |
+| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested Back behavior.                                                             |
+| AI and math symbols       | Embedded menus, action availability and cleanup; math-symbol placement and practice actions. The calculator currently opens a separate window.          |
+| Add page and cover        | Embedded template and cover pickers; these can originate from page/sidebar controls, not only toolbar buttons.                                          |
+| Stickers and sticky notes | Embedded pickers, insertion and sticker favourites.                                                                                                     |
+| Image and PDF             | Embedded source menus and insertion callbacks.                                                                                                          |
+| Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                                       |
 
-M4.5b remains incomplete: production pen, shape, text,
+M4.5b remains incomplete: production shape, text,
 and external picker definitions still live in the toolbar or view, not
 in plugins registered through the SDK. Their attached panels still depend on
 the Intelligent Strip markup and styling. In particular, the SDK does not yet
-provide production text-editing commands, the existing pen state
-operations, or the specialized controls needed to reproduce these menus.
+provide production text-editing commands or all the specialized controls
+needed to reproduce these menus.
 Replacing them with the reference plugins or generic controls would lose
 features. M4.5c cannot remove those dependencies until equivalent public
 contracts and feature-parity tests exist.
@@ -97,7 +97,10 @@ heading object and are rechecked before editing. Other page actions remain in th
 existing implementation; this is not a
 migration of the whole page menu.
 
-The toolbar owns the pen/highlighter, shape/table,
+The bundled pen plugin owns the pen/highlighter menu using a view-scoped `pen`
+service and host-rendered controls. The host retains input, the existing pen
+settings and presets, and the drawing pipeline; disabling the plugin removes
+its toolbar contribution and stops the active pen. The toolbar owns shape/table,
 text, custom submenu and More implementations. The ruler plugin supplies its
 menu through the SDK; the host retains the existing instrument implementation.
 SDK menus mount on their own expansion surface rather than the persistent

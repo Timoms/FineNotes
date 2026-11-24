@@ -18,7 +18,7 @@ export function nativeToolProvider(
     const active = (view: ViewContext, tool: NativeTool): boolean => {
       if (!session.isCurrent(view))
         throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
-      if (tool !== "select" && tool !== "laser" && tool !== "eraser")
+      if (tool !== "pen" && tool !== "select" && tool !== "laser" && tool !== "eraser")
         throw new PluginHostError("InvalidInput", session.pluginId, "Unknown native tool");
       const current = ports.active(view.id, tool);
       if (current === null)

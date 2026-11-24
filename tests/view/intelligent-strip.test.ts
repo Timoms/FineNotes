@@ -502,7 +502,6 @@ describe("Intelligent Strip", () => {
     const button = root.createEl("button");
     toolbar.state = { tool: "pen", color: "#000000", size: 1 };
     toolbar.activeSavedPen = -1;
-    toolbar.favoriteHoldTimer = null;
     toolbar.textTarget = null;
     toolbar.callbacks = { onColorChange: vi.fn() };
     toolbar.quickColors = () => [];
@@ -512,15 +511,12 @@ describe("Intelligent Strip", () => {
     toolbar.stopPillMorph = vi.fn();
     toolbar.morphPill = vi.fn();
     toolbar.syncActive = vi.fn();
-    toolbar.colorSwatches = new Map();
-    toolbar.widthButtons = new Map();
-    toolbar.penTypeButtons = new Map();
     toolbar.eraserSizeButtons = new Map();
     toolbar.shapeButtons = new Map();
-    toolbar.buildPenOptions = () => toolbar.optionsEl.createEl("button", { text: "Pen options" });
     toolbar.beginNestedExpansion(button);
     toolbar.intelligentCollapsed = false;
-    toolbar.setPenColor("#ff0000");
+    toolbar.optionsEl.createEl("button", { text: "Pen options" });
+    toolbar.changePluginPen({ kind: "color", value: "#ff0000" });
 
     expect(toolbar.state.color).toBe("#ff0000");
     expect(toolbar.expansionParents).toHaveLength(1);

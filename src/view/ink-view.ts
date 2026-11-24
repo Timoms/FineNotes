@@ -45,6 +45,8 @@ import type {
   EraserMode,
   EraserSnapshot,
   NativeTool,
+  PenChange,
+  PenSnapshot,
   PageSnapshot as PluginPageSnapshot,
   RulerSettings,
   RulerSnapshot,
@@ -931,11 +933,19 @@ export class InkView extends TextFileView {
   }
 
   isPluginNativeToolActive(tool: NativeTool): boolean | null {
-    return this.surface ? this.toolState.tool === tool : null;
+    if (!this.surface) return null;
+    return tool === "pen"
+      ? this.toolState.tool === "pen" || this.toolState.tool === "highlighter"
+      : this.toolState.tool === tool;
   }
 
   selectPluginNativeTool(tool: NativeTool): void {
     if (!this.surface) throw new Error("No tools in this view");
+    if (tool === "pen") {
+      if (!this.toolbar) throw new Error("No pen in this view");
+      this.toolbar.changePluginPen({ kind: "select-main" });
+      return;
+    }
     if (this.toolState.tool === tool) return;
     this.toolState.tool = tool;
     this.surface.setTool(tool);
@@ -944,11 +954,29 @@ export class InkView extends TextFileView {
 
   releasePluginNativeTool(tool: NativeTool): void {
     if (!this.surface) throw new Error("No tools in this view");
-    if (this.toolState.tool !== tool) return;
-    const pen = this.toolState.penType === "highlighter" ? "highlighter" : "pen";
-    this.toolState.tool = pen;
-    this.surface.setTool(pen);
+    if (!this.isPluginNativeToolActive(tool)) return;
+    const next =
+      tool !== "pen" && this.isToolAvailable("pen")
+        ? this.toolState.penType === "highlighter"
+          ? "highlighter"
+          : "pen"
+        : tool !== "select" && this.isToolAvailable("select")
+          ? "select"
+          : tool !== "laser" && this.isToolAvailable("laser")
+            ? "laser"
+            : "select";
+    this.toolState.tool = next;
+    this.surface.setTool(next);
     this.toolbar?.setState(this.toolState);
+  }
+
+  readPluginPen(): PenSnapshot | null {
+    return this.surface && this.toolbar ? this.toolbar.readPluginPen() : null;
+  }
+
+  changePluginPen(change: PenChange): void {
+    if (!this.surface || !this.toolbar) throw new Error("No pen in this view");
+    this.toolbar.changePluginPen(change);
   }
 
   setPluginSelectionMode(mode: SelectionMode): void {
@@ -1284,11 +1312,21 @@ export class InkView extends TextFileView {
       options.closed();
       return { dispose: () => {} };
     }
+    const updates = new Set<() => void>();
+    const refresh = (): void => {
+      for (const update of [...updates]) options.guard(update)();
+    };
     const render = (body: HTMLElement, controls: readonly Control[], owner: Component): void => {
       renderControls(body, controls, {
         app: this.app,
         owner,
         guard: options.guard,
+        watch: (update) => {
+          updates.add(update);
+          owner.register(() => updates.delete(update));
+        },
+        refresh,
+        cleanup: (dispose) => owner.register(dispose),
         close: () => toolbar.closePluginPopover(options.anchor, body),
         openSubmenu: (anchor, title, children) => {
           const childOwner = new Component();
@@ -1622,7 +1660,7 @@ export class InkView extends TextFileView {
   }
 
   private isToolAvailable(tool: ActiveTool): boolean {
-    const pluginId = RESERVED_TOOLBAR_ALIASES[tool];
+    const pluginId = RESERVED_TOOLBAR_ALIASES[tool === "highlighter" ? "pen" : tool];
     return !pluginId || this.plugin.pluginToolbar.has(pluginId);
   }
 
@@ -3437,7 +3475,8 @@ export class InkView extends TextFileView {
         onShortcuts: () => this.toggleShortcuts(),
         onSavedPen: (index) => {
           const pen = savedPensOf(this.settings.savedPens)[index];
-          if (pen && !this.isProtected()) this.toolbar?.applySavedPen(pen, index);
+          if (pen && !this.isProtected() && this.isToolAvailable("pen"))
+            this.toolbar?.applySavedPen(pen, index);
         },
         barrelAction: () => this.settings.barrelButton,
         onToolChange: (tool) => {

@@ -12,10 +12,10 @@ action menu now uses the shared host expansion instead of the native menu.
 Legacy strip code and the wider M4.5 parity gates remain in place.
 
 M4.5b is not yet complete. Production consumers still depend on toolbar/view
-implementation and legacy strip markup; the SDK lacks the state operations and
-specialized controls required for feature parity. Nested pen option refreshes,
-and multi-change text menus have targeted regression coverage,
-but that is not a consumer migration or a removal gate for M4.5c.
+implementation and legacy strip markup; the SDK lacks some state operations and
+specialized controls required for feature parity. Multi-change text menus
+have targeted regression coverage, but that is not a consumer migration or a
+removal gate for M4.5c.
 The current-page bookmark action in More and the sidebar bookmark entry and
 ribbon are SDK-backed and use an undoable document operation. Current-page
 and sidebar copy-link actions also use the SDK and work in protected notebooks.
@@ -32,6 +32,10 @@ selection operations and the laser trail remain host-owned. The eraser plugin
 owns its three toolbar entries and size/filter menu definitions; the host
 continues to perform erasing and persist its existing settings. Automated
 checks cover these controls; physical touch and stylus behavior is unverified.
+The pen plugin now owns the production pen/highlighter menu through a
+view-scoped SDK service. Existing pen types, colour pins, per-type preferences,
+widths, auto-shape, gestures, stabilization and saved pens remain host-backed;
+notebook codecs and the handwriting pipeline are unchanged.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

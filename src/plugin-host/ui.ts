@@ -51,6 +51,7 @@ export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> 
   "delete-page": "page-structure/delete-button",
   "page-title": "page-contents/button",
   ruler: "ruler/button",
+  pen: "pen/button",
   select: "selection/button",
   laser: "laser/button",
   eraser: "eraser/standard",

@@ -127,9 +127,10 @@ deactivation. SDK menus mount in a separate
 surface using the shared expansion machinery, but still share legacy detail
 markup and styling; physical stylus and touch behavior remains unverified.
 
-The `nativeTools` capability exposes host-controlled selection, laser and eraser tools,
-with per-view ownership that survives document changes and returns to a pen if
-the owning plugin is disabled while its tool is active. The `selection`
+The `nativeTools` capability exposes host-controlled pen, selection, laser and eraser tools,
+with per-view ownership that survives document changes. When an active owner
+stops, the host selects an available non-writing tool if the pen is disabled.
+The `selection`
 capability exposes the persistent lasso mode. The bundled selection plugin
 supplies the four existing mode cards; the bundled laser plugin supplies the
 existing informational note. The host retains hit testing, selection
@@ -140,6 +141,13 @@ three toolbar entries and uses host-rendered quick sizes, a slider with preview
 and presets, and mutually exclusive filter switches. The host persists the
 existing settings and owns erasing and undo. Physical touch and stylus behavior
 has not been verified.
+
+The `pen` capability exposes a validated snapshot and changes for the existing
+pen/highlighter preferences and presets. The bundled pen plugin owns its toolbar
+entry and menu definitions; host controls render the hue strip, pen illustrations,
+width picker and grouped switches. The host retains stroke input, persistence
+and document editing. Menu refresh listeners and held-swatch timers are disposed
+when their expansion closes. No notebook codec or stored content changes.
 
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.

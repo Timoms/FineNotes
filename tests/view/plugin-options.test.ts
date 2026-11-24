@@ -5,6 +5,8 @@ import { Component } from "./fake-obsidian";
 const renders = vi.hoisted(() => ({
   contexts: [] as Array<{
     openSubmenu: (anchor: HTMLElement, label: string, controls: readonly Control[]) => void;
+    watch: (update: () => void) => void;
+    refresh: () => void;
   }>,
   failAt: 0,
 }));
@@ -59,7 +61,14 @@ describe("plugin menu mounting", () => {
       guard: (fn: (...args: never[]) => unknown) => fn,
       closed,
     });
+    const rootUpdate = vi.fn();
+    const childUpdate = vi.fn();
+    renders.contexts[0]!.watch(rootUpdate);
     renders.contexts[0]!.openSubmenu(anchor, "Nested", []);
+    renders.contexts[1]!.watch(childUpdate);
+    renders.contexts[1]!.refresh();
+    expect(rootUpdate).toHaveBeenCalledOnce();
+    expect(childUpdate).toHaveBeenCalledOnce();
     expect(toolbar.openPluginSubmenu).toHaveBeenCalledWith(
       "example/menu",
       anchor,
@@ -68,6 +77,9 @@ describe("plugin menu mounting", () => {
     );
     expect(load).toHaveBeenCalledTimes(2);
     closeChild();
+    renders.contexts[0]!.refresh();
+    expect(rootUpdate).toHaveBeenCalledTimes(2);
+    expect(childUpdate).toHaveBeenCalledOnce();
     expect(unload).toHaveBeenCalledTimes(1);
     expect(closed).not.toHaveBeenCalled();
     closeRoot();

@@ -3,7 +3,15 @@ import type { Control, Disposable } from "../sdk/types";
 import type { DialogPort, GuardedCall } from "../plugin-host/ui";
 import { instrumentGraphic } from "./instrument-graphic";
 import { lassoGraphic } from "./lasso-graphic";
-import { renderSizePicker, renderSwitchMenu } from "./plugin-tool-controls";
+import {
+  renderColorStrip,
+  renderCompactNumber,
+  renderCompactToggle,
+  renderGraphicChoices,
+  renderSizePicker,
+  renderSwitchMenu,
+} from "./plugin-tool-controls";
+import { penGlyph } from "../view/pen-glyph-svg";
 import { ContentsTitleModal } from "../view/contents-title-modal";
 
 type ChoiceGraphic = Extract<Control, { kind: "choice-cards" }>["choices"][number]["graphic"];
@@ -79,6 +87,9 @@ interface RenderContext {
   guard: GuardedCall;
   openSubmenu?: (anchor: HTMLElement, label: string, controls: readonly Control[]) => void;
   close?: () => void;
+  watch?: (update: () => void) => void;
+  refresh?: () => void;
+  cleanup?: (dispose: () => void) => void;
 }
 
 /** Draw `controls` into `parent`, one setting row each; groups become headed sections. */
@@ -99,8 +110,13 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
       return;
     }
     case "group": {
-      new Setting(parent).setName(control.label).setHeading();
-      renderControls(parent, control.children, context);
+      if (control.presentation === "switch-list") {
+        const list = parent.createDiv({ cls: "finenotes-x-switch-list" });
+        renderControls(list, control.children, context);
+      } else {
+        new Setting(parent).setName(control.label).setHeading();
+        renderControls(parent, control.children, context);
+      }
       return;
     }
     case "submenu": {
@@ -111,6 +127,41 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
         return;
       }
       const openSubmenu = context.openSubmenu;
+      if (control.presentation) {
+        const button = parent.createEl("button", {
+          cls:
+            control.presentation === "pen"
+              ? "finenotes-x-pentype"
+              : control.presentation === "icon"
+                ? "finenotes-x-saved-pens clickable-icon"
+                : "finenotes-x-wide finenotes-x-popover-link clickable-icon",
+          attr: { "aria-label": control.label, title: control.label, "aria-haspopup": "dialog" },
+        });
+        if (control.presentation === "link") {
+          const name = button.createSpan({ cls: "finenotes-x-popover-link-name" });
+          if (control.icon)
+            setIcon(name.createSpan({ cls: "finenotes-x-popover-link-icon" }), control.icon);
+          name.createSpan({ text: control.label });
+          setIcon(button.createSpan({ cls: "finenotes-x-popover-link-icon" }), "chevron-right");
+        } else if (control.presentation === "icon" && control.icon) setIcon(button, control.icon);
+        const update = (): void => {
+          if (control.presentation !== "pen") return;
+          const graphic = control.graphic && guard(control.graphic)();
+          if (!graphic) return;
+          button.empty();
+          button.append(penGlyph(graphic.style, graphic.color, parent.ownerDocument));
+          setIcon(button.createSpan({ cls: "finenotes-x-text-caret" }), "chevron-down");
+          button.setAttribute("aria-label", `${graphic.label} options`);
+          button.setAttribute("title", `${graphic.label} options`);
+        };
+        update();
+        context.watch?.(update);
+        button.addEventListener("click", () => {
+          const heading = control.heading ? guard(control.heading)() : control.label;
+          if (heading !== undefined) guard(openSubmenu)(button, heading, control.children);
+        });
+        return;
+      }
       new Setting(parent).addButton((button) => {
         button.setButtonText(control.label);
         button.buttonEl.setAttribute("aria-haspopup", "dialog");
@@ -119,6 +170,36 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
       return;
     }
     case "action": {
+      if (control.presentation === "link") {
+        const button = parent.createEl("button", {
+          cls: "finenotes-x-wide finenotes-x-popover-link clickable-icon",
+        });
+        const label = button.createSpan({ text: control.label });
+        if (control.icon)
+          setIcon(button.createSpan({ cls: "finenotes-x-popover-link-icon" }), control.icon);
+        const update = (): void => {
+          const state = control.state ? guard(control.state)() : null;
+          if (control.state && !state) {
+            button.disabled = true;
+            return;
+          }
+          label.setText(state?.label ?? control.label);
+          button.disabled = state?.disabled ?? false;
+        };
+        button.addEventListener("click", () => {
+          const result = guard(control.run)();
+          if (control.closeOnRun) context.close?.();
+          const finish = (): void => {
+            update();
+            context.refresh?.();
+          };
+          if (result instanceof Promise) void result.then(finish);
+          else finish();
+        });
+        update();
+        context.watch?.(update);
+        return;
+      }
       if (control.icon) {
         const button = parent.createEl("button", {
           cls: "finenotes-x-icon-action",
@@ -182,10 +263,26 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
     case "size-picker":
       renderSizePicker(parent, control, context);
       return;
+    case "color-strip":
+      renderColorStrip(parent, control, context);
+      return;
+    case "graphic-choices":
+      renderGraphicChoices(parent, control, context);
+      return;
+    case "toolbar-label":
+      parent.createDiv({ cls: "finenotes-x-tool-subheading", text: control.label ?? "" });
+      return;
+    case "divider":
+      parent.createDiv({ cls: "finenotes-x-popover-divider" });
+      return;
     case "switch-menu":
       renderSwitchMenu(parent, control, context);
       return;
     case "toggle": {
+      if (control.presentation) {
+        renderCompactToggle(parent, control, context);
+        return;
+      }
       const value = guard(control.read)() ?? false;
       new Setting(parent)
         .setName(control.label)
@@ -195,6 +292,10 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
       return;
     }
     case "number": {
+      if (control.presentation) {
+        renderCompactNumber(parent, control, context);
+        return;
+      }
       const value = guard(control.read)() ?? control.min;
       new Setting(parent).setName(control.label).addSlider((slider) =>
         slider

@@ -229,13 +229,12 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
     },
   );
 
-  it("does not build pen options for a selected favorite", async () => {
+  it.each([-1, 0])("does not render a legacy pen menu for favorite index %s", async (favorite) => {
     const { Toolbar } = await import("../../src/view/toolbar");
     const { bar } = await toolbar("pen");
-    const buildPenOptions = vi.fn();
     const classes = new Set<string>();
     Object.assign(bar, {
-      activeSavedPen: 0,
+      activeSavedPen: favorite,
       intelligentCollapsed: true,
       favoriteHoldTimer: null,
       textTarget: null,
@@ -257,13 +256,11 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
       closeStripMore: vi.fn(),
       expansionParents: [],
       expansion: { close: vi.fn() },
-      buildPenOptions,
       applyPosition: vi.fn(),
       morphPill: vi.fn(),
     });
 
     (Toolbar.prototype as unknown as { buildOptions(this: unknown): void }).buildOptions.call(bar);
-    expect(buildPenOptions).not.toHaveBeenCalled();
     expect(classes.has("is-intelligent-hidden")).toBe(true);
   });
 
@@ -290,41 +287,55 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
     expect(state.color).toBe("#fab005");
   });
 
-  it("repaints the open pen menu's icons in each pen's colour", async () => {
-    const { bar, state } = await toolbar("pen");
-    const replaced: string[] = [];
-    const row = (id: string) => ({
-      isConnected: true,
-      querySelector: () => ({ replaceWith: () => replaced.push(id) }),
-      toggleClass: () => undefined,
-    });
+  it("updates pen and highlighter settings without rebuilding the open SDK menu", async () => {
+    const { bar, state, calls } = await toolbar("pen");
+    const stabilization = vi.fn();
+    const gestures = vi.fn();
     Object.assign(bar, {
-      popoverKind: "pens",
-      penMenuRows: new Map([
-        ["fountain", row("fountain")],
-        ["highlighter", row("highlighter")],
-      ]),
-      toolButtons: new Map(),
-      itemButtons: new Map(),
-      colorSwatches: new Map(),
-      widthButtons: new Map(),
-      eraserSizeButtons: new Map(),
-      penTypeButtons: new Map(),
-      shapeButtons: new Map(),
-      // A bar with no width yet: the tool change has nothing to fit (fitBar).
-      barEl: { getBoundingClientRect: () => ({ width: 0 }) },
+      activeSavedPen: -1,
+      favoritePenInState: false,
+      palette: ["#1971c2", "#e03131"],
+      options: {},
+    });
+    Object.assign((bar as unknown as { callbacks: object }).callbacks, {
+      onPenStabilization: stabilization,
+      onPenGesturesChange: gestures,
     });
     state.penType = "fountain";
-    // Just enough of a document to build the icons.
-    const element = (): unknown => ({ setAttribute: () => undefined, append: () => undefined });
-    vi.stubGlobal("activeDocument", {
-      createElementNS: element,
-      body: { hasClass: () => false },
+    state.color = "#1971c2";
+    bar.changePluginPen({ kind: "type", value: "highlighter" });
+    expect(state).toMatchObject({ tool: "highlighter", penType: "highlighter", color: "#fab005" });
+    expect(calls).toContain("tool(highlighter)");
+    expect(calls).not.toContain("build");
+    bar.changePluginPen({ kind: "color", value: "#e03131" });
+    bar.changePluginPen({ kind: "width", value: 5 });
+    bar.changePluginPen({ kind: "stabilization", value: 40 });
+    bar.changePluginPen({ kind: "gestures", value: { straightenLines: true } });
+    expect(state).toMatchObject({ color: "#e03131", size: 5 });
+    expect(stabilization).toHaveBeenCalledWith({ highlighter: 40 });
+    expect(gestures).toHaveBeenCalledWith(expect.objectContaining({ straightenLines: true }));
+    expect(calls).not.toContain("build");
+  });
+
+  it("exposes each pen type's remembered colour to the SDK menu", async () => {
+    const { bar, state } = await toolbar("pen");
+    Object.assign(bar, {
+      activeSavedPen: -1,
+      favoritePenInState: false,
+      widths: [1.22, 2, 3, 5],
+      palette: ["#1971c2", "#e03131"],
+      options: {},
+      host: { closest: () => null },
     });
-    const { Toolbar } = await import("../../src/view/toolbar");
-    Toolbar.prototype.syncActive.call(bar);
-    vi.unstubAllGlobals();
-    expect(replaced).toEqual(["fountain", "highlighter"]);
+    state.penType = "fountain";
+    state.color = "#1971c2";
+    state.penInks = { brush: { color: "#9c36b5", size: 3 } };
+    const snapshot = bar.readPluginPen();
+    expect(snapshot.typeColors).toMatchObject({
+      fountain: "#1971c2",
+      brush: "#9c36b5",
+      highlighter: "#fab005",
+    });
   });
 
   it("keeps the pressure for a pressure pen, and refuses the highlighter in a practice file", async () => {
