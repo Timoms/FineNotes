@@ -900,7 +900,7 @@ export class InkView extends TextFileView {
       options.closed();
     });
     renderControls(body, options.controls, { app: this.app, owner, guard: options.guard });
-    return { dispose: () => toolbar.closePluginPopover(options.anchor) };
+    return { dispose: () => toolbar.closePluginPopover(options.anchor, body) };
   }
 
   // --- Opening and closing ---------------------------------------------------
@@ -1464,7 +1464,7 @@ export class InkView extends TextFileView {
       transcribing: this.plugin.speech.running?.percent,
     });
     const setup = this.plugin.aiSetup();
-    const container = this.toolbar?.openIntelligentTool("ai", "AI", () => {
+    const container = this.toolbar?.openIntelligentTool("ai", "AI", anchor, () => {
       this.aiMenu?.close();
       this.aiMenu = null;
     });
@@ -1498,7 +1498,7 @@ export class InkView extends TextFileView {
   }
 
   /** Toggle the movable table of handwritten symbols beside the calculator. */
-  private toggleMathSymbols(): void {
+  private toggleMathSymbols(anchor: HTMLElement): void {
     const open = this.mathSymbols;
     this.mathSymbols = null;
     if (open?.isOpen) {
@@ -1507,7 +1507,7 @@ export class InkView extends TextFileView {
       return;
     }
     const container =
-      this.toolbar?.openIntelligentTool("math-symbols", "Math symbols", () => {
+      this.toolbar?.openIntelligentTool("math-symbols", "Math symbols", anchor, () => {
         this.mathSymbols?.close();
         this.mathSymbols = null;
       }) ?? this.contentEl;
@@ -2809,13 +2809,13 @@ export class InkView extends TextFileView {
         },
         onSmartClip: () => this.surface?.startSmartClip(),
         onPaste: () => this.surface?.pasteFromClipboard(),
-        onStickers: () => this.openStickerMenu(),
-        onStickyNotes: () => this.openStickyNoteMenu(),
+        onStickers: (anchor) => this.openStickerMenu(anchor),
+        onStickyNotes: (anchor) => this.openStickyNoteMenu(anchor),
         onInsertImage: (anchor) => this.openImageMenu(anchor),
         onInsertPdf: (anchor) => this.openImageMenu(anchor, true),
         onAi: (anchor) => this.openAiMenu(anchor),
         onCalculator: () => this.toggleCalculator(),
-        onMathSymbols: () => this.toggleMathSymbols(),
+        onMathSymbols: (anchor) => this.toggleMathSymbols(anchor),
         favoriteColors: () => this.settings.recentPenColors ?? this.settings.recentColors,
         favoritePins: () => this.settings.colorWheelPins,
         onFavoritePins: (pins) => {
@@ -2918,6 +2918,7 @@ export class InkView extends TextFileView {
         // overview, which covered the page, it is simply there.
         onSelectPage: (index, fromOverview) => this.surface?.goToPage(index, !fromOverview),
         onPageAction: (action, index, anchor) => this.pageAction(action, index, anchor),
+        onPageMenu: (anchor, entries) => this.toolbar?.openActionMenu(anchor, entries),
         onSelectSection: (index, section, fromOverview) =>
           this.surface?.goToPagePoint(index, section.y, !fromOverview),
         onSectionAction: (action, index, section) => this.sectionAction(action, index, section),
@@ -4842,7 +4843,7 @@ export class InkView extends TextFileView {
     const at = Math.max(0, Math.min(this.doc.pages.length - 1, ref));
     const page = this.doc.pages[at];
     if (!page) return;
-    const container = this.toolbar?.openIntelligentTool("add-page", "Add page", () => {
+    const container = this.toolbar?.openIntelligentTool("add-page", "Add page", anchor, () => {
       this.addPagePopover?.popover.close();
       this.addPagePopover = null;
     });
@@ -5067,7 +5068,7 @@ export class InkView extends TextFileView {
     if (this.isProtected()) return;
     const page = this.doc.pages[index];
     if (!page || page.backdrop.kind === "pdf" || !isCoverRuling(page.backdrop.kind)) return;
-    const container = this.toolbar?.openIntelligentTool("cover", "Change cover", () => {
+    const container = this.toolbar?.openIntelligentTool("cover", "Change cover", anchor, () => {
       this.coverPopover?.popover.close();
       this.coverPopover = null;
     });
@@ -5117,10 +5118,10 @@ export class InkView extends TextFileView {
    * it. Entries come from `imageMenuEntries()`, so a feature that registered
    * one (see image-menu.ts) appears here without this view knowing of it.
    */
-  private openStickerMenu(): void {
+  private openStickerMenu(anchor: HTMLElement): void {
     if (this.isProtected() || !this.file) return;
     if (this.toolbar?.closeIntelligentTool("stickers")) return;
-    const container = this.toolbar?.openIntelligentTool("stickers", "Stickers", () =>
+    const container = this.toolbar?.openIntelligentTool("stickers", "Stickers", anchor, () =>
       picker?.destroy(),
     );
     if (!container) return;
@@ -5161,11 +5162,14 @@ export class InkView extends TextFileView {
     );
   }
 
-  private openStickyNoteMenu(): void {
+  private openStickyNoteMenu(anchor: HTMLElement): void {
     if (this.isProtected() || !this.file) return;
     if (this.toolbar?.closeIntelligentTool("sticky-notes")) return;
-    const container = this.toolbar?.openIntelligentTool("sticky-notes", "Sticky Notes", () =>
-      picker?.destroy(),
+    const container = this.toolbar?.openIntelligentTool(
+      "sticky-notes",
+      "Sticky Notes",
+      anchor,
+      () => picker?.destroy(),
     );
     if (!container) return;
     const picker = new StickyNotePicker(container.createDiv(), (type, color, opacity) => {
@@ -5199,6 +5203,7 @@ export class InkView extends TextFileView {
     const container = this.toolbar?.openIntelligentTool(
       "image",
       pdf ? "Insert PDF" : "Insert image",
+      anchor,
       () => {
         this.imageMenu?.popover.close();
         this.imageMenu = null;

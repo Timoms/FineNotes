@@ -13179,6 +13179,17 @@ body:not(.is-phone) .modal.finenotes-x-move-modal {
 .finenotes-x-strip-menu-action:focus-visible {
   background: var(--background-modifier-hover);
 }
+.finenotes-x-page-action-menu .finenotes-x-strip-menu-action.is-destructive {
+  color: var(--text-error);
+}
+.finenotes-x-page-action-menu .finenotes-x-strip-menu-action:disabled {
+  opacity: 0.4;
+}
+@media (pointer: coarse) {
+  .finenotes-x-page-action-menu .finenotes-x-strip-menu-action {
+    min-height: 44px;
+  }
+}
 .finenotes-x-strip-menu-action svg {
   width: 18px;
   height: 18px;
@@ -15820,4 +15831,77 @@ body.is-mobile .finenotes-x-smart-clip-action {
   z-index: 2;
   width: 100%;
   height: 100%;
+}
+
+.finenotes-x-expansion-anchor {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  position: relative;
+  z-index: 42;
+  min-width: 0;
+}
+
+.finenotes-x-expansion-anchor.is-expanding-up {
+  flex-direction: column-reverse;
+}
+
+.finenotes-x-toolbar:has(.finenotes-x-expansion-anchor),
+.finenotes-x-bar-group:has(.finenotes-x-expansion-anchor),
+.finenotes-x-strip-pill:has(.finenotes-x-expansion-anchor) {
+  align-items: flex-start;
+  overflow: visible;
+}
+
+.finenotes-x-toolbar:has(.finenotes-x-expansion-anchor) {
+  touch-action: auto;
+}
+
+.finenotes-x-toolbar:has(.finenotes-x-expansion-anchor.is-expanding-up),
+.finenotes-x-bar-group:has(.finenotes-x-expansion-anchor.is-expanding-up),
+.finenotes-x-strip-pill:has(.finenotes-x-expansion-anchor.is-expanding-up) {
+  align-items: flex-end;
+}
+
+.finenotes-x-view .finenotes-x-expansion-anchor > .finenotes-x-options.is-intelligent-strip {
+  position: relative;
+  inset: auto;
+  transform: none;
+  translate: none;
+  margin: 0;
+  border-top-left-radius: 0;
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor.is-expanding-up:not(.is-vertical-expansion)
+  > .finenotes-x-options.is-intelligent-strip {
+  position: absolute;
+  inset: auto auto 100% auto;
+}
+
+.finenotes-x-toolbar.is-unified-strip
+  .finenotes-x-strip-pill
+  > .finenotes-x-expansion-anchor
+  > button.finenotes-x-tool,
+.finenotes-x-toolbar.is-unified-strip
+  .finenotes-x-strip-pill
+  > .finenotes-x-expansion-anchor
+  > button.finenotes-x-tool:hover:not(:disabled) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.finenotes-x-toolbar.is-unified-strip
+  .finenotes-x-strip-pill
+  > .finenotes-x-expansion-anchor
+  > button.finenotes-x-tool:is(.is-active, [aria-pressed="true"]) {
+  border-color: transparent !important;
+  border-radius: 50% !important;
+  background:
+    linear-gradient(145deg, rgb(255 255 255 / 36%), rgb(255 255 255 / 8%) 48%),
+    color-mix(in srgb, var(--interactive-accent) 30%, transparent) !important;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    0 4px 12px color-mix(in srgb, var(--interactive-accent) 26%, transparent) !important;
 }

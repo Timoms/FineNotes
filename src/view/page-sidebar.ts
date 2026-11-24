@@ -93,6 +93,7 @@ import {
 import { EASE_OUT_FALLBACK, OVERVIEW_FLIGHT, springMs } from "./springs";
 import { PageDrag } from "./page-drag";
 import { rangeOf } from "./page-drag-model";
+import type { ToolbarMenuEntry } from "./toolbar";
 
 export type PageAction =
   | "add-before"
@@ -135,8 +136,9 @@ export interface PageSidebarCallbacks {
     section: PageSection,
     anchor: HTMLElement,
   ) => void;
-  /** `anchor` is the thumbnail's "…" button, for anything that opens a popover. */
+  /** `anchor` is the control that invoked the action. */
   onPageAction: (action: PageAction, index: number, anchor: HTMLElement) => void;
+  onPageMenu: (anchor: HTMLElement, entries: ToolbarMenuEntry[]) => void;
   /** The "Add page" tile was tapped. */
   onAddPage: (anchor: HTMLElement) => void;
   /** The ✕ in the header. */
@@ -1260,9 +1262,9 @@ export class PageSidebar {
       if (index < 0 || this.drag.consumeClick()) return;
       this.tapName(index, event, name);
     });
-    more.addEventListener("click", (event) => {
+    more.addEventListener("click", () => {
       const index = this.thumbs.indexOf(view);
-      if (index >= 0) this.showMenu(index, event, more);
+      if (index >= 0) this.showMenu(index, more);
     });
     this.viewOf.set(root, view);
     this.observer.observe(root);
@@ -1602,119 +1604,84 @@ export class PageSidebar {
     }
   }
 
-  private showMenu(index: number, event: MouseEvent, anchor: HTMLElement): void {
+  private showMenu(index: number, anchor: HTMLElement): void {
     const total = this.doc?.pages.length ?? 0;
     const backdrop = this.doc?.pages[index]?.backdrop;
     const cover = !!backdrop && backdrop.kind !== "pdf" && isCoverRuling(backdrop.kind);
-    const act = (action: PageAction) => () => this.callbacks.onPageAction(action, index, anchor);
-    const menu = new Menu();
+    const entries: ToolbarMenuEntry[] = [];
+    const add = (
+      label: string,
+      icon: string,
+      action: PageAction,
+      options?: { disabled?: boolean; warning?: boolean },
+    ): void => {
+      entries.push({
+        label,
+        icon,
+        ...options,
+        run: (invoker) => this.callbacks.onPageAction(action, index, invoker),
+      });
+    };
+    const separator = (): void => {
+      entries.push({ separator: true });
+    };
     if (this.fixed) {
       // A practice file: rubbing a page out is the one thing to do to it.
-      menu.addItem((item) =>
-        item.setTitle("Clear page").setIcon("x-circle").setWarning(true).onClick(act("clear")),
-      );
-      menu.showAtMouseEvent(event);
+      add("Clear page", "x-circle", "clear", { warning: true });
+      this.callbacks.onPageMenu(anchor, entries);
       return;
     }
     const marked = this.doc?.pages[index]?.bookmarked === true;
-    menu.addItem((item) =>
-      item
-        .setTitle(marked ? "Remove bookmark" : "Bookmark page")
-        .setIcon(marked ? "bookmark-minus" : "bookmark")
-        .onClick(act("bookmark")),
+    add(
+      marked ? "Remove bookmark" : "Bookmark page",
+      marked ? "bookmark-minus" : "bookmark",
+      "bookmark",
     );
     if (!this.single) {
-      menu.addItem((item) =>
-        item
-          .setTitle("Select pages")
-          .setIcon("check-circle")
-          .onClick(() => this.beginSelecting(index)),
-      );
+      entries.push({
+        label: "Select pages",
+        icon: "check-circle",
+        run: () => this.beginSelecting(index),
+      });
     }
     const titled = this.doc?.pages[index]?.title !== undefined;
-    menu.addItem((item) =>
-      item
-        .setTitle(titled ? "Rename in contents" : "Add to contents")
-        .setIcon(titled ? "pencil" : "list-plus")
-        .onClick(act("contents")),
+    add(
+      titled ? "Rename in contents" : "Add to contents",
+      titled ? "pencil" : "list-plus",
+      "contents",
     );
     if (titled) {
-      menu.addItem((item) =>
-        item.setTitle("Remove from contents").setIcon("list-x").onClick(act("contents-remove")),
-      );
+      add("Remove from contents", "list-x", "contents-remove");
     }
     if (!this.single) {
       const tabbed = this.doc?.pages[index]?.tab !== undefined;
-      menu.addItem((item) =>
-        item
-          .setTitle(tabbed ? "Remove page tab" : "Add page tab")
-          .setIcon("tag")
-          .onClick(act("tab")),
-      );
+      add(tabbed ? "Remove page tab" : "Add page tab", "tag", "tab");
     }
-    menu.addItem((item) =>
-      item.setTitle("Copy link to page").setIcon("link").onClick(act("copy-link")),
-    );
-    menu.addSeparator();
+    add("Copy link to page", "link", "copy-link");
+    separator();
     if (this.single) {
-      menu.addItem((item) =>
-        item
-          .setTitle("Convert to notebook")
-          .setIcon("book-open")
-          .onClick(act("convert-to-notebook")),
-      );
-      menu.addSeparator();
+      add("Convert to notebook", "book-open", "convert-to-notebook");
+      separator();
     } else {
-      menu.addItem((item) =>
-        item.setTitle("Add page before").setIcon("file-plus").onClick(act("add-before")),
-      );
-      menu.addItem((item) =>
-        item.setTitle("Add page after").setIcon("file-plus-2").onClick(act("add-after")),
-      );
-      menu.addSeparator();
-      menu.addItem((item) =>
-        item.setTitle("Duplicate page").setIcon("copy").onClick(act("duplicate")),
-      );
+      add("Add page before", "file-plus", "add-before");
+      add("Add page after", "file-plus-2", "add-after");
+      separator();
+      add("Duplicate page", "copy", "duplicate");
     }
     // A cover is not paper: it changes design and colour, not template.
     if (cover) {
-      menu.addItem((item) =>
-        item.setTitle("Change cover").setIcon("palette").onClick(act("change-cover")),
-      );
+      add("Change cover", "palette", "change-cover");
     } else {
-      menu.addItem((item) =>
-        item.setTitle("Change template").setIcon("layout-template").onClick(act("change-template")),
-      );
+      add("Change template", "layout-template", "change-template");
     }
     if (!this.single) {
-      menu.addItem((item) =>
-        item
-          .setTitle("Move up")
-          .setIcon("arrow-up")
-          .setDisabled(index <= 0)
-          .onClick(act("move-up")),
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Move down")
-          .setIcon("arrow-down")
-          .setDisabled(index >= total - 1)
-          .onClick(act("move-down")),
-      );
+      add("Move up", "arrow-up", "move-up", { disabled: index <= 0 });
+      add("Move down", "arrow-down", "move-down", { disabled: index >= total - 1 });
     }
-    menu.addSeparator();
-    menu.addItem((item) =>
-      item.setTitle("Clear page").setIcon("x-circle").setWarning(true).onClick(act("clear")),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle("Delete page")
-        .setIcon("trash-2")
-        .setWarning(true)
-        .setDisabled(total <= 1)
-        .onClick(act("delete")),
-    );
-    menu.showAtMouseEvent(event);
+    separator();
+    add("Clear page", "x-circle", "clear", { warning: true });
+    add("Delete page", "trash-2", "delete", { warning: true, disabled: total <= 1 });
+    this.callbacks.onPageMenu(anchor, entries);
   }
 }
 

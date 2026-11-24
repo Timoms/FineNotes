@@ -177,7 +177,7 @@ import { CommandRegistry } from "./plugin-host/commands";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { LayerRegistry } from "./plugin-host/layers";
 import { pluginDataOf, storageProvider } from "./plugin-host/storage";
-import { ToolRegistry } from "./plugin-host/tools";
+import { ToolRegistry, type ToolPorts } from "./plugin-host/tools";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
 import type { ViewHandle } from "./sdk";
@@ -268,15 +268,16 @@ export default class GoodObsidianPlugin extends Plugin {
   readonly pluginLayers = new LayerRegistry();
   /** The open notebook views by the handle plugins know them by. */
   private readonly pluginViews = new Map<ViewHandle, InkView>();
+  private readonly openPluginOptions: ToolPorts["openOptions"] = (options) => {
+    const view = this.pluginViews.get(options.view);
+    if (view) return view.openPluginOptions(options);
+    options.closed();
+    return { dispose: () => {} };
+  };
   private readonly pluginTools = new ToolRegistry({
     applyPen: (view, settings) => this.pluginViews.get(view)?.applyPluginPen(settings),
     holds: (view, settings) => this.pluginViews.get(view)?.holdsPluginPen(settings) ?? false,
-    openOptions: (options) => {
-      const view = this.pluginViews.get(options.view);
-      if (view) return view.openPluginOptions(options);
-      options.closed();
-      return { dispose: () => {} };
-    },
+    openOptions: this.openPluginOptions,
   });
   /** Counters for the opaque view and document handles plugins see. */
   private pluginViewCount = 0;
@@ -602,6 +603,7 @@ export default class GoodObsidianPlugin extends Plugin {
           dialogs: obsidianDialogs(this.app, this),
           notice: (message) => new Notice(message),
           tools: this.pluginTools,
+          openOptions: this.openPluginOptions,
         }),
         storage: storageProvider({
           read: (pluginId, key) => this.settings.pluginData?.[pluginId]?.[key],

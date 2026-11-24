@@ -50,15 +50,18 @@ describe("right-hand toolbar panels", () => {
     vi.stubGlobal("window", globalThis);
     const toolbar = Object.assign(Object.create(Toolbar.prototype), {
       optionsVisible: true,
+      expansionParents: [],
+      expansion: { isOpen: true, close: vi.fn() },
+      optionsEl: { hasClass: () => true, toggleClass: vi.fn(), removeClass: vi.fn() },
+      applyPosition: vi.fn(),
       popover: {},
       stripMore: {},
-      showOptions: vi.fn(),
       closePopover: vi.fn(),
       closeStripMore: vi.fn(),
     });
     toolbar.dismissDrawingPopouts();
     expect(toolbar.optionsVisible).toBe(false);
-    expect(toolbar.showOptions).toHaveBeenCalledWith(false);
+    expect(toolbar.expansion.close).toHaveBeenCalledOnce();
     expect(toolbar.closePopover).toHaveBeenCalledOnce();
     expect(toolbar.closeStripMore).toHaveBeenCalledOnce();
   });
@@ -82,7 +85,7 @@ describe("right-hand toolbar panels", () => {
 });
 
 describe("custom submenu actions", () => {
-  it("runs a stored action from the stable submenu anchor and toggles the submenu closed", () => {
+  it("runs a stored action from its own submenu button and toggles the submenu closed", () => {
     interface MenuNode {
       click?: () => void;
       children: MenuNode[];
@@ -136,7 +139,7 @@ describe("custom submenu actions", () => {
     toolbar.toggleCustomSubmenu(choice, anchor);
     expect(anchor.setAttribute).toHaveBeenCalledWith("aria-expanded", "true");
     nodes[0].click?.();
-    expect(run).toHaveBeenCalledWith(anchor);
+    expect(run).toHaveBeenCalledWith(nodes[0]);
     expect(source.click).not.toHaveBeenCalled();
     toolbar.popoverKind = "submenu-sub";
     toolbar.toggleCustomSubmenu(choice, anchor);

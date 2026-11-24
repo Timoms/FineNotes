@@ -16,8 +16,13 @@ type Fake = Record<string, unknown> & {
   editingTextView: () => object | null;
   gestureOf: () => unknown;
 };
-const run = (obj: Fake, method: string, ...args: unknown[]) =>
-  (obj[method] as (...args: unknown[]) => unknown).apply(obj, args);
+const run = (obj: Fake, method: string, ...args: unknown[]) => {
+  if (Object.getPrototypeOf(obj) === Toolbar.prototype) {
+    obj.optionsEl ??= { contains: () => false, hasClass: () => false };
+    obj.expansion ??= { open: vi.fn() };
+  }
+  return (obj[method] as (...args: unknown[]) => unknown).apply(obj, args);
+};
 function surface(tool: ActiveTool, once = true) {
   const toolState = { tool, textPinned: false };
   const s: Fake = Object.assign(Object.create(InkSurface.prototype), {

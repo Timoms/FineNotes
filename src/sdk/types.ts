@@ -179,10 +179,13 @@ export interface ToolbarContribution {
   icon: string;
   /**
    * What a tap does: run one of the plugin's own commands with the notebook
-   * view it was tapped in, or pick one of its drawing tools (a second tap on
-   * the tool in hand opens the tool's options).
+   * view it was tapped in, pick one of its drawing tools (a second tap on
+   * the tool in hand opens the tool's options), or show plugin-owned controls.
    */
-  action: { command: ContributionId } | { tool: ContributionId };
+  action:
+    | { command: ContributionId }
+    | { tool: ContributionId }
+    | { menu: (view: ViewContext) => readonly Control[] };
 }
 
 export interface UiService {

@@ -5,7 +5,8 @@
 Use existing seams, then add only capabilities required by migrated consumers
 or the three reference plugins. Interfaces are defined in
 [PLUGIN_SDK_SPEC](./PLUGIN_SDK_SPEC.md); lifecycle details are in
-[PLUGIN_LIFECYCLE](./PLUGIN_LIFECYCLE.md). None are implemented yet.
+[PLUGIN_LIFECYCLE](./PLUGIN_LIFECYCLE.md). Implementation status is recorded
+in [PLUGIN_SDK_SPEC](./PLUGIN_SDK_SPEC.md).
 
 All APIs share these rules:
 
@@ -22,6 +23,75 @@ All APIs share these rules:
   A setting schema version never stands in for an SDK or notebook version.
 - Host-managed resources disappear on contribution/view/plugin removal.
   Completed document edits and stored data remain.
+
+## M4.5: toolbar expansion and consumer inventory
+
+The required replacement for the Intelligent Strip is a host-owned expansion
+attached to the activating item. Plugins supply their options and controls
+through the public SDK; they do not supply a separate menu renderer. The host
+owns layout, animation, focus, accessibility, input routing and cleanup.
+This is a target design, **not an implementation or a parity claim**.
+The experimental item-attached mount preserves the invoking control for
+overflow and custom submenu actions, including nested expansions. The legacy
+presentation paths have not been removed, and this is not a full feature-parity
+claim.
+
+The page-thumbnail action menu now uses the shared expansion rather than an
+Obsidian native menu, so its invoking entry remains mounted while a child page
+or cover picker is open. This intentionally changes that menu's presentation.
+
+For a standalone toolbar item, its expansion connects visually to that item.
+For an item in a user-created group, the same expansion mechanism connects to
+the active item while retaining the group's identity, appearance and item
+states. It must not cover adjacent toolbar items. The host must constrain and
+scroll content when space is limited, allowing upward expansion when there is
+insufficient room below. An action originating from a page or sidebar control
+uses the same expansion attached to that control. The host must support mouse,
+keyboard, touch and stylus. Expanded state, focus restoration, dismissal,
+nested navigation and disposal need regression tests. Existing layout IDs and
+saved positions remain unchanged.
+
+The current presentation has these consumers, all requiring a parity
+comparison before its removal:
+
+| Consumer                  | Current presentation and behavior to retain                                                                                                    |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pen and highlighter       | Colour hue/swatches, held favourites, theme ink, pen types, widths, auto-shape, saved pens, stabilization and gestures.                        |
+| Eraser                    | Size presets and slider, erase filter and all existing eraser modes.                                                                           |
+| Shapes and tables         | Shapes and connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                                                 |
+| Selection                 | Lasso modes and selection options.                                                                                                             |
+| Laser                     | Informational explanation that the trail fades and is not saved.                                                                               |
+| Text                      | Presets, colour, size, font, formatting, alignment, spacing, lists, fill, border, pin and delete; preserve text-box focus and undo behavior.   |
+| Ruler                     | Ruler options and existing settings.                                                                                                           |
+| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested Back behavior.                                                    |
+| AI and math symbols       | Embedded menus, action availability and cleanup; math-symbol placement and practice actions. The calculator currently opens a separate window. |
+| Add page and cover        | Embedded template and cover pickers; these can originate from page/sidebar controls, not only toolbar buttons.                                 |
+| Stickers and sticky notes | Embedded pickers, insertion and sticker favourites.                                                                                            |
+| Image and PDF             | Embedded source menus and insertion callbacks.                                                                                                 |
+| Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                              |
+
+The toolbar also owns collapse/reopen on tool selection, keyboard-fit behavior,
+active/hover/disabled states, press feedback, dismissal on drawing, theme and
+orientation-specific positioning. Existing renderers and option behavior must
+remain available until equivalent replacement behavior is verified. Individual
+feature migrations require a capability, settings, shortcut, input,
+persistence and document-dependency inventory and explicit parity tests; a
+reference plugin is not evidence that a built-in feature is complete.
+
+M4.5 regression gates must cover:
+
+- Standalone and grouped items, including overflow and additional strips:
+  active, hover, disabled and expanded states; no overlap with neighbours.
+- Placement and scrolling at each viewport edge, including the approved
+  upward fallback and expansions from page/sidebar controls.
+- Nested controls and Back, Escape, outside dismissal, keyboard navigation,
+  focus restoration and editing without blurring an active text box.
+- Changing tools, editing a layout, closing or replacing a view, plugin
+  disable/reload and failure: close the expansion and release its resources.
+- The controls and workflows in the inventory above, compared against the
+  existing implementation; document and settings effects must match.
+- Mouse, touch and stylus operation on real devices, including constrained
+  mobile viewports. Automated DOM tests alone do not prove this gate.
 
 ## Extension-point matrix
 

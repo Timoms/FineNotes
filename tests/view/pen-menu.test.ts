@@ -254,6 +254,8 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
       stopPillMorph: vi.fn(),
       closePopover: vi.fn(),
       closeStripMore: vi.fn(),
+      expansionParents: [],
+      expansion: { close: vi.fn() },
       buildPenOptions,
       applyPosition: vi.fn(),
       morphPill: vi.fn(),

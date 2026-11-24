@@ -16,9 +16,7 @@ that exact contribution. Toolbar items appear in "Customize menu strip" and
 start in the catalogue (off the strip); a plugin's saved strip position is
 kept while it is disabled. The first migrated feature is
 `src/plugins/changelog` (command `view-changelog`, optional strip action).
-Deviations from the sketches below, each for lack of a consumer yet:
-`ui.options` (nested tool options) and `{ tool }` toolbar actions wait for
-the Pen reference plugin; `CommandService.execute` is not public; a
+Deviations from the sketches below: `CommandService.execute` is not public; a
 `markdown` control was added (the changelog needs it); `openDialog` accepts
 `null` for plugin-wide dialogs; a control whose `change` throws does not
 restore the value it displays.
@@ -55,6 +53,32 @@ additions only). Still missing, found by the reference plugins: decorations
 in print/PDF export and thumbnails (the watermark saves its choice but cannot
 honour it yet — M6); stroke snapping to an overlay edge and multi-touch
 gestures (the ruler — M9); per-document storage (M6); an activation timeout.
+
+**M4.5 requirement (in progress):** replace the Intelligent Strip
+presentation with host-owned expansion connected to the originating toolbar
+item, including when that item is grouped. Plugins supply submenu definitions
+and controls via public SDK contracts; the host handles layout, animation,
+keyboard and pointer interaction, accessibility, dismissal and cleanup.
+Standalone and grouped items use the same mechanism. Existing consumers and
+their option functionality must remain equivalent, including nested navigation,
+before legacy presentation code is removed. See the consumer inventory in
+[PLUGIN_API_DESIGN](./PLUGIN_API_DESIGN.md).
+
+The draft `ToolbarContribution.action.menu` callback supplies controls for an
+independently contributed menu in its current view. It uses the same host
+presentation port and lifecycle scope as tool options. The experimental runtime
+mount attaches options to the invoking control, including controls inside More
+and custom submenus. Nested surfaces use the same host expansion component and
+leave their parent menu mounted until the child closes. Legacy strip
+presentation paths remain, and full M4.5 feature parity and device testing
+are not yet complete. The
+`Control` union does not yet provide a complete contract for all existing
+interactive pickers. M4.5 must resolve these gaps through justified reusable
+interfaces and verify them, not present the sketches below as shipped APIs.
+For constrained space, allow upward expansion when there is insufficient room
+below. Actions opened from page/sidebar controls use the same expansion
+attached to the invoking control, rather than routing to a toolbar item.
+Overflow and vertical strips must retain a visible, usable anchor.
 
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.

@@ -59,6 +59,7 @@
  */
 
 import { installPencilHover } from "./pencil-hover";
+import { ToolbarExpansion } from "./toolbar-expansion";
 import { penGlyph } from "./pen-glyph-svg";
 import { drawingToolOf, optionsAfterSwitch } from "./tool-return";
 import { Menu, setIcon } from "obsidian";
@@ -394,6 +395,16 @@ export function eraserSizeFor(state: ToolbarState): number {
   return typeof size === "number" && Number.isFinite(size) && size > 0 ? size : DEFAULT_ERASER_SIZE;
 }
 
+export type ToolbarMenuEntry =
+  | { separator: true }
+  | {
+      label: string;
+      icon: string;
+      disabled?: boolean;
+      warning?: boolean;
+      run: (invoker: HTMLButtonElement) => void;
+    };
+
 export interface ToolbarState {
   tool: ActiveTool;
   color: string;
@@ -696,6 +707,25 @@ interface PillBox {
   width: number;
 }
 
+interface ExpansionParent {
+  optionsEl: HTMLElement;
+  expansion: ToolbarExpansion;
+  optionsVisible: boolean;
+  intelligentCollapsed: boolean;
+  popover: HTMLElement | null;
+  popoverKind: string | null;
+  popoverTrigger: HTMLElement | null;
+  popoverIsRoot: boolean;
+  popoverRender: (() => void) | null;
+  popoverFitObserver: ResizeObserver | null;
+  popoverKeyboard: DialogKeyboard | null;
+  pluginPopoverClosed: (() => void) | null;
+  intelligentDispose: (() => void) | null;
+  submenuAnchor: HTMLElement | null;
+  stripMore: HTMLElement | null;
+  stripMoreDispose: (() => void) | null;
+}
+
 export class Toolbar {
   /** Tier 1: the tinted tool bar. */
   private readonly barEl: HTMLElement;
@@ -708,7 +738,13 @@ export class Toolbar {
     }));
   }
   /** Tier 2: the active tool's options pill. */
-  private readonly optionsEl: HTMLElement;
+  private optionsEl: HTMLElement;
+  private expansion: ToolbarExpansion;
+  private readonly expansionParents: ExpansionParent[] = [];
+  private readonly buttonActions = new WeakMap<
+    HTMLButtonElement,
+    (anchor: HTMLButtonElement) => void
+  >();
 
   // The buttons that each stand for one choice, keyed by it. `syncActive`
   // marks the one matching the state; the pill's are rebuilt with the pill.
@@ -716,8 +752,6 @@ export class Toolbar {
   private stripItems: readonly ToolbarItemChoice[] = [];
   private extraStrips: HTMLElement[] = [];
   private stripMore: HTMLElement | null = null;
-  /** Transient detail whose panel follows its own toolbar button. */
-  private intelligentAnchor: HTMLElement | null = null;
   private stripMoreDispose: (() => void) | null = null;
   private readonly itemButtons = new Map<ToolbarItemId, HTMLElement>();
   private readonly customGroups = new Map<string, HTMLElement>();
@@ -854,6 +888,7 @@ export class Toolbar {
     this.optionsEl.setAttribute("role", "toolbar");
     this.optionsEl.setAttribute("aria-label", "Intelligent Strip");
     this.optionsEl.setAttribute("tabindex", "-1");
+    this.expansion = new ToolbarExpansion(host, this.optionsEl);
 
     this.buildBar();
     this.installToolbarMenu();
@@ -1050,20 +1085,20 @@ export class Toolbar {
     }
     item(
       "eraser",
-      this.foldButton(tools, FOLD_RANK.image, "eraser", "Standard eraser", () =>
-        this.activateEraser("standard"),
+      this.foldButton(tools, FOLD_RANK.image, "eraser", "Standard eraser", (anchor) =>
+        this.activateEraser("standard", anchor),
       ),
     );
     item(
       "eraser-stroke",
-      this.foldButton(tools, FOLD_RANK.image, "delete", "Whole stroke eraser", () =>
-        this.activateEraser("stroke"),
+      this.foldButton(tools, FOLD_RANK.image, "delete", "Whole stroke eraser", (anchor) =>
+        this.activateEraser("stroke", anchor),
       ),
     );
     item(
       "eraser-line",
-      this.foldButton(tools, FOLD_RANK.image, "list-minus", "Line eraser", () =>
-        this.activateEraser("ruled"),
+      this.foldButton(tools, FOLD_RANK.image, "list-minus", "Line eraser", (anchor) =>
+        this.activateEraser("ruled", anchor),
       ),
     );
     for (const id of ["eraser", "eraser-stroke", "eraser-line"] as const) {
@@ -1180,7 +1215,16 @@ export class Toolbar {
         0,
         spec.icon,
         spec.label,
-        run ? () => run(spec.id) : undefined,
+        run
+          ? (anchor) => {
+              this.pluginActionAnchor = anchor;
+              try {
+                run(spec.id);
+              } finally {
+                this.pluginActionAnchor = null;
+              }
+            }
+          : undefined,
       );
       button.dataset.toolbarItem = spec.id;
       this.itemButtons.set(spec.id, button);
@@ -1244,7 +1288,7 @@ export class Toolbar {
   }
 
   private applyToolbarItems(items: readonly ToolbarItemChoice[]): void {
-    this.closeStripMore();
+    this.closeAllExpansions();
     this.extraStrips.splice(0).forEach((strip) => strip.remove());
     items = stripLayoutOf(items);
     this.stripItems = items;
@@ -1529,13 +1573,87 @@ export class Toolbar {
     });
   }
   private intelligentDispose: (() => void) | null = null;
+  private pluginActionAnchor: HTMLElement | null = null;
+  private popoverTrigger: HTMLElement | null = null;
+  private popoverIsRoot = false;
   /** Told when a plugin's options popover closes. */
   private pluginPopoverClosed: (() => void) | null = null;
 
+  private beginNestedExpansion(anchor: HTMLElement): void {
+    this.expansionParents.push({
+      optionsEl: this.optionsEl,
+      expansion: this.expansion,
+      optionsVisible: this.optionsVisible,
+      intelligentCollapsed: this.intelligentCollapsed,
+      popover: this.popover,
+      popoverKind: this.popoverKind,
+      popoverTrigger: this.popoverTrigger,
+      popoverIsRoot: this.popoverIsRoot,
+      popoverRender: this.popoverRender,
+      popoverFitObserver: this.popoverFitObserver,
+      popoverKeyboard: this.popoverKeyboard,
+      pluginPopoverClosed: this.pluginPopoverClosed,
+      intelligentDispose: this.intelligentDispose,
+      submenuAnchor: this.submenuAnchor,
+      stripMore: this.stripMore,
+      stripMoreDispose: this.stripMoreDispose,
+    });
+    const options = this.host.createDiv({
+      cls: "finenotes-x-options is-floating is-intelligent-strip is-intelligent-hidden",
+      attr: { role: "toolbar", "aria-label": "Tool options", tabindex: "-1" },
+    });
+    this.optionsEl = options;
+    this.expansion = new ToolbarExpansion(this.host, options);
+    this.optionsVisible = false;
+    this.intelligentCollapsed = true;
+    this.popover = null;
+    this.popoverKind = null;
+    this.popoverTrigger = null;
+    this.popoverIsRoot = false;
+    this.popoverRender = null;
+    this.popoverFitObserver = null;
+    this.popoverKeyboard = null;
+    this.pluginPopoverClosed = null;
+    this.intelligentDispose = null;
+    this.submenuAnchor = null;
+    this.stripMore = null;
+    this.stripMoreDispose = null;
+    this.keepFocus(options, false);
+    this.expansion.open(anchor);
+  }
+
+  private restoreParentExpansion(): void {
+    const parent = this.expansionParents.pop();
+    if (!parent) return;
+    this.optionsEl.remove();
+    Object.assign(this, parent);
+  }
+
+  private closeAllExpansions(): void {
+    while (this.expansionParents.length) {
+      this.closeExpansionLevel();
+    }
+    this.closePopover();
+    this.closeStripMore();
+    if (this.expansion.isOpen) this.setIntelligentVisible(false);
+  }
+
+  private closeExpansionLevel(): void {
+    if (this.popover) this.closePopover();
+    else if (this.stripMore) this.closeStripMore();
+    else this.setIntelligentVisible(false);
+  }
+
   /** Dock tool-owned content; cleanup runs before another toolkit replaces it. */
   closeIntelligentTool(kind: string): boolean {
-    if (this.popoverKind !== kind) return false;
-    this.closePopover();
+    const found =
+      this.popoverKind === kind ||
+      this.expansionParents.some((parent) => parent.popoverKind === kind);
+    if (!found) return false;
+    while (this.expansionParents.some((parent) => parent.popoverKind === kind)) {
+      this.closeExpansionLevel();
+    }
+    if (this.popoverKind === kind) this.closePopover();
     return true;
   }
 
@@ -1545,7 +1663,9 @@ export class Toolbar {
    */
   openPluginPopover(itemId: string, title: string, closed: () => void): HTMLElement {
     const button = isPluginToolbarItem(itemId) ? this.itemButtons.get(itemId) : undefined;
-    const anchor = button?.isConnected && button.offsetParent ? button : this.barEl;
+    const anchor =
+      this.pluginActionAnchor ?? (button?.isConnected && button.offsetParent ? button : null);
+    if (!anchor) throw new Error(`No visible toolbar anchor for "${itemId}"`);
     const body = this.openPopover(`plugin:${itemId}`, anchor);
     body.setAttribute("aria-label", title);
     body.createDiv({ cls: "finenotes-x-popover-title", text: title });
@@ -1554,18 +1674,59 @@ export class Toolbar {
   }
 
   /** Close the popover `openPluginPopover` opened for `itemId`, if it is still open. */
-  closePluginPopover(itemId: string): void {
-    if (this.popoverKind === `plugin:${itemId}`) this.closePopover();
+  closePluginPopover(itemId: string, body?: HTMLElement): void {
+    const matches = (kind: string | null, popover: HTMLElement | null): boolean =>
+      kind === `plugin:${itemId}` && (!body || popover?.contains(body) === true);
+    while (this.expansionParents.some((parent) => matches(parent.popoverKind, parent.popover))) {
+      this.closeExpansionLevel();
+    }
+    if (matches(this.popoverKind, this.popover)) this.closePopover();
   }
 
-  openIntelligentTool(kind: string, title: string, dispose: () => void): HTMLElement {
-    const body = this.openPopover(kind, this.barEl);
-    if (kind === "stickers") this.popover?.querySelector(".finenotes-x-strip-back")?.remove();
+  openIntelligentTool(
+    kind: string,
+    title: string,
+    anchor: HTMLElement,
+    dispose: () => void,
+  ): HTMLElement {
+    const body = this.openPopover(kind, anchor);
+    if (kind === "stickers" && !this.expansionParents.length)
+      this.popover?.querySelector(".finenotes-x-strip-back")?.remove();
     body.addClass("finenotes-x-intelligent-external");
     body.setAttribute("aria-label", title);
     body.createDiv({ cls: "finenotes-x-popover-title", text: title });
     this.intelligentDispose = dispose;
     return body;
+  }
+
+  openActionMenu(anchor: HTMLElement, entries: ToolbarMenuEntry[]): void {
+    if (this.popoverKind === "page-actions" && this.popoverTrigger === anchor) {
+      this.closePopover();
+      return;
+    }
+    const body = this.openPopover("page-actions", anchor);
+    body.addClass("finenotes-x-page-action-menu");
+    body.setAttribute("role", "menu");
+    body.setAttribute("aria-label", "Page actions");
+    for (const entry of entries) {
+      if ("separator" in entry) {
+        body.createDiv({ cls: "finenotes-x-strip-menu-divider", attr: { role: "separator" } });
+        continue;
+      }
+      const button = body.createEl("button", {
+        cls: "finenotes-x-strip-menu-action clickable-icon",
+        attr: { role: "menuitem", "aria-label": entry.label },
+      });
+      iconOrText(button.createSpan({ cls: "finenotes-x-strip-menu-icon" }), entry.icon, "");
+      button.createSpan({ cls: "finenotes-x-strip-menu-label", text: entry.label });
+      button.toggleClass("is-destructive", entry.warning === true);
+      button.disabled = entry.disabled === true;
+      button.addEventListener("click", () => {
+        const menu = this.popover;
+        entry.run(button);
+        if (this.popover === menu) this.closePopover();
+      });
+    }
   }
 
   private toggleCustomSubmenu(choice: ToolbarItemChoice, anchor: HTMLElement): void {
@@ -1607,10 +1768,11 @@ export class Toolbar {
       button.toggleClass("is-active", source.hasClass("is-active"));
       button.setAttribute("aria-pressed", String(source.hasClass("is-active")));
       button.addEventListener("click", () => {
-        this.closePopover();
+        const parentPopover = this.popover;
         const folded = this.foldable.find((item) => item.button === source);
-        if (folded) folded.run(anchor);
-        else source.click();
+        if (folded) folded.run(button);
+        else this.buttonActions.get(source)?.(button);
+        if (this.popover === parentPopover) this.closePopover();
       });
     };
     this.stripItems
@@ -1625,6 +1787,7 @@ export class Toolbar {
   }
 
   private closeStripMore(): void {
+    if (!this.stripMore) return;
     const hideTools = this.stripMore?.hasClass("is-strip-detail") === true;
     this.moreButton?.removeClass("is-active");
     this.moreButton?.setAttribute("aria-expanded", "false");
@@ -1632,7 +1795,6 @@ export class Toolbar {
     this.stripMoreDispose = null;
     this.stripMore?.remove();
     this.stripMore = null;
-    this.intelligentAnchor = null;
     if (!this.popover) this.optionsEl?.removeClass("has-strip-detail");
     if (hideTools && this.optionsEl.hasClass("is-intelligent-strip"))
       this.setIntelligentVisible(false);
@@ -1644,7 +1806,8 @@ export class Toolbar {
       return;
     }
     const doc = this.barEl.ownerDocument;
-    this.closePopover();
+    if (this.optionsEl.contains(anchor)) this.beginNestedExpansion(anchor);
+    else this.closeAllExpansions();
     const docked = this.optionsEl.hasClass("is-intelligent-strip");
     const panel = (docked ? this.optionsEl : doc.body).createDiv({
       cls: "finenotes-x-strip-more" + (docked ? " is-strip-detail" : ""),
@@ -1652,7 +1815,7 @@ export class Toolbar {
     });
     const controls = panel.createDiv({ cls: "finenotes-x-strip-menu-controls" });
     if (docked) {
-      this.intelligentAnchor = anchor;
+      this.expansion.open(anchor);
       this.setIntelligentVisible(true);
       this.optionsEl.addClass("has-strip-detail");
     }
@@ -1674,7 +1837,7 @@ export class Toolbar {
     const add = (
       label: string,
       icon: string,
-      run: () => void,
+      run: (button: HTMLButtonElement) => void,
       enabled = true,
       parent: HTMLElement = panel,
     ): void => {
@@ -1697,8 +1860,8 @@ export class Toolbar {
         iconOrText(button.createSpan({ cls: "finenotes-x-strip-menu-check" }), "check", "✓");
       }
       button.addEventListener("click", () => {
-        this.closeStripMore();
-        run();
+        run(button);
+        if (this.stripMore === panel && !this.popover) this.closeStripMore();
       });
     };
     const menuGroups = new Map<string, HTMLElement>();
@@ -1735,7 +1898,7 @@ export class Toolbar {
         add(
           choice.name || "Submenu",
           choice.icon || "panel-left-open",
-          () => this.toggleCustomSubmenu(choice, anchor),
+          (button) => this.toggleCustomSubmenu(choice, button),
           true,
           parent,
         );
@@ -1759,7 +1922,7 @@ export class Toolbar {
       add(
         spec.label,
         spec.icon,
-        () => (folded ? folded.run(anchor) : button.click()),
+        (invoker) => (folded ? folded.run(invoker) : this.buttonActions.get(button)?.(invoker)),
         !button.disabled &&
           (!contextual || this.callbacks.stripActionEnabled?.(choice.id as MoreActionId) !== false),
         parent,
@@ -1770,7 +1933,8 @@ export class Toolbar {
     const shortcuts = folded.length
       ? panel.createDiv({ cls: "finenotes-x-strip-menu-shortcuts" })
       : panel;
-    for (const item of folded) add(item.label, item.icon, () => item.run(anchor), true, shortcuts);
+    for (const item of folded)
+      add(item.label, item.icon, (button) => item.run(button), true, shortcuts);
     const rect = anchor.getBoundingClientRect();
     const win = doc.defaultView;
     const width = win?.innerWidth ?? 800,
@@ -2068,6 +2232,7 @@ export class Toolbar {
         bar.querySelectorAll(".finenotes-x-tool:not(.is-user-hidden):not(.is-overflowed)"),
       ).some((group) => {
         if (!group.instanceOf(HTMLElement)) return false;
+        if (group.closest(".finenotes-x-options")) return false;
         const at = group.getBoundingClientRect();
         return (
           at.width > 0 &&
@@ -2080,6 +2245,7 @@ export class Toolbar {
     for (const item of order) {
       if (!overflows()) break;
       if (item.tool !== undefined && item.tool === active) continue;
+      if (item.button === this.expansion.activeAnchor) continue;
       if (
         item.button === this.itemButtons.get("fullscreen") ||
         item.button === this.itemButtons.get("collapse-menu")
@@ -2203,10 +2369,11 @@ export class Toolbar {
     tool?: ActiveTool,
   ): void {
     if (!handler) return;
-    // A row in ⋯ is anchored on ⋯, since the button itself is hidden.
     const run = (anchor: HTMLElement): void => {
-      const at = anchor.instanceOf(HTMLButtonElement) ? anchor : this.moreButton;
-      if (at) handler(at);
+      if (!anchor.instanceOf(HTMLButtonElement)) {
+        throw new Error(`Toolbar action "${label}" requires a button anchor`);
+      }
+      handler(anchor);
     };
     // "Undo (Cmd/Ctrl+Z)" reads as "Undo" in a menu row.
     const name = label.replace(/ \(.*\)$/, "");
@@ -2244,6 +2411,7 @@ export class Toolbar {
       button.setAttribute("title", `${label} — not available yet`);
       return button;
     }
+    this.buttonActions.set(button, handler);
     button.addEventListener("click", () => {
       if (!button.disabled) handler(button);
     });
@@ -2256,7 +2424,7 @@ export class Toolbar {
     icon: string,
     label: string,
   ): HTMLButtonElement {
-    const button = this.barButton(parent, icon, label, () => this.tapTool(tool, button));
+    const button = this.barButton(parent, icon, label, (anchor) => this.tapTool(tool, anchor));
     const rank =
       tool === "select"
         ? FOLD_RANK.select
@@ -2394,6 +2562,13 @@ export class Toolbar {
     }
     const current = this.state.tool;
     this.drawingTool = drawingToolOf(this.drawingTool, current);
+    if (tool === current && !leavingFavorite && this.optionsEl.contains(button)) {
+      this.beginNestedExpansion(button);
+      this.intelligentCollapsed = false;
+      this.buildOptions(true);
+      this.syncActive();
+      return;
+    }
     if (
       tool === "select" &&
       current === "select" &&
@@ -2405,6 +2580,7 @@ export class Toolbar {
     this.closePopover();
     if (tool === current && !leavingFavorite) {
       this.optionsVisible = !this.optionsVisible;
+      if (this.optionsVisible) this.expansion.open(button);
       this.showOptions(this.optionsVisible);
     } else {
       if (tool !== current) {
@@ -2444,14 +2620,17 @@ export class Toolbar {
   // --- Tier 2 ---------------------------------------------------------------
 
   /** Rebuild the options pill for whatever tool is active. */
-  private buildOptions(): void {
+  private buildOptions(preserveNested = false): void {
     if (this.favoriteHoldTimer !== null) window.clearTimeout(this.favoriteHoldTimer);
     this.favoriteHoldTimer = null;
     // Where the pill is now, mid-glide or not, so it can glide from there.
     const before = this.pillBox();
     this.stopPillMorph();
-    this.closePopover();
-    this.closeStripMore();
+    if (!preserveNested && this.expansionParents.length) this.closeAllExpansions();
+    else {
+      this.closePopover();
+      this.closeStripMore();
+    }
     this.optionsEl.empty();
     const heading = this.optionsEl.createDiv({
       cls: "finenotes-x-intelligent-heading",
@@ -2500,12 +2679,13 @@ export class Toolbar {
       }
     }
     // A held or edited box always shows its pill, floating beside it.
-    const anchored = this.textAnchor !== null && this.textTarget !== null;
     this.optionsEl.removeClass("is-collapsed");
-    this.optionsVisible = !this.intelligentCollapsed;
-    this.optionsEl.toggleClass("is-intelligent-hidden", this.intelligentCollapsed);
-    void anchored;
-    this.applyPosition();
+    if (!this.intelligentCollapsed) {
+      const tool = this.state.tool === "highlighter" ? "pen" : this.state.tool;
+      const anchor = this.itemButtons.get(text ? "text" : tool);
+      if (!this.expansion.isOpen && anchor?.isConnected) this.expansion.open(anchor);
+    }
+    this.setIntelligentVisible(!this.intelligentCollapsed);
     // Highlighter is a pen type: the same controls, so nothing to fade.
     const kind = text ? "text" : this.state.tool === "highlighter" ? "pen" : this.state.tool;
     this.morphPill(before, PILL_MORPH_MS, kind !== this.pillKind);
@@ -2587,7 +2767,7 @@ export class Toolbar {
     pen.append(penGlyph(active.id, this.state.color));
     pen.setAttribute("aria-label", `${active.label} options`);
     pen.setAttribute("title", `${active.label} options`);
-    pen.addEventListener("click", () => this.togglePenTypeList());
+    pen.addEventListener("click", () => this.togglePenTypeList(pen));
     this.penTypeButtons.set(active.id, pen);
     caretIn(pen);
 
@@ -2882,9 +3062,17 @@ export class Toolbar {
     return this.activeSavedPen >= 0;
   }
 
-  private activateEraser(mode: EraserMode): void {
+  private activateEraser(mode: EraserMode, anchor?: HTMLElement): void {
     if (this.state.tool === "eraser" && eraserModeFor(this.state) === mode) {
+      if (anchor && this.optionsEl.contains(anchor)) {
+        this.beginNestedExpansion(anchor);
+        this.intelligentCollapsed = false;
+        this.buildOptions(true);
+        this.syncActive();
+        return;
+      }
       this.optionsVisible = !this.optionsVisible;
+      if (this.optionsVisible && anchor) this.expansion.open(anchor);
       this.showOptions(this.optionsVisible);
       return;
     }
@@ -4079,12 +4267,11 @@ export class Toolbar {
     this.keepPopoverInside(anchor);
   }
 
-  private togglePenTypeList(): void {
+  private togglePenTypeList(anchor: HTMLElement): void {
     if (this.popoverKind === "pens") {
       this.closePopover();
       return;
     }
-    const anchor = this.penTypeButtons.get(this.activePenType().id) ?? this.optionsEl;
     const body = this.openPopover("pens", anchor);
     // One popover, three pages, as in GoodNotes: the pen types, and behind
     // rows at their foot the pen in hand's settings and the pen gestures,
@@ -4288,9 +4475,17 @@ export class Toolbar {
   }
 
   private openPopover(kind: string, anchor: HTMLElement): HTMLElement {
-    this.closePopover();
-    this.closeStripMore();
+    while (
+      !this.optionsEl.contains(anchor) &&
+      this.expansionParents.some((parent) => parent.optionsEl.contains(anchor))
+    ) {
+      this.closeExpansionLevel();
+    }
+    const nested = this.optionsEl.contains(anchor);
+    if (nested) this.beginNestedExpansion(anchor);
+    else this.closeAllExpansions();
     if (this.optionsEl.hasClass("is-intelligent-strip")) {
+      if (!nested) this.expansion.open(anchor);
       this.setIntelligentVisible(true);
       this.optionsEl.scrollTop = 0;
       const panel = this.optionsEl.createDiv({ cls: "finenotes-x-popover is-strip-detail" });
@@ -4304,6 +4499,8 @@ export class Toolbar {
       const body = panel.createDiv({ cls: "finenotes-x-popover-body" });
       this.popover = panel;
       this.popoverKind = kind;
+      this.popoverTrigger = anchor;
+      this.popoverIsRoot = true;
       return body;
     }
     // Appended to the host, not to a bar: either bar would clip it.
@@ -4356,6 +4553,9 @@ export class Toolbar {
     const hideRulerTools = this.popoverKind === "ruler";
     const pluginClosed = this.pluginPopoverClosed;
     this.pluginPopoverClosed = null;
+    const root = this.popoverIsRoot;
+    this.popoverIsRoot = false;
+    this.popoverTrigger = null;
     const dispose = this.intelligentDispose;
     const hideExternalTools = dispose !== null;
     this.intelligentDispose = null;
@@ -4374,7 +4574,10 @@ export class Toolbar {
     this.popover = null;
     this.popoverKind = null;
     this.popoverRender = null;
-    if ((hideRulerTools || hideExternalTools) && this.optionsEl.hasClass("is-intelligent-strip"))
+    if (
+      (root || hideRulerTools || hideExternalTools || pluginClosed) &&
+      this.optionsEl.hasClass("is-intelligent-strip")
+    )
       this.setIntelligentVisible(false);
     // Last, once the popover is gone: the plugin side may close it again.
     pluginClosed?.();
@@ -4486,20 +4689,35 @@ export class Toolbar {
   /** Dismiss the popover on an outside press or Escape. */
   private installDismiss(): void {
     const onDown = (event: PointerEvent): void => {
-      if (!this.popover) return;
+      if (!this.popover && !this.expansion.isOpen) return;
       const target = event.target as Node | null;
       if (
         target &&
-        (this.popover.contains(target) ||
+        (this.popover?.contains(target) ||
           this.barEl.contains(target) ||
-          this.optionsEl.contains(target))
+          this.optionsEl.contains(target) ||
+          this.expansion.contains(target) ||
+          this.expansionParents.some(
+            (parent) => parent.optionsEl.contains(target) || parent.expansion.contains(target),
+          ))
       ) {
         return;
       }
       this.closePopover();
+      this.closeStripMore();
+      this.closeAllExpansions();
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") this.closePopover();
+      if (event.key !== "Escape" || (!this.popover && !this.expansion.isOpen)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const trigger = this.popoverTrigger;
+      const owner = this.expansion.activeAnchor;
+      if (this.popover) this.closePopover();
+      else if (this.stripMore) this.closeStripMore();
+      else this.setIntelligentVisible(false);
+      if (trigger?.isConnected) trigger.focus();
+      else if (owner?.isConnected) owner.focus();
     };
     // Capture phase: the drawing surface handles its own input below us.
     this.host.addEventListener("pointerdown", onDown, true);
@@ -4544,48 +4762,7 @@ export class Toolbar {
 
   private placePill(): void {
     if (this.optionsEl.hasClass("is-intelligent-strip")) {
-      this.optionsEl.removeClass("is-side-options", "is-anchored", "is-offscreen", "is-collapsed");
-      const host = this.host.getBoundingClientRect();
-      const bar = this.barEl.getBoundingClientRect();
-      const vertical = getComputedStyle(this.barEl).flexDirection === "column";
-      const active =
-        this.intelligentAnchor && this.intelligentAnchor.isConnected !== false
-          ? this.intelligentAnchor
-          : this.barEl.querySelector<HTMLElement>(
-              ".finenotes-x-tool.is-active:not(.is-user-hidden)",
-            );
-      const activeBox = active?.getBoundingClientRect();
-      const width = Math.min(
-        280,
-        Math.max(0, host.width - (vertical ? host.right - bar.left + 16 : 20)),
-      );
-      const panelWidth = this.optionsEl.offsetWidth || width;
-      const height = this.optionsEl.offsetHeight;
-      const top = Math.max(
-        10,
-        vertical
-          ? Math.min(
-              host.height - height - 10,
-              activeBox
-                ? activeBox.top - host.top
-                : (bar.top + bar.bottom) / 2 - host.top - height / 2,
-            )
-          : bar.bottom + 6 - host.top,
-      );
-      const right = Math.max(
-        10,
-        vertical ? host.right - bar.left + 6 : host.right - (bar.left + bar.right) / 2 - width / 2,
-      );
-      this.optionsEl.setCssStyles({
-        left:
-          !vertical && activeBox
-            ? `${Math.max(10, Math.min(host.width - panelWidth - 10, (activeBox.left + activeBox.right) / 2 - host.left - panelWidth / 2))}px`
-            : "auto",
-        right: !vertical && activeBox ? "auto" : `${right}px`,
-        top: `${top}px`,
-        maxHeight: `${Math.max(80, host.height - top - 10)}px`,
-        maxWidth: `${Math.max(0, host.width - right - 10)}px`,
-      });
+      this.expansion.place();
       return;
     }
     // A glide in progress would be measured as the pill's size.
@@ -4758,19 +4935,23 @@ export class Toolbar {
   /** Tuck transient menus when the user resumes drawing on the page. */
   dismissDrawingPopouts(): void {
     this.endToolHover();
-    if (this.optionsVisible) {
-      this.optionsVisible = false;
-      this.showOptions(false);
-    }
-    if (this.popover) this.closePopover();
-    if (this.stripMore) this.closeStripMore();
+    this.closeAllExpansions();
   }
 
   private setIntelligentVisible(visible: boolean): void {
+    if (visible && !this.expansion.isOpen) {
+      const tool = this.state.tool === "highlighter" ? "pen" : this.state.tool;
+      const anchor = this.itemButtons.get(tool);
+      if (anchor?.isConnected) this.expansion.open(anchor);
+    }
     this.intelligentCollapsed = !visible;
     this.optionsVisible = visible;
     this.optionsEl.toggleClass("is-intelligent-hidden", !visible);
     this.optionsEl.removeClass("is-collapsed");
+    if (!visible) {
+      this.expansion.close();
+      this.restoreParentExpansion();
+    }
 
     this.applyPosition();
   }
@@ -5132,9 +5313,8 @@ export class Toolbar {
   destroy(): void {
     this.quickColorClose?.();
     if (this.favoriteHoldTimer !== null) window.clearTimeout(this.favoriteHoldTimer);
-    this.closeStripMore();
+    this.closeAllExpansions();
     this.hideUpdateTip();
-    this.closePopover();
     for (const [popover, timer] of this.leavingPopovers) {
       window.clearTimeout(timer);
       popover.remove();

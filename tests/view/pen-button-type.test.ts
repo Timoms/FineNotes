@@ -21,6 +21,8 @@ describe("the pen button", () => {
       optionsVisible: true,
       tuckedTools: new Set(),
       optionsTool: tool,
+      optionsEl: { contains: () => false },
+      expansion: { open: vi.fn() },
       callbacks: { returnToPenOnReselect: () => false, onToolChange: vi.fn() },
       closePopover: vi.fn(),
       showOptions: vi.fn(),

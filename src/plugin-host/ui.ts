@@ -21,7 +21,7 @@ import type {
 } from "../sdk/types";
 import type { CommandRegistry } from "./commands";
 import type { PluginSession } from "./host";
-import type { ToolRegistry } from "./tools";
+import type { ToolPorts, ToolRegistry } from "./tools";
 
 /** A plugin toolbar item, as the toolbar sees it. */
 export interface PluginToolbarItem {
@@ -97,6 +97,8 @@ export interface UiPorts {
   notice: (message: string) => void;
   /** For toolbar items that pick a drawing tool; without it they are refused. */
   tools?: ToolRegistry;
+  /** Host presentation shared by plugin toolbar menus and tool options. */
+  openOptions?: ToolPorts["openOptions"];
 }
 
 /** The `ui` capability provider, for the plugin host. */
@@ -132,14 +134,22 @@ function addToolbarItem(
   checkContributionId(session.pluginId, item.id);
   // A plugin's toolbar item runs one of its own commands or tools, never another plugin's.
   const action = item.action;
-  const target = "command" in action ? action.command : action.tool;
-  checkContributionId(session.pluginId, target);
+  if ("command" in action) checkContributionId(session.pluginId, action.command);
+  if ("tool" in action) checkContributionId(session.pluginId, action.tool);
   const tools = ports.tools;
+  const openOptions = ports.openOptions;
   if ("tool" in action && !tools) {
     throw new PluginHostError(
       "Unsupported",
       session.pluginId,
       "This FineNotes has no plugin tools",
+    );
+  }
+  if ("menu" in action && !openOptions) {
+    throw new PluginHostError(
+      "Unsupported",
+      session.pluginId,
+      "This FineNotes has no plugin toolbar menus",
     );
   }
   if (!item.label.trim()) {
@@ -163,7 +173,32 @@ function addToolbarItem(
       icon: item.icon,
       run: (view) => {
         if ("command" in action) ports.commands.execute(action.command, view);
-        else tools?.tap(action.tool, view, item.id);
+        else if ("tool" in action) tools?.tap(action.tool, view, item.id);
+        else {
+          session.guard(() => {
+            if (!openOptions) {
+              throw new PluginHostError(
+                "Unsupported",
+                session.pluginId,
+                "This FineNotes has no plugin toolbar menus",
+              );
+            }
+            const context = session.viewContext(view);
+            if (!context) return;
+            const controls = action.menu(context);
+            checkControls(session, controls);
+            let handle: Disposable | null = null;
+            const menu = openOptions({
+              view: context.id,
+              anchor: item.id,
+              title: item.label,
+              controls,
+              guard: session.guard,
+              closed: () => handle?.dispose(),
+            });
+            handle = context.resources.add(menu);
+          })();
+        }
       },
       isActive:
         "tool" in action ? (view) => tools?.isInHand(action.tool, view) ?? false : undefined,

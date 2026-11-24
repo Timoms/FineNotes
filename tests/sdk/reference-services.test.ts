@@ -95,7 +95,14 @@ function harness(
     definitions,
     services: {
       commands: commands.provider,
-      ui: uiProvider({ toolbar, commands, dialogs: dialogPort, notice: () => {}, tools }),
+      ui: uiProvider({
+        toolbar,
+        commands,
+        dialogs: dialogPort,
+        notice: () => {},
+        tools,
+        openOptions: toolPorts.openOptions,
+      }),
       storage: storageProvider({
         read: (pluginId, key) => data[pluginId]?.[key],
         write: (pluginId, key, value) => {
@@ -144,6 +151,106 @@ const PAGE: PageInfo = { index: 0, count: 3, widthMm: 210, heightMm: 297 };
 
 /** Wait for `set`'s write and listeners (they run after a resolved promise). */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("plugin toolbar menus", () => {
+  it("opens plugin controls in the selected view and closes them when the view changes", async () => {
+    const h = harness([
+      plugin("demo", ["ui"], (context) => {
+        context.service("ui").toolbar({
+          id: "demo/menu",
+          label: "Options",
+          icon: "settings",
+          action: {
+            menu: (view) => [{ kind: "markdown", id: "view", markdown: view.id }],
+          },
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    const item = h.toolbar.get("demo/menu");
+    item?.run(null);
+    expect(h.options).toHaveLength(0);
+    item?.run("v1");
+    expect(h.options[0]).toMatchObject({
+      view: "v1",
+      title: "Options",
+      controls: [{ kind: "markdown", id: "view", markdown: "v1" }],
+    });
+    h.options[0]?.closed();
+    expect(h.options[0]?.disposed).toBe(true);
+    item?.run("v1");
+    h.host.changeViewDocument("v1", "other");
+    expect(h.options[1]?.disposed).toBe(true);
+    item?.run("v1");
+    await h.host.disable("demo");
+    expect(h.options[2]?.disposed).toBe(true);
+    expect(h.toolbar.get("demo/menu")).toBeUndefined();
+  });
+
+  it("isolates a plugin whose menu callback fails", async () => {
+    const h = harness([
+      plugin("demo", ["ui"], (context) => {
+        context.service("ui").toolbar({
+          id: "demo/menu",
+          label: "Options",
+          icon: "settings",
+          action: {
+            menu: () => {
+              throw new Error("menu failed");
+            },
+          },
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.toolbar.get("demo/menu")?.run("v1");
+    await settle();
+    expect(h.host.status("demo")?.state).toBe("failed");
+    expect(h.options).toHaveLength(0);
+    expect(h.problems).toHaveLength(1);
+  });
+
+  it("rejects invalid nested controls before opening a menu", async () => {
+    const h = harness([
+      plugin("demo", ["ui"], (context) => {
+        context.service("ui").toolbar({
+          id: "demo/menu",
+          label: "Options",
+          icon: "settings",
+          action: {
+            menu: () => [
+              {
+                kind: "group",
+                id: "group",
+                label: "Group",
+                children: [
+                  {
+                    kind: "number",
+                    id: "bad",
+                    label: "Invalid",
+                    min: 2,
+                    max: 1,
+                    step: 1,
+                    read: () => 1,
+                    change: () => {},
+                  },
+                ],
+              },
+            ],
+          },
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.toolbar.get("demo/menu")?.run("v1");
+    await settle();
+    expect(h.options).toHaveLength(0);
+    expect(errorCode(h.problems[0]?.error)).toBe("InvalidInput");
+  });
+});
 
 describe("storage service", () => {
   it("opens a saved value, decodes it, and saves a copy of what is set", async () => {
