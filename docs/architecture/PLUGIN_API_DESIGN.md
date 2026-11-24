@@ -58,7 +58,7 @@ comparison before its removal:
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pen and highlighter       | The bundled pen plugin supplies colour hue/swatches, held favourites, theme ink, pen types, widths, auto-shape, saved pens, stabilization and gestures. |
 | Eraser                    | The bundled eraser plugin supplies all three modes, quick sizes, slider, reset, presets and erase filters; host retains editing and settings.           |
-| Shapes and tables         | Shapes and connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                                                          |
+| Shapes and tables         | The bundled shape plugin supplies shapes, connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                           |
 | Selection                 | The bundled selection plugin supplies the four existing lasso mode cards; hit testing, selection operations and settings remain host-owned.             |
 | Laser                     | The bundled laser plugin supplies the informational note; the host retains the fading, unsaved trail and input.                                         |
 | Text                      | Presets, colour, size, font, formatting, alignment, spacing, lists, fill, border, pin and delete; preserve text-box focus and undo behavior.            |
@@ -70,7 +70,7 @@ comparison before its removal:
 | Image and PDF             | Embedded source menus and insertion callbacks.                                                                                                          |
 | Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                                       |
 
-M4.5b remains incomplete: production shape, text,
+M4.5b remains incomplete: production text
 and external picker definitions still live in the toolbar or view, not
 in plugins registered through the SDK. Their attached panels still depend on
 the Intelligent Strip markup and styling. In particular, the SDK does not yet
@@ -100,7 +100,9 @@ migration of the whole page menu.
 The bundled pen plugin owns the pen/highlighter menu using a view-scoped `pen`
 service and host-rendered controls. The host retains input, the existing pen
 settings and presets, and the drawing pipeline; disabling the plugin removes
-its toolbar contribution and stops the active pen. The toolbar owns shape/table,
+its toolbar contribution and stops the active pen. The bundled shape plugin
+owns shape and table options through the view-scoped `shape` service; the host
+retains geometry, table construction, settings and notebook editing. The toolbar owns
 text, custom submenu and More implementations. The ruler plugin supplies its
 menu through the SDK; the host retains the existing instrument implementation.
 SDK menus mount on their own expansion surface rather than the persistent

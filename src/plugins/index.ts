@@ -21,6 +21,7 @@ import { selectionPlugin } from "./selection";
 import { laserPlugin } from "./laser";
 import { eraserPlugin } from "./eraser";
 import { penPlugin } from "./pen";
+import { shapePlugin } from "./shape";
 import { PEN_PLUGIN_ID, referencePenPlugin } from "./reference-pen";
 import { RULER_PLUGIN_ID, referenceRulerPlugin } from "./reference-ruler";
 import { WATERMARK_PLUGIN_ID, referenceWatermarkPlugin } from "./reference-watermark";
@@ -55,6 +56,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     laserPlugin(),
     eraserPlugin(),
     penPlugin(),
+    shapePlugin(),
     referencePenPlugin(),
     referenceRulerPlugin(),
     referenceWatermarkPlugin(),

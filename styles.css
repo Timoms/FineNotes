@@ -678,6 +678,12 @@ body,
   gap: 6px;
 }
 
+.finenotes-x-plugin-shape-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 /* Shape tool: auto-shape, then the presets, each drawn as its outline. The
    active one sits in a filled well, as in the GoodNotes reference.
    `clickable-icon` keeps Obsidian's iPad button padding off them; these rules
@@ -6772,7 +6778,7 @@ textarea.finenotes-x-chat-input:focus-visible {
 
 .finenotes-x-table-grid {
   display: grid;
-  grid-template-columns: repeat(8, minmax(28px, var(--gob-touch)));
+  grid-template-columns: repeat(var(--finenotes-x-grid-columns, 8), minmax(28px, var(--gob-touch)));
   gap: 4px;
 }
 
@@ -15089,7 +15095,7 @@ button.finenotes-x-strip-tile {
 }
 .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-table-grid {
   width: 100%;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--finenotes-x-grid-columns, 8), minmax(0, 1fr));
   gap: 3px;
 }
 .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) button.finenotes-x-table-pick {

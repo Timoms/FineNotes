@@ -64,20 +64,8 @@ import { penGlyph } from "./pen-glyph-svg";
 import { drawingToolOf, optionsAfterSwitch } from "./tool-return";
 import { Menu, setIcon } from "obsidian";
 import { DEFAULT_ERASER_SIZE, PALETTE, SIZES } from "../constants";
-import {
-  CONNECTOR_PRESETS,
-  SHAPE_PRESETS,
-  type ShapeMode,
-  isShapeMode,
-} from "../ink/shape-geometry";
-import {
-  type ArrowHead,
-  type ShapeDash,
-  TEXT_ALIGNS,
-  TEXT_FONTS,
-  TEXT_FONT_STACKS,
-  type TextAlign,
-} from "../model/document";
+import { type ShapeMode, isShapeMode } from "../ink/shape-geometry";
+import { TEXT_ALIGNS, TEXT_FONTS, TEXT_FONT_STACKS, type TextAlign } from "../model/document";
 import {
   DEFAULT_LINE_HEIGHT,
   DEFAULT_TEXT_STYLE,
@@ -137,7 +125,6 @@ import {
   TABLE_MAX_ROWS,
   type TableSize,
   isTableSize,
-  tableSizeLabel,
 } from "../ink/table-geometry";
 import { type LassoFilter, type LassoMode, lassoFilterOf, lassoModeOf } from "../canvas/lasso";
 import { type EraserFilter, eraserFilterOf } from "../ink/stroke-eraser";
@@ -150,15 +137,9 @@ import {
 } from "../model/pen-stabilization";
 import type { DialogKeyboard } from "./dialog-keyboard";
 import { lassoGraphic } from "../ui/lasso-graphic";
-import { shapeGlyph } from "../ui/tool-graphics";
 import { RESERVED_TOOLBAR_ALIASES } from "../plugin-host/ui";
-import type { PenChange, PenSnapshot } from "../sdk";
-import {
-  DEFAULT_ARROW_HEADS,
-  type FillMode,
-  type ShapeToolStyle,
-  readShapeToolStyle,
-} from "../model/shape-style";
+import type { PenChange, PenSnapshot, ShapeChange, ShapeSnapshot } from "../sdk";
+import { type ShapeToolStyle, readShapeToolStyle } from "../model/shape-style";
 import {
   compactToolbarLabel,
   savedPenToolbarIndex,
@@ -312,22 +293,9 @@ const LASSO_MODE_LABELS: Record<LassoMode, string> = {
  * auto-shape (the pen's Auto shape does that), so a mode remembered as
  * "auto", or none, is the rectangle.
  */
-export function shapeModeFor(state: ToolbarState): ShapeMode {
+export function shapeModeFor(state: ToolbarState): Exclude<ShapeMode, "auto"> {
   return isShapeMode(state.shapeMode) && state.shapeMode !== "auto" ? state.shapeMode : "rect";
 }
-
-const SHAPE_LABELS: Record<ShapeMode, string> = {
-  auto: "Auto-shape: draw any shape and it snaps clean",
-  rect: "Square",
-  ellipse: "Circle",
-  triangle: "Triangle",
-  diamond: "Diamond",
-  roundrect: "Rounded square",
-  star: "Star",
-  line: "Line: drag from start to end",
-  arrow: "Arrow: drag from tail to tip",
-  table: "Table",
-};
 
 /**
  * The table size picked last, in any notebook this session, so a notebook
@@ -713,9 +681,6 @@ export class Toolbar {
   private lassoIconMode: LassoMode | null = null;
   /** The eraser mode the eraser button shows now (`drawEraserIcon`). */
   private eraserIconMode: EraserMode | null = null;
-  private readonly shapeButtons = new Map<ShapeMode, HTMLButtonElement>();
-  /** The Table button's "3 × 4" caption, kept in step with the picked size. */
-  private tableCaption: HTMLElement | null = null;
   private thumbnailsButton: HTMLButtonElement | null = null;
   /** The tier-1 pen button, drawn as the pen in hand (`drawPenPreview`). */
   private penToolButton: HTMLElement | null = null;
@@ -1021,7 +986,6 @@ export class Toolbar {
       ),
     );
     keep(item("text", this.addToolButton(tools, "text", "type", "Text box (T)")));
-    keep(item("shape", this.addToolButton(tools, "shape", "shapes", "Shapes (S)")));
     keep(
       item(
         "image",
@@ -1115,6 +1079,7 @@ export class Toolbar {
       const tool =
         spec.selectable &&
         (spec.legacyToolbarId === "pen" ||
+          spec.legacyToolbarId === "shape" ||
           spec.legacyToolbarId === "select" ||
           spec.legacyToolbarId === "laser")
           ? spec.legacyToolbarId
@@ -1136,9 +1101,11 @@ export class Toolbar {
               this.barEl,
               tool === "select"
                 ? FOLD_RANK.select
-                : spec.legacyToolbarId?.startsWith("eraser")
-                  ? FOLD_RANK.image
-                  : 0,
+                : tool === "shape"
+                  ? FOLD_RANK.shape
+                  : spec.legacyToolbarId?.startsWith("eraser")
+                    ? FOLD_RANK.image
+                    : 0,
               spec.icon,
               spec.label,
               handler,
@@ -1192,7 +1159,7 @@ export class Toolbar {
     for (const [id, button] of this.itemButtons) {
       if (!isPluginToolbarItem(id) && !(id in RESERVED_TOOLBAR_ALIASES)) continue;
       this.itemButtons.delete(id);
-      for (const tool of ["pen", "select", "laser"] as const) {
+      for (const tool of ["pen", "select", "laser", "shape"] as const) {
         if (this.toolButtons.get(tool) !== button) continue;
         this.toolButtons.delete(tool);
         if (tool === "select") this.lassoIconMode = null;
@@ -2501,7 +2468,6 @@ export class Toolbar {
     });
     heading.setAttribute("role", "heading");
     this.optionsVisible = true;
-    this.shapeButtons.clear();
 
     // A text box being edited shows the text options whatever the tool is:
     // styling the box under the caret is what the pill is for right then.
@@ -2524,10 +2490,8 @@ export class Toolbar {
         case "eraser":
         case "select":
         case "laser":
-          this.intelligentCollapsed = true;
-          break;
         case "shape":
-          this.buildShapeOptions();
+          this.intelligentCollapsed = true;
           break;
       }
     }
@@ -2582,42 +2546,6 @@ export class Toolbar {
   private inkInHand(): PenInk {
     const { color, penColors, size } = this.state;
     return { color, ...(penColors ? { colors: penColors } : {}), size };
-  }
-
-  /**
-   * Open the colour picker on `anchor` (or close it if it is the one open).
-   * `pick` gets the chosen colour; a custom one is also remembered as recent.
-   */
-  private toggleColorPopover(
-    kind: string,
-    anchor: HTMLElement,
-    current: string,
-    pick: (color: string) => void,
-  ): void {
-    if (this.popoverKind === kind) {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover(kind, anchor);
-    // Pointing at its swatch, as Notability's picker does.
-    this.popover?.addClass("is-color-popover", "has-arrow");
-    renderColorPicker(body, {
-      current,
-      extra: this.pickerExtras(current),
-      recent: this.state.recentColors ?? [],
-      notebook: this.callbacks.notebookColors?.() ?? [],
-      onPick: (color) => {
-        this.closePopover();
-        if (color) pick(color);
-      },
-      onCustom: (color) => {
-        this.closePopover();
-        this.rememberColor(color);
-        pick(color);
-      },
-      onEyedropper: this.eyedropper(pick),
-    });
-    this.keepPopoverInside(anchor);
   }
 
   /**
@@ -2797,272 +2725,54 @@ export class Toolbar {
     }
   }
 
-  private buildShapeOptions(): void {
-    // The connectors apart from the closed shapes, and the table on its own.
-    // (Auto-shape is the pen's switch now, not a mode here.)
-    const groups: ShapeMode[][] = [[...SHAPE_PRESETS], [...CONNECTOR_PRESETS], ["table"]];
-    this.tableCaption = null;
-    this.toolSubheading("Shape type");
-    groups.forEach((modes, g) => {
-      if (g > 0) this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-      for (const mode of modes) {
-        const button = this.optionsEl.createEl("button", {
-          cls: "finenotes-x-shape clickable-icon",
-        });
-        button.append(shapeGlyph(mode));
-        button.setAttribute("aria-label", SHAPE_LABELS[mode]);
-        button.setAttribute("title", SHAPE_LABELS[mode]);
-        button.addEventListener("click", () => {
-          // First tap selects (the remembered size is on the button), a
-          // second opens the picker, as every tool button does.
-          const again = shapeModeFor(this.state) === mode;
-          this.state.shapeMode = mode;
-          this.syncActive();
-          if (mode === "table" && again) this.toggleTablePicker(button);
-        });
-        this.shapeButtons.set(mode, button);
-        if (mode === "table") {
-          // The size shows on the button, so the remembered choice is visible
-          // before the picker is ever opened again.
-          button.addClass("is-table");
-          this.tableCaption = button.createSpan({ cls: "finenotes-x-shape-caption" });
-          this.refreshTableButton();
-        }
-      }
-    });
-
-    // The shapes' own colour, black until another is picked: a disc of it
-    // and a caret, opening the colour picker.
-    this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-    this.toolSubheading("Colour");
+  readPluginShape(): ShapeSnapshot {
     const color = this.state.shapeColor ?? DEFAULT_SHAPE_COLOR;
-    const button = this.optionsEl.createEl("button", {
-      cls: "finenotes-x-shape-color clickable-icon",
-    });
-    button.createSpan({ cls: "finenotes-x-text-disc" }).setCssStyles({ background: color });
-    caretIn(button);
-    button.setAttribute("aria-label", `Shape colour ${color}`);
-    button.setAttribute("title", "Shape colour");
-    button.addEventListener("click", () =>
-      this.toggleColorPopover("shape-color", button, color, (picked) => {
-        this.state.shapeColor = picked;
-        this.callbacks.onShapeColorChange?.(picked);
-        this.buildOptions(this.expansionParents.length > 0);
-      }),
-    );
-
-    // Fill, line, corners and arrowheads, in one popover; the button shows
-    // the fill and line a new shape gets.
-    this.toolSubheading("Style");
-    const styleButton = this.optionsEl.createEl("button", {
-      cls: "finenotes-x-shape-style clickable-icon",
-    });
-    styleButton.append(shapeStyleGlyph(readShapeToolStyle(this.state.shapeStyle), color));
-    caretIn(styleButton);
-    styleButton.setAttribute("aria-label", "Shape style: fill, line, corners and arrowheads");
-    styleButton.setAttribute("title", "Shape style");
-    styleButton.addEventListener("click", () => this.toggleShapeStylePopover(styleButton));
-  }
-
-  private toolSubheading(text: string): void {
-    this.optionsEl.createDiv({ cls: "finenotes-x-tool-subheading", text });
-  }
-
-  private toggleShapeStylePopover(anchor: HTMLElement): void {
-    if (this.popoverKind === "shape-style") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("shape-style", anchor);
-    body.addClass("finenotes-x-shape-style-popover");
-    this.renderShapeStyle(body, anchor);
-    this.keepPopoverInside(anchor);
-  }
-
-  /**
-   * The Shape tool's style. Each choice applies at once and the popover
-   * stays open, so a shape can be set up in one visit, as a text box's
-   * border is.
-   */
-  private renderShapeStyle(body: HTMLElement, anchor: HTMLElement): void {
-    body.empty();
-    const style = readShapeToolStyle(this.state.shapeStyle);
-    const color = this.state.shapeColor ?? DEFAULT_SHAPE_COLOR;
-    const set = (patch: Partial<ShapeToolStyle>): void => {
-      const next: ShapeToolStyle = { ...style, ...patch };
-      for (const key of Object.keys(next) as Array<keyof ShapeToolStyle>) {
-        if (next[key] === undefined) delete next[key];
-      }
-      this.state.shapeStyle = next;
-      this.callbacks.onShapeStyleChange?.(next);
-      anchor.querySelector("svg")?.replaceWith(shapeStyleGlyph(next, color));
-      this.renderShapeStyle(body, anchor);
+    return {
+      mode: shapeModeFor(this.state),
+      color,
+      style: readShapeToolStyle(this.state.shapeStyle),
+      tableSize: tableSizeFor(this.state),
+      tableMax: { rows: TABLE_MAX_ROWS, cols: TABLE_MAX_COLS },
+      tableHeader: this.state.tableHeader === true,
+      extraColors: this.pickerExtras(color),
+      recentColors: this.state.recentColors ?? [],
+      notebookColors: this.callbacks.notebookColors?.() ?? [],
+      canPickFromPage: !!this.callbacks.onPickFromPage,
     };
-    const choices = <T>(
-      label: string,
-      options: ReadonlyArray<{ value: T; name: string; glyph: SVGElement }>,
-      current: T,
-      pick: (value: T) => void,
-    ): void => {
-      body.createDiv({ cls: "finenotes-x-popover-label", text: label });
-      const row = body.createDiv({ cls: "finenotes-x-text-row" });
-      for (const option of options) {
-        const button = this.textOption(row, "is-flag", "", () => pick(option.value));
-        button.append(option.glyph);
-        button.setAttribute("aria-label", option.name);
-        button.setAttribute("title", option.name);
-        const on = option.value === current;
-        button.setAttribute("aria-pressed", String(on));
-        button.toggleClass("is-active", on);
+  }
+
+  changePluginShape(change: ShapeChange): void {
+    switch (change.kind) {
+      case "mode":
+        this.state.shapeMode = change.value;
+        this.syncActive();
+        return;
+      case "color":
+        if (change.remember) this.rememberColor(change.value);
+        this.state.shapeColor = change.value;
+        this.callbacks.onShapeColorChange?.(change.value);
+        return;
+      case "style": {
+        const style = readShapeToolStyle(change.value);
+        this.state.shapeStyle = style;
+        this.callbacks.onShapeStyleChange?.(style);
+        return;
       }
-    };
-    choices<FillMode | undefined>(
-      "Fill",
-      [
-        { value: undefined, name: "No fill", glyph: shapeFillGlyph(undefined, color) },
-        { value: "soft", name: "Soft fill", glyph: shapeFillGlyph("soft", color) },
-        { value: "solid", name: "Solid fill", glyph: shapeFillGlyph("solid", color) },
-      ],
-      style.fill,
-      (fill) => set({ fill }),
-    );
-    choices<ShapeDash | undefined>(
-      "Line",
-      [
-        { value: undefined, name: "Solid line", glyph: dashGlyph(undefined) },
-        { value: "dash", name: "Dashed line", glyph: dashGlyph("dash") },
-        { value: "dot", name: "Dotted line", glyph: dashGlyph("dot") },
-      ],
-      style.dash,
-      (dash) => set({ dash }),
-    );
-    this.switchRow(
-      body.createDiv({ cls: "finenotes-x-switch-list finenotes-x-text-switches" }),
-      "Rounded corners",
-      style.round === true,
-      (on) => set({ round: on ? true : undefined }),
-    );
-    const heads = style.heads ?? DEFAULT_ARROW_HEADS;
-    const headOptions = (
-      end: "start" | "end",
-    ): Array<{
-      value: ArrowHead | undefined;
-      name: string;
-      glyph: SVGElement;
-    }> => [
-      { value: undefined, name: `No head at the ${end}`, glyph: headGlyph(end, undefined) },
-      { value: "open", name: `Open head at the ${end}`, glyph: headGlyph(end, "open") },
-      { value: "filled", name: `Filled head at the ${end}`, glyph: headGlyph(end, "filled") },
-    ];
-    choices("Arrow start", headOptions("start"), heads.start, (start) =>
-      set({ heads: { ...(start ? { start } : {}), ...(heads.end ? { end: heads.end } : {}) } }),
-    );
-    choices("Arrow end", headOptions("end"), heads.end, (end) =>
-      set({ heads: { ...(heads.start ? { start: heads.start } : {}), ...(end ? { end } : {}) } }),
-    );
-  }
-
-  /** Put the current table size on the Table button, and in its label. */
-  private refreshTableButton(): void {
-    const label = tableSizeLabel(tableSizeFor(this.state));
-    this.tableCaption?.setText(label);
-    const button = this.shapeButtons.get("table");
-    button?.setAttribute("aria-label", `Table, ${label}: pick a size, then drag on the page`);
-    button?.setAttribute("title", `Table, ${label}`);
-  }
-
-  /**
-   * The rows × columns picker: an 8 × 8 grid of cells big enough for a
-   * finger. Tapping a cell picks that size and closes the picker; where the
-   * device can hover (a mouse, a hovering Pencil) the grid previews the size
-   * under the pointer, but nothing depends on hover.
-   */
-  private toggleTablePicker(anchor: HTMLElement): void {
-    if (this.popoverKind === "table") {
-      this.closePopover();
-      return;
+      case "table-size":
+        this.state.tableSize = { ...change.value };
+        lastTableSize = { ...change.value };
+        this.state.shapeMode = "table";
+        this.syncActive();
+        return;
+      case "table-header":
+        this.state.tableHeader = change.value;
+        this.callbacks.onTableHeaderChange?.(change.value);
     }
-    const body = this.openPopover("table", anchor);
-    this.popover?.addClass("is-table-picker");
-    body.addClass("finenotes-x-table-picker");
-    const title = body.createDiv({ cls: "finenotes-x-popover-label" });
-    const grid = body.createDiv({ cls: "finenotes-x-table-grid" });
-    const cells: Array<{ button: HTMLButtonElement; size: TableSize }> = [];
-    const show = (size: TableSize): void => {
-      title.setText(`Table · ${tableSizeLabel(size)}`);
-      for (const cell of cells) {
-        const inside = cell.size.rows <= size.rows && cell.size.cols <= size.cols;
-        cell.button.toggleClass("is-picked", inside);
-      }
-    };
-    for (let rows = 1; rows <= TABLE_MAX_ROWS; rows++) {
-      for (let cols = 1; cols <= TABLE_MAX_COLS; cols++) {
-        const size = { rows, cols };
-        const button = grid.createEl("button", {
-          cls: "finenotes-x-table-pick clickable-icon",
-        });
-        button.setAttribute("aria-label", `${tableSizeLabel(size)} table`);
-        button.addEventListener("pointerenter", () => show(size));
-        button.addEventListener("focus", () => show(size));
-        button.addEventListener("click", () => this.pickTableSize(size));
-        cells.push({ button, size });
-      }
-    }
-    grid.addEventListener("pointerleave", () => show(tableSizeFor(this.state)));
-    this.switchRow(
-      body.createDiv({ cls: "finenotes-x-switch-list finenotes-x-text-switches" }),
-      "Header row",
-      this.state.tableHeader === true,
-      (on) => {
-        this.state.tableHeader = on;
-        this.callbacks.onTableHeaderChange?.(on);
-      },
-    );
-    body.createDiv({
-      cls: "finenotes-x-popover-hint",
-      text: "Then drag it out on the page, or tap to place it",
-    });
-    show(tableSizeFor(this.state));
-    this.keepPopoverInside(anchor);
   }
 
-  private pickTableSize(size: TableSize): void {
-    this.state.tableSize = { ...size };
-    lastTableSize = { ...size };
-    this.state.shapeMode = "table";
-    this.closePopover();
-    this.refreshTableButton();
-    this.syncActive();
-  }
-
-  /**
-   * One row of a switch list: the label, and an iOS-style switch on the
-   * right. The whole row is the control, 44 px tall, so a finger finds it.
-   */
-  private switchRow(
-    parent: HTMLElement,
-    label: string,
-    on: boolean,
-    onChange: (on: boolean) => void,
-  ): HTMLButtonElement {
-    const row = parent.createEl("button", {
-      cls: "finenotes-x-switch-row clickable-icon",
-      attr: { role: "switch", "aria-checked": String(on), "aria-label": label },
-    });
-    row.createSpan({ cls: "finenotes-x-switch-label", text: label });
-    row.createSpan({ cls: "finenotes-x-switch" }).createSpan({ cls: "finenotes-x-switch-thumb" });
-    row.toggleClass("is-on", on);
-    // The row keeps its own state: a popover that does not redraw after a
-    // change (the table picker's Header row) still shows the flip, and a
-    // second tap flips it back rather than sending the same value again.
-    let current = on;
-    row.addEventListener("click", () => {
-      current = !current;
-      row.toggleClass("is-on", current);
-      row.setAttribute("aria-checked", String(current));
-      onChange(current);
-    });
-    return row;
+  pickPluginShapeColor(done: (color: string | null) => void): void {
+    if (!this.callbacks.onPickFromPage) throw new Error("No page color picker");
+    this.callbacks.onPickFromPage(done);
   }
 
   // --- Tier 2: the Text tool (0.5) -------------------------------------------
@@ -4457,7 +4167,6 @@ export class Toolbar {
     // The tool in hand stays on the bar, and a chosen tool is wider.
     if (tool !== this.indicatorTool) this.fitBar(tool);
     this.placeIndicator(favoriteActive ? null : tool, from);
-    markChosen(this.shapeButtons, shapeModeFor(state), true);
     for (const [id, button] of this.itemButtons) {
       const pluginId = isPluginToolbarItem(id) ? id : RESERVED_TOOLBAR_ALIASES[id];
       if (pluginId) {
@@ -4637,62 +4346,6 @@ function borderWidthGlyph(width: number | null): SVGElement {
       return;
     }
     add("path", { d: "M4 12h16", "stroke-width": String(Math.min(5, 0.8 + width)) });
-  });
-}
-
-/** What a new shape gets: its fill (or none) inside, its line round it. */
-function shapeStyleGlyph(style: ShapeToolStyle, color: string): SVGElement {
-  return textGlyph((add) => {
-    const attrs: Record<string, string> = { x: "4.5", y: "4.5", width: "15", height: "15" };
-    attrs.rx = style.round ? "4" : "1";
-    if (style.fill) {
-      attrs.fill = color;
-      attrs["fill-opacity"] = style.fill === "soft" ? "0.3" : "1";
-    }
-    if (style.dash === "dash") attrs["stroke-dasharray"] = "3.5 3";
-    if (style.dash === "dot") attrs["stroke-dasharray"] = "0.1 3.2";
-    add("rect", attrs);
-  });
-}
-
-function shapeFillGlyph(fill: FillMode | undefined, color: string): SVGElement {
-  return textGlyph((add) => {
-    const attrs: Record<string, string> = {
-      x: "4.5",
-      y: "4.5",
-      width: "15",
-      height: "15",
-      rx: "3",
-    };
-    if (fill) {
-      attrs.fill = color;
-      attrs["fill-opacity"] = fill === "soft" ? "0.3" : "1";
-    }
-    add("rect", attrs);
-    if (!fill) add("path", { d: "M7 17 17 7" });
-  });
-}
-
-function dashGlyph(dash: ShapeDash | undefined): SVGElement {
-  return textGlyph((add) => {
-    const attrs: Record<string, string> = { d: "M3.5 12h17", "stroke-width": "2.2" };
-    if (dash === "dash") attrs["stroke-dasharray"] = "4.5 3.5";
-    if (dash === "dot") attrs["stroke-dasharray"] = "0.1 4";
-    add("path", attrs);
-  });
-}
-
-/** A line with its head (or none) on the end `end` names. */
-function headGlyph(end: "start" | "end", head: ArrowHead | undefined): SVGElement {
-  return textGlyph((add) => {
-    // Pointing right for the end, left for the start.
-    const tip = end === "end" ? 20 : 4;
-    const back = end === "end" ? 13 : 11;
-    add("path", { d: `M4 12h16` });
-    if (head === "open") add("path", { d: `M${back} 7.5 ${tip} 12 ${back} 16.5` });
-    if (head === "filled") {
-      add("path", { d: `M${back} 7.5 ${tip} 12 ${back} 16.5Z`, fill: "currentColor" });
-    }
   });
 }
 

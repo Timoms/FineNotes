@@ -36,6 +36,9 @@ The pen plugin now owns the production pen/highlighter menu through a
 view-scoped SDK service. Existing pen types, colour pins, per-type preferences,
 widths, auto-shape, gestures, stabilization and saved pens remain host-backed;
 notebook codecs and the handwriting pipeline are unchanged.
+The shape plugin now owns shape and table menus. Shape presets, color and the
+page eyedropper, fill/line/corner/arrowhead settings, and the table grid and
+header retain their host-backed state; geometry and notebook edits stay in core.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

@@ -47,6 +47,8 @@ import type {
   NativeTool,
   PenChange,
   PenSnapshot,
+  ShapeChange,
+  ShapeSnapshot,
   PageSnapshot as PluginPageSnapshot,
   RulerSettings,
   RulerSnapshot,
@@ -977,6 +979,20 @@ export class InkView extends TextFileView {
   changePluginPen(change: PenChange): void {
     if (!this.surface || !this.toolbar) throw new Error("No pen in this view");
     this.toolbar.changePluginPen(change);
+  }
+
+  readPluginShape(): ShapeSnapshot | null {
+    return this.surface && this.toolbar ? this.toolbar.readPluginShape() : null;
+  }
+
+  changePluginShape(change: ShapeChange): void {
+    if (!this.surface || !this.toolbar) throw new Error("No shape tool in this view");
+    this.toolbar.changePluginShape(change);
+  }
+
+  pickPluginShapeColor(done: (color: string | null) => void): void {
+    if (!this.surface || !this.toolbar) throw new Error("No shape tool in this view");
+    this.toolbar.pickPluginShapeColor(done);
   }
 
   setPluginSelectionMode(mode: SelectionMode): void {

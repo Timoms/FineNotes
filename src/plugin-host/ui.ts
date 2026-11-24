@@ -11,6 +11,7 @@
 
 import { PluginHostError } from "../sdk/errors";
 import { checkContributionId } from "../sdk/ids";
+import { isShapeMode } from "../ink/shape-geometry";
 import type {
   Control,
   ContributionId,
@@ -52,6 +53,7 @@ export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> 
   "page-title": "page-contents/button",
   ruler: "ruler/button",
   pen: "pen/button",
+  shape: "shape/button",
   select: "selection/button",
   laser: "laser/button",
   eraser: "eraser/standard",
@@ -350,6 +352,53 @@ function addToolbarItem(
 /** Reject controls the host cannot draw sensibly. */
 export function checkControls(session: PluginSession, controls: readonly Control[]): void {
   for (const control of controls) {
+    if (control.kind === "shape-presets") {
+      const ids = new Set<string>();
+      for (const group of control.groups) {
+        if (!group.length)
+          throw new PluginHostError("InvalidInput", session.pluginId, "Empty shape group");
+        for (const choice of group) {
+          const id: unknown = choice.id;
+          if (!isShapeMode(id) || id === "auto" || ids.has(id) || !choice.label.trim())
+            throw new PluginHostError("InvalidInput", session.pluginId, "Invalid shape choice");
+          ids.add(id);
+        }
+      }
+      if (!ids.size)
+        throw new PluginHostError("InvalidInput", session.pluginId, "No shape choices");
+    }
+    if (
+      control.kind === "grid-size" &&
+      (!Number.isInteger(control.rows) ||
+        !Number.isInteger(control.columns) ||
+        control.rows < 1 ||
+        control.columns < 1 ||
+        control.rows > 20 ||
+        control.columns > 20)
+    )
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid grid size");
+    if (control.kind === "shape-style-choices") {
+      const ids = new Set<string>();
+      for (const choice of control.choices) {
+        const graphic = choice.graphic;
+        if (
+          !choice.id ||
+          ids.has(choice.id) ||
+          !choice.label.trim() ||
+          !graphic ||
+          (graphic.kind === "fill" && !["none", "soft", "solid"].includes(graphic.value)) ||
+          (graphic.kind === "line" && !["solid", "dash", "dot"].includes(graphic.value)) ||
+          (graphic.kind === "head" &&
+            (!["start", "end"].includes(graphic.end) ||
+              !["none", "open", "filled"].includes(graphic.value))) ||
+          !["fill", "line", "head"].includes(graphic.kind)
+        )
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid shape style choice");
+        ids.add(choice.id);
+      }
+      if (!ids.size)
+        throw new PluginHostError("InvalidInput", session.pluginId, "No shape style choices");
+    }
     if (control.kind === "switch-menu") {
       const ids = new Set([control.fallback.id]);
       if (!control.fallback.id || !control.fallback.label.trim() || !control.fallback.icon.trim())
@@ -426,5 +475,6 @@ export function checkControls(session: PluginSession, controls: readonly Control
     if (control.kind === "group" || control.kind === "submenu") {
       checkControls(session, control.children);
     }
+    if (control.kind === "shape-presets") checkControls(session, control.tableOptions);
   }
 }

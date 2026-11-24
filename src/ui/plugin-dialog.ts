@@ -13,6 +13,13 @@ import {
 } from "./plugin-tool-controls";
 import { penGlyph } from "../view/pen-glyph-svg";
 import { ContentsTitleModal } from "../view/contents-title-modal";
+import {
+  renderColorPickerControl,
+  renderGridSize,
+  renderShapePresets,
+  renderShapeStyleChoices,
+} from "./plugin-shape-controls";
+import { shapeStyleGlyph } from "./tool-graphics";
 
 type ChoiceGraphic = Extract<Control, { kind: "choice-cards" }>["choices"][number]["graphic"];
 
@@ -132,9 +139,11 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
           cls:
             control.presentation === "pen"
               ? "finenotes-x-pentype"
-              : control.presentation === "icon"
-                ? "finenotes-x-saved-pens clickable-icon"
-                : "finenotes-x-wide finenotes-x-popover-link clickable-icon",
+              : control.presentation === "shape-style"
+                ? "finenotes-x-shape-style clickable-icon"
+                : control.presentation === "icon"
+                  ? "finenotes-x-saved-pens clickable-icon"
+                  : "finenotes-x-wide finenotes-x-popover-link clickable-icon",
           attr: { "aria-label": control.label, title: control.label, "aria-haspopup": "dialog" },
         });
         if (control.presentation === "link") {
@@ -145,6 +154,14 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
           setIcon(button.createSpan({ cls: "finenotes-x-popover-link-icon" }), "chevron-right");
         } else if (control.presentation === "icon" && control.icon) setIcon(button, control.icon);
         const update = (): void => {
+          if (control.presentation === "shape-style") {
+            const graphic = control.shapeGraphic && guard(control.shapeGraphic)();
+            if (!graphic) return;
+            button.empty();
+            button.append(shapeStyleGlyph(graphic.style, graphic.color, parent.ownerDocument));
+            setIcon(button.createSpan({ cls: "finenotes-x-text-caret" }), "chevron-down");
+            return;
+          }
           if (control.presentation !== "pen") return;
           const graphic = control.graphic && guard(control.graphic)();
           if (!graphic) return;
@@ -268,6 +285,18 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
       return;
     case "graphic-choices":
       renderGraphicChoices(parent, control, context);
+      return;
+    case "shape-presets":
+      renderShapePresets(parent, control, context);
+      return;
+    case "grid-size":
+      renderGridSize(parent, control, context);
+      return;
+    case "color-picker":
+      renderColorPickerControl(parent, control, context);
+      return;
+    case "shape-style-choices":
+      renderShapeStyleChoices(parent, control, context);
       return;
     case "toolbar-label":
       parent.createDiv({ cls: "finenotes-x-tool-subheading", text: control.label ?? "" });

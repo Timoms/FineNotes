@@ -1,12 +1,10 @@
 /**
- * `src/view/toolbar.ts` — a switch row in a popover flips on every tap and
- * shows it, also in a popover that does not redraw after a change (the
- * table picker's Header row).
+ * A host-rendered switch row flips on every tap without rebuilding its menu.
  */
 
 import { describe, expect, it, vi } from "vitest";
 vi.mock("obsidian", () => import("./fake-obsidian"));
-const { Toolbar } = await import("../../src/view/toolbar");
+const { renderCompactToggle } = await import("../../src/ui/plugin-tool-controls");
 
 /** Just enough of an element for `switchRow`. */
 function fakeRow() {
@@ -30,17 +28,24 @@ function fakeRow() {
 
 describe("switch rows", () => {
   it("flip and show it on each tap, without the popover redrawing", () => {
-    const toolbar = Object.create(Toolbar.prototype) as {
-      switchRow(
-        parent: unknown,
-        label: string,
-        on: boolean,
-        change: (on: boolean) => void,
-      ): unknown;
-    };
     const el = fakeRow();
     const changes: boolean[] = [];
-    toolbar.switchRow(el.parent, "Header row", false, (on) => changes.push(on));
+    let value = false;
+    renderCompactToggle(
+      el.parent as unknown as HTMLElement,
+      {
+        kind: "toggle",
+        id: "header",
+        label: "Header row",
+        presentation: "switch",
+        read: () => value,
+        change: (on) => {
+          value = on;
+          changes.push(on);
+        },
+      },
+      { guard: (fn) => fn },
+    );
     expect(el.on()).toBe(false);
     el.tap();
     expect(el.on()).toBe(true);

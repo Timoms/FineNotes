@@ -2,6 +2,7 @@ import { STAR_INNER_RATIO, starPoints, type ShapeMode } from "../ink/shape-geome
 import { sameColor } from "../model/colors";
 import { formatMm } from "../model/units";
 import { SWOOSH_HEIGHT, SWOOSH_WIDTH, sampleStroke, swoosh } from "../view/pen-glyphs";
+import type { ShapeStyle } from "../sdk";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -47,6 +48,88 @@ export function shapeGlyph(mode: ShapeMode, document: Document = activeDocument)
   };
   shapes[mode]();
   return svg;
+}
+
+function outlinedGlyph(
+  document: Document,
+  draw: (add: (tag: string, attrs: Record<string, string>) => void) => void,
+): SVGElement {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", "22");
+  svg.setAttribute("height", "22");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  draw((tag, attrs) => {
+    const element = document.createElementNS(SVG_NS, tag);
+    for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, value);
+    svg.append(element);
+  });
+  return svg;
+}
+
+export function shapeStyleGlyph(style: ShapeStyle, color: string, document: Document): SVGElement {
+  return outlinedGlyph(document, (add) => {
+    const attrs: Record<string, string> = { x: "4.5", y: "4.5", width: "15", height: "15" };
+    attrs.rx = style.round ? "4" : "1";
+    if (style.fill) {
+      attrs.fill = color;
+      attrs["fill-opacity"] = style.fill === "soft" ? "0.3" : "1";
+    }
+    if (style.dash === "dash") attrs["stroke-dasharray"] = "3.5 3";
+    if (style.dash === "dot") attrs["stroke-dasharray"] = "0.1 3.2";
+    add("rect", attrs);
+  });
+}
+
+export function shapeFillGlyph(
+  fill: ShapeStyle["fill"],
+  color: string,
+  document: Document,
+): SVGElement {
+  return outlinedGlyph(document, (add) => {
+    const attrs: Record<string, string> = {
+      x: "4.5",
+      y: "4.5",
+      width: "15",
+      height: "15",
+      rx: "3",
+    };
+    if (fill) {
+      attrs.fill = color;
+      attrs["fill-opacity"] = fill === "soft" ? "0.3" : "1";
+    }
+    add("rect", attrs);
+    if (!fill) add("path", { d: "M7 17 17 7" });
+  });
+}
+
+export function shapeDashGlyph(dash: ShapeStyle["dash"], document: Document): SVGElement {
+  return outlinedGlyph(document, (add) => {
+    const attrs: Record<string, string> = { d: "M3.5 12h17", "stroke-width": "2.2" };
+    if (dash === "dash") attrs["stroke-dasharray"] = "4.5 3.5";
+    if (dash === "dot") attrs["stroke-dasharray"] = "0.1 4";
+    add("path", attrs);
+  });
+}
+
+export function shapeHeadGlyph(
+  end: "start" | "end",
+  head: "open" | "filled" | undefined,
+  document: Document,
+): SVGElement {
+  return outlinedGlyph(document, (add) => {
+    const tip = end === "end" ? 20 : 4;
+    const back = end === "end" ? 13 : 11;
+    add("path", { d: "M4 12h16" });
+    if (head === "open") add("path", { d: `M${back} 7.5 ${tip} 12 ${back} 16.5` });
+    if (head === "filled")
+      add("path", { d: `M${back} 7.5 ${tip} 12 ${back} 16.5Z`, fill: "currentColor" });
+  });
 }
 
 /** Draw a sample at its screen width, preserving each pen's nib and opacity. */

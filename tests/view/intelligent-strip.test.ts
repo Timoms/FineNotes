@@ -278,7 +278,10 @@ describe("Intelligent Strip", () => {
     expect(toolbar.pluginActionAnchor).toBeNull();
     expect(toolbar.beyondWriting).toContain(button);
   });
-  it("uses a selectable plugin's toolbar slot as the existing selection tool", () => {
+  it.each([
+    { tool: "select", id: "selection/button", label: "Select (V)", icon: "lasso" },
+    { tool: "shape", id: "shape/button", label: "Shapes (S)", icon: "shapes" },
+  ])("uses the selectable plugin's existing $tool toolbar slot", ({ tool, id, label, icon }) => {
     const { host, toolbar } = make();
     const bar = host.createEl("div");
     const run = vi.fn();
@@ -289,10 +292,10 @@ describe("Intelligent Strip", () => {
     toolbar.callbacks = {
       pluginItems: () => [
         {
-          id: "selection/button",
-          legacyToolbarId: "select",
-          label: "Select (V)",
-          icon: "lasso",
+          id,
+          legacyToolbarId: tool,
+          label,
+          icon,
           hasOptions: true,
           selectable: true,
           hideInPractice: true,
@@ -306,21 +309,21 @@ describe("Intelligent Strip", () => {
       _icon: string,
       _label: string,
       handler: (button: Element) => void,
-      tool: string,
+      actualTool: string,
     ) => {
-      expect(tool).toBe("select");
+      expect(actualTool).toBe(tool);
       const button = Object.assign(bar.createEl("button"), { dataset: {} });
       button.addEventListener("click", () => handler(button));
       return button;
     };
 
     toolbar.buildPluginItems();
-    const button = toolbar.itemButtons.get("select") as Element;
-    expect(toolbar.toolButtons.get("select")).toBe(button);
+    const button = toolbar.itemButtons.get(tool) as Element;
+    expect(toolbar.toolButtons.get(tool)).toBe(button);
     expect(button.hasClass("has-caret")).toBe(true);
     expect(toolbar.beyondWriting).toContain(button);
     button.dispatch("click");
-    expect(run).toHaveBeenCalledWith("selection/button");
+    expect(run).toHaveBeenCalledWith(id);
   });
   it("keeps the laser tool's original caret-free toolbar appearance", () => {
     const { host, toolbar } = make();

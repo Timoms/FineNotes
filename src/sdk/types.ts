@@ -237,6 +237,57 @@ export type Control =
       change: (id: string) => void | Promise<void>;
       closeOnChange?: boolean;
     }
+  | {
+      /** Shape buttons grouped as closed shapes, connectors and table. */
+      kind: "shape-presets";
+      id: string;
+      groups: readonly (readonly { id: ShapeMode; label: string }[])[];
+      read: () => { mode: ShapeMode; tableSize: GridSize };
+      change: (mode: ShapeMode) => void;
+      tableOptions: readonly Control[];
+    }
+  | {
+      /** A rows-by-columns picker with pointer and keyboard preview. */
+      kind: "grid-size";
+      id: string;
+      label: string;
+      rows: number;
+      columns: number;
+      read: () => GridSize;
+      change: (size: GridSize) => void;
+    }
+  | {
+      /** The host's shared colour picker, with a compact invoking control. */
+      kind: "color-picker";
+      id: string;
+      label: string;
+      presentation?: "detail";
+      read: () => {
+        current: string | null;
+        extra: readonly string[];
+        recent: readonly string[];
+        notebook: readonly string[];
+        allowNone?: boolean;
+      };
+      change: (color: string | null, custom: boolean) => void;
+      pickFromPage?: () => void;
+    }
+  | {
+      /** A row of accessible illustrated choices. */
+      kind: "shape-style-choices";
+      id: string;
+      label: string;
+      choices: readonly {
+        id: string;
+        label: string;
+        graphic:
+          | { kind: "fill"; value: "none" | "soft" | "solid" }
+          | { kind: "line"; value: "solid" | "dash" | "dot" }
+          | { kind: "head"; end: "start" | "end"; value: "none" | "open" | "filled" };
+      }[];
+      read: () => { selected: string; color: string };
+      change: (id: string) => void;
+    }
   | { kind: "toolbar-label" | "divider"; id: string; label?: string }
   | {
       /** A menu of mutually exclusive switches, with an all-off value. */
@@ -288,10 +339,11 @@ export type Control =
       id: string;
       label: string;
       children: readonly Control[];
-      presentation?: "link" | "icon" | "pen";
+      presentation?: "link" | "icon" | "pen" | "shape-style";
       icon?: string;
       heading?: () => string;
       graphic?: () => { style: PenKind; color: string; label: string };
+      shapeGraphic?: () => { style: ShapeStyle; color: string };
     };
 
 /**
@@ -506,7 +558,7 @@ export interface DocumentService {
 export type SelectionMode = "freehand" | "rect" | "lines" | "single";
 
 /** A host tool whose interaction and rendering remain in FineNotes. */
-export type NativeTool = "pen" | "select" | "laser" | "eraser";
+export type NativeTool = "pen" | "select" | "laser" | "eraser" | "shape";
 
 export interface NativeToolService {
   /** Own this tool in the view until the plugin stops or the view closes. */
@@ -605,6 +657,42 @@ export interface PenService {
   change(view: ViewContext, change: PenChange): void;
   formatWidth(width: number): string;
   formatPreset(preset: PenPreset): string;
+}
+
+export type ShapeMode =
+  "rect" | "ellipse" | "triangle" | "diamond" | "roundrect" | "star" | "line" | "arrow" | "table";
+export interface GridSize {
+  rows: number;
+  cols: number;
+}
+export interface ShapeStyle {
+  fill?: "soft" | "solid";
+  dash?: "dash" | "dot";
+  round?: boolean;
+  heads?: { start?: "open" | "filled"; end?: "open" | "filled" };
+}
+export interface ShapeSnapshot {
+  mode: ShapeMode;
+  color: string;
+  style: ShapeStyle;
+  tableSize: GridSize;
+  tableMax: GridSize;
+  tableHeader: boolean;
+  extraColors: readonly string[];
+  recentColors: readonly string[];
+  notebookColors: readonly string[];
+  canPickFromPage: boolean;
+}
+export type ShapeChange =
+  | { kind: "mode"; value: ShapeMode }
+  | { kind: "color"; value: string; remember?: boolean }
+  | { kind: "style"; value: ShapeStyle }
+  | { kind: "table-size"; value: GridSize }
+  | { kind: "table-header"; value: boolean };
+export interface ShapeService {
+  read(view: ViewContext): ShapeSnapshot;
+  change(view: ViewContext, change: ShapeChange): void;
+  pickColorFromPage(view: ViewContext): void;
 }
 
 export type RulerKind = "ruler" | "triangle" | "protractor";
@@ -737,6 +825,7 @@ export interface ServiceMap {
   selection: SelectionService;
   eraser: EraserService;
   pen: PenService;
+  shape: ShapeService;
   overlays: OverlayService;
   decorations: DecorationService;
 }

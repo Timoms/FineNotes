@@ -127,7 +127,7 @@ deactivation. SDK menus mount in a separate
 surface using the shared expansion machinery, but still share legacy detail
 markup and styling; physical stylus and touch behavior remains unverified.
 
-The `nativeTools` capability exposes host-controlled pen, selection, laser and eraser tools,
+The `nativeTools` capability exposes host-controlled pen, shape, selection, laser and eraser tools,
 with per-view ownership that survives document changes. When an active owner
 stops, the host selects an available non-writing tool if the pen is disabled.
 The `selection`
@@ -148,6 +148,12 @@ entry and menu definitions; host controls render the hue strip, pen illustration
 width picker and grouped switches. The host retains stroke input, persistence
 and document editing. Menu refresh listeners and held-swatch timers are disposed
 when their expansion closes. No notebook codec or stored content changes.
+
+The `shape` capability exposes validated shape mode, colour, style and table
+preferences. The bundled shape plugin supplies the shape groups, 8-by-8 table
+picker, header switch and fill, line, corner and arrowhead options. Shared host
+controls provide the color picker, page eyedropper and keyboard/hover grid
+preview; the host still owns geometry, persistence and document edits.
 
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.
