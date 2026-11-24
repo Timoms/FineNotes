@@ -58,7 +58,7 @@ describe("secondary tool integration", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
-  it.each(["eraser", "select", "text", "shape"] as ActiveTool[])(
+  it.each(["eraser", "text", "shape"] as ActiveTool[])(
     "toolbar opens options for active %s without changing the tool",
     (tool) => {
       for (const enabled of [false, true]) {
@@ -68,7 +68,6 @@ describe("secondary tool integration", () => {
           tuckedTools: new Set(),
           optionsTool: tool,
           callbacks: { returnToPenOnReselect: () => enabled, onToolChange: vi.fn() },
-          toggleLassoPopover: vi.fn(),
           closePopover: vi.fn(),
           showOptions: vi.fn(),
           buildOptions: vi.fn(),
@@ -77,8 +76,7 @@ describe("secondary tool integration", () => {
         run(s, "tapTool", tool, {});
         expect(s.state.tool).toBe(tool);
         expect(s.callbacks.onToolChange).not.toHaveBeenCalled();
-        if (tool === "select") expect(s.toggleLassoPopover).toHaveBeenCalledOnce();
-        else expect(s.showOptions).toHaveBeenCalledWith(false);
+        expect(s.showOptions).toHaveBeenCalledWith(false);
       }
     },
   );
@@ -224,6 +222,11 @@ describe("secondary tool integration", () => {
     old.toolState.textPinned = false;
     run(old, "handBackFromText");
     expect(old.toolState.tool).toBe("eraser");
+    const disabled = surface("text", false);
+    disabled.toolBeforeText = "eraser";
+    Object.assign(disabled.callbacks, { isToolAvailable: () => false });
+    run(disabled, "handBackFromText");
+    expect(disabled.toolState.tool).toBe("pen");
   });
   it("returns after text blur rather than requiring a second outside tap when enabled", () => {
     for (const enabled of [false, true]) {
@@ -274,17 +277,6 @@ describe("secondary tool integration", () => {
     run(s, "select", "p1", { strokes: [], images: [], textBoxes: [] });
     expect(s.selectionToolUsed).toBe(false);
   });
-  it("renders selection settings directly in the intelligent strip", () => {
-    const root = {};
-    const renderLassoOptions = vi.fn();
-    const bar: Fake = Object.assign(Object.create(Toolbar.prototype), {
-      optionsEl: root,
-      renderLassoOptions,
-    });
-    run(bar, "buildSelectOptions");
-    expect(renderLassoOptions).toHaveBeenCalledWith(root);
-  });
-
   it("hands back to the highlighter it was picked from, by use, key and toolbar", () => {
     // Use once: highlighter -> eraser -> one stroke -> highlighter (with its pen type intact).
     const s = surface("highlighter");

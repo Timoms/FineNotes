@@ -94,28 +94,10 @@ import { EASE_OUT_FALLBACK, OVERVIEW_FLIGHT, springMs } from "./springs";
 import { PageDrag } from "./page-drag";
 import { rangeOf } from "./page-drag-model";
 import type { ToolbarMenuEntry } from "./toolbar";
+import type { PageActionItem } from "../plugin-host/page-actions";
 
 export type PageAction =
-  | "add-before"
-  | "add-after"
-  | "change-template"
-  | "change-cover"
-  | "duplicate"
-  | "move-up"
-  | "move-down"
-  | "clear"
-  | "delete"
-  | "convert-to-notebook"
-  | "bookmark"
-  | "copy-link"
-  /** Add the page to the contents, or rename its entry: the host asks for the title. */
-  | "contents"
-  | "contents-remove"
-  /** Give the page a tab, or take it off. */
-  | "tab";
-
-/** What a section's ⌄ menu can do. */
-export type SectionAction = "rename" | "remove";
+  "add-before" | "add-after" | "change-template" | "change-cover" | "convert-to-notebook";
 
 /** What the overview's selection bar does to the selected pages. */
 export type SelectionAction =
@@ -129,15 +111,11 @@ export interface PageSidebarCallbacks {
    * go to its line on page `index` (`fromOverview`: jump, do not glide).
    */
   onSelectSection?: (index: number, section: PageSection, fromOverview?: boolean) => void;
-  /** Rename or remove a section, from its ⌄ menu. */
-  onSectionAction?: (
-    action: SectionAction,
-    index: number,
-    section: PageSection,
-    anchor: HTMLElement,
-  ) => void;
   /** `anchor` is the control that invoked the action. */
   onPageAction: (action: PageAction, index: number, anchor: HTMLElement) => void;
+  /** SDK page actions resolved for the thumbnail being operated on. */
+  pageActions: (index: number) => readonly PageActionItem[];
+  sectionActions: (index: number, section: PageSection) => readonly PageActionItem[];
   onPageMenu: (anchor: HTMLElement, entries: ToolbarMenuEntry[]) => void;
   /** The "Add page" tile was tapped. */
   onAddPage: (anchor: HTMLElement) => void;
@@ -434,7 +412,10 @@ export class PageSidebar {
     setIcon(this.contentsAdd.createSpan({ cls: "finenotes-x-contents-add-icon" }), "list-plus");
     this.contentsAddLabel = this.contentsAdd.createSpan();
     this.contentsAdd.addEventListener("click", () =>
-      this.callbacks.onPageAction("contents", this.current, this.contentsAdd),
+      this.callbacks
+        .pageActions(this.current)
+        .find((action) => action.slot === "contents-title")
+        ?.run(),
     );
     this.filesEl = this.el.createDiv({ cls: "finenotes-x-pagesidebar-files" });
     this.kindSelect = this.filesEl.createEl("select", {
@@ -1177,44 +1158,50 @@ export class PageSidebar {
     const more = row.createEl("button", { cls: "finenotes-x-contents-more clickable-icon" });
     setIcon(more, "chevron-down");
     more.setAttribute("aria-label", "Contents entry options");
-    more.addEventListener("click", (event) => {
-      if (section) this.showSectionMenu(entry.index, section, event, more);
-      else this.showContentsMenu(entry.index, event, more);
+    more.addEventListener("click", () => {
+      if (section) this.showSectionMenu(entry.index, section, more);
+      else this.showContentsMenu(entry.index, more);
     });
     return row;
   }
 
-  private showSectionMenu(
-    index: number,
-    section: PageSection,
-    event: MouseEvent,
-    anchor: HTMLElement,
-  ): void {
-    const act = (action: SectionAction) => () =>
-      this.callbacks.onSectionAction?.(action, index, section, anchor);
-    const menu = new Menu();
-    menu.addItem((item) => item.setTitle("Rename").setIcon("pencil").onClick(act("rename")));
-    menu.addItem((item) =>
-      item.setTitle("Remove from contents").setIcon("list-x").onClick(act("remove")),
-    );
-    menu.showAtMouseEvent(event);
+  private showSectionMenu(index: number, section: PageSection, anchor: HTMLElement): void {
+    const entries: ToolbarMenuEntry[] = this.callbacks
+      .sectionActions(index, section)
+      .map((action) => ({
+        label: action.label,
+        icon: action.icon,
+        run: () => action.run(),
+      }));
+    this.callbacks.onPageMenu(anchor, entries);
   }
 
   /** "Add page N to contents", for the page being read, unless it is listed already. */
   private syncContentsAdd(): void {
     const page = this.doc?.pages[this.current];
-    this.contentsAdd.toggleClass("is-hidden", !page || page.title !== undefined);
+    const available = this.callbacks
+      .pageActions(this.current)
+      .some((action) => action.slot === "contents-title");
+    this.contentsAdd.toggleClass("is-hidden", !page || page.title !== undefined || !available);
     this.contentsAddLabel.setText(`Add page ${this.current + 1} to contents`);
   }
 
-  private showContentsMenu(index: number, event: MouseEvent, anchor: HTMLElement): void {
-    const act = (action: PageAction) => () => this.callbacks.onPageAction(action, index, anchor);
-    const menu = new Menu();
-    menu.addItem((item) => item.setTitle("Rename").setIcon("pencil").onClick(act("contents")));
-    menu.addItem((item) =>
-      item.setTitle("Remove from contents").setIcon("list-x").onClick(act("contents-remove")),
-    );
-    menu.showAtMouseEvent(event);
+  private showContentsMenu(index: number, anchor: HTMLElement): void {
+    const entries: ToolbarMenuEntry[] = this.callbacks
+      .pageActions(index)
+      .filter((action) => action.slot === "contents-title" || action.slot === "contents-remove")
+      .map((action) => ({
+        label: action.contentsLabel ?? action.label,
+        icon: action.icon,
+        disabled: action.disabled,
+        run: () => action.run(),
+      }));
+    this.callbacks.onPageMenu(anchor, entries);
+  }
+
+  /** Refresh controls when a plugin contributes or withdraws page actions. */
+  refreshPageActions(): void {
+    this.syncContentsAdd();
   }
 
   private createThumb(): ThumbView {
@@ -1403,9 +1390,11 @@ export class PageSidebar {
     }
     // The ribbon lies inside the page's button: a tap on it bookmarks.
     if (target.closest(".finenotes-x-thumb-ribbon")) {
-      const ribbon = this.thumbs[index]?.ribbon;
-      if (ribbon) this.callbacks.onPageAction("bookmark", index, ribbon);
-      return;
+      const action = this.callbacks.pageActions(index).find((item) => item.slot === "page-ribbon");
+      if (action) {
+        action.run();
+        return;
+      }
     }
     if (this.overview) {
       this.setOverview(false);
@@ -1605,7 +1594,6 @@ export class PageSidebar {
   }
 
   private showMenu(index: number, anchor: HTMLElement): void {
-    const total = this.doc?.pages.length ?? 0;
     const backdrop = this.doc?.pages[index]?.backdrop;
     const cover = !!backdrop && backdrop.kind !== "pdf" && isCoverRuling(backdrop.kind);
     const entries: ToolbarMenuEntry[] = [];
@@ -1625,18 +1613,23 @@ export class PageSidebar {
     const separator = (): void => {
       entries.push({ separator: true });
     };
+    const actions = this.callbacks.pageActions(index);
+    const addAction = (action: PageActionItem): void => {
+      entries.push({
+        label: action.label,
+        icon: action.icon,
+        warning: action.warning,
+        disabled: action.disabled,
+        run: () => action.run(),
+      });
+    };
     if (this.fixed) {
-      // A practice file: rubbing a page out is the one thing to do to it.
-      add("Clear page", "x-circle", "clear", { warning: true });
+      for (const action of actions.filter((item) => item.showInPractice)) addAction(action);
       this.callbacks.onPageMenu(anchor, entries);
       return;
     }
-    const marked = this.doc?.pages[index]?.bookmarked === true;
-    add(
-      marked ? "Remove bookmark" : "Bookmark page",
-      marked ? "bookmark-minus" : "bookmark",
-      "bookmark",
-    );
+    for (const action of actions.filter((item) => !item.section || item.section === "primary"))
+      addAction(action);
     if (!this.single) {
       entries.push({
         label: "Select pages",
@@ -1644,20 +1637,11 @@ export class PageSidebar {
         run: () => this.beginSelecting(index),
       });
     }
-    const titled = this.doc?.pages[index]?.title !== undefined;
-    add(
-      titled ? "Rename in contents" : "Add to contents",
-      titled ? "pencil" : "list-plus",
-      "contents",
-    );
-    if (titled) {
-      add("Remove from contents", "list-x", "contents-remove");
-    }
-    if (!this.single) {
-      const tabbed = this.doc?.pages[index]?.tab !== undefined;
-      add(tabbed ? "Remove page tab" : "Add page tab", "tag", "tab");
-    }
-    add("Copy link to page", "link", "copy-link");
+    for (const action of actions.filter((item) => item.section === "contents")) addAction(action);
+    for (const action of actions.filter((item) => item.section === "after-contents"))
+      addAction(action);
+    for (const action of actions.filter((item) => item.section === "after-details"))
+      addAction(action);
     separator();
     if (this.single) {
       add("Convert to notebook", "book-open", "convert-to-notebook");
@@ -1666,7 +1650,8 @@ export class PageSidebar {
       add("Add page before", "file-plus", "add-before");
       add("Add page after", "file-plus-2", "add-after");
       separator();
-      add("Duplicate page", "copy", "duplicate");
+      for (const action of actions.filter((item) => item.section === "after-add"))
+        addAction(action);
     }
     // A cover is not paper: it changes design and colour, not template.
     if (cover) {
@@ -1674,13 +1659,11 @@ export class PageSidebar {
     } else {
       add("Change template", "layout-template", "change-template");
     }
-    if (!this.single) {
-      add("Move up", "arrow-up", "move-up", { disabled: index <= 0 });
-      add("Move down", "arrow-down", "move-down", { disabled: index >= total - 1 });
-    }
+    for (const action of actions.filter((item) => item.section === "after-template"))
+      addAction(action);
     separator();
-    add("Clear page", "x-circle", "clear", { warning: true });
-    add("Delete page", "trash-2", "delete", { warning: true, disabled: total <= 1 });
+    for (const action of actions.filter((item) => item.section === "destructive"))
+      addAction(action);
     this.callbacks.onPageMenu(anchor, entries);
   }
 }

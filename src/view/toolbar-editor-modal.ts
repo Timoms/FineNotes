@@ -15,6 +15,7 @@ import {
   type ToolbarItemChoice,
 } from "../model/toolbar-items";
 import { savedPenLabel, type SavedPen } from "../model/saved-pens";
+import { RESERVED_TOOLBAR_ALIASES } from "../plugin-host/ui";
 import { penGlyph } from "./pen-glyph-svg";
 const specs = new Map<string, ItemSpec>(
   [...TOOLBAR_ITEMS, ...TOOLBAR_LAYOUT_ITEMS].map((s) => [s.id, s]),
@@ -38,13 +39,20 @@ export class ToolbarEditorModal extends Modal {
     private readonly reveal?: (visible: boolean) => void,
     private readonly savedPens?: () => readonly SavedPen[],
     private readonly editPens?: () => void,
-    private readonly pluginItems?: () => readonly ({ id: string } & ItemSpec)[],
+    private readonly pluginItems?: () => readonly ({
+      id: string;
+      legacyToolbarId?: string;
+    } & ItemSpec)[],
   ) {
     super(app);
     this.items = stripLayoutOf(value);
     // Plugin actions new to this layout start in the catalogue, off the strip.
     for (const plugin of pluginItems?.() ?? []) {
-      if (isPluginToolbarItem(plugin.id) && !this.items.some((item) => item.id === plugin.id))
+      if (
+        !plugin.legacyToolbarId &&
+        isPluginToolbarItem(plugin.id) &&
+        !this.items.some((item) => item.id === plugin.id)
+      )
         this.items.push({ id: plugin.id, visible: false, group: "strip" });
     }
   }
@@ -53,6 +61,13 @@ export class ToolbarEditorModal extends Modal {
    * is off: that item stays in the saved layout, but is not shown.
    */
   private specOf(id: string): ItemSpec | undefined {
+    if (
+      id in RESERVED_TOOLBAR_ALIASES &&
+      this.pluginItems &&
+      !this.pluginItems().some((plugin) => plugin.legacyToolbarId === id)
+    ) {
+      return undefined;
+    }
     return specs.get(id) ?? this.pluginItems?.().find((plugin) => plugin.id === id);
   }
   override onOpen(): void {

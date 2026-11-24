@@ -11,6 +11,28 @@ custom and page-thumbnail actions use their invoking control. The thumbnail
 action menu now uses the shared host expansion instead of the native menu.
 Legacy strip code and the wider M4.5 parity gates remain in place.
 
+M4.5b is not yet complete. Production consumers still depend on toolbar/view
+implementation and legacy strip markup; the SDK lacks the state operations and
+specialized controls required for feature parity. Nested pen option refreshes,
+and multi-change text menus have targeted regression coverage,
+but that is not a consumer migration or a removal gate for M4.5c.
+The current-page bookmark action in More and the sidebar bookmark entry and
+ribbon are SDK-backed and use an undoable document operation. Current-page
+and sidebar copy-link actions also use the SDK and work in protected notebooks.
+The sidebar tab, clear-strokes, move, duplicate and delete actions are SDK-backed
+and undoable; other page actions remain to be migrated. Clearing now targets
+page identity even when stored IDs repeat. Page contents add, rename and remove
+actions, including heading actions, use the SDK and the view-bound host title
+dialog. More, custom submenus and page-action menus use the shared expansion
+surface; their remaining legacy actions are not yet plugin-owned. The ruler menu is supplied by a bundled plugin through a host-owned
+instrument service. SDK menus use their own expansion surface but still share
+legacy detail markup and styling. The selection plugin provides the existing
+lasso mode cards and the laser plugin supplies its informational note;
+selection operations and the laser trail remain host-owned. The eraser plugin
+owns its three toolbar entries and size/filter menu definitions; the host
+continues to perform erasing and persist its existing settings. Automated
+checks cover these controls; physical touch and stylus behavior is unverified.
+
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.
 Internal APIs, settings and toolbar layouts may change; preserving them is not

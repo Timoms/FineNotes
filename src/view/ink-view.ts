@@ -34,8 +34,22 @@ import { WritingControls } from "./writing-controls";
 import { PluginLayer } from "./plugin-layer";
 import { renderControls } from "../ui/plugin-dialog";
 import { mmToPage } from "../model/units";
-import type { GuardedCall } from "../plugin-host/ui";
-import type { Control, Disposable, DrawingSettings } from "../sdk/types";
+import { clampEraserSize, eraserStops, quickEraserSizes } from "../model/eraser-sizes";
+import { RESERVED_TOOLBAR_ALIASES, type GuardedCall } from "../plugin-host/ui";
+import type { DocumentPorts } from "../plugin-host/document";
+import type {
+  Control,
+  Disposable,
+  DrawingSettings,
+  EraserFilter,
+  EraserMode,
+  EraserSnapshot,
+  NativeTool,
+  PageSnapshot as PluginPageSnapshot,
+  RulerSettings,
+  RulerSnapshot,
+  SelectionMode,
+} from "../sdk/types";
 import {
   Component,
   Modal,
@@ -50,6 +64,8 @@ import {
   AUTO_RECOGNIZE_IDLE_MS,
   DEVICE_READ_IDLE_MS,
   DEVICE_READ_NEXT_MS,
+  DEFAULT_ERASER_SIZE,
+  ERASER_SIZES,
   DEVICE_READ_OPEN_MS,
   ICON_INK_VIEW,
   PALETTE,
@@ -228,7 +244,7 @@ import {
   insertIndexFor,
   pageFromTemplate,
 } from "../model/page-commands";
-import { SetPageTitle, SetSection, nextSectionId } from "../model/contents";
+import { SetPageTitle, SetSection, nextSectionId, normalizePageTitle } from "../model/contents";
 import {
   DuplicatePages,
   MovePages,
@@ -312,10 +328,19 @@ import {
   PageSidebar,
   type PageSidebarRenderOptions,
   thumbnailRasterScale,
-  type SectionAction,
   type SelectionAction,
 } from "./page-sidebar";
-import { PEN_TYPES, Toolbar, type ToolbarState, penOfState, penTypeFor } from "./toolbar";
+import {
+  PEN_TYPES,
+  Toolbar,
+  type ActiveTool,
+  type ToolbarState,
+  eraserFilterFor,
+  eraserModeFor,
+  eraserSizeFor,
+  penOfState,
+  penTypeFor,
+} from "./toolbar";
 import { ToolbarEditorModal } from "./toolbar-editor-modal";
 import { type MoreActionId, toolbarItemsOf } from "../model/toolbar-items";
 import { penInksOf } from "../model/pen-inks";
@@ -589,6 +614,7 @@ export class InkView extends TextFileView {
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
   private unwatchPluginToolbar: (() => void) | null = null;
+  private unwatchPluginPageActions: (() => void) | null = null;
   /** The wait before the page in view is checked for misread words. */
   private wordCheckTimer = 0;
   private calculationTimer = 0;
@@ -880,6 +906,371 @@ export class InkView extends TextFileView {
     );
   }
 
+  readPluginRuler(): RulerSnapshot | null {
+    const surface = this.surface;
+    return surface ? { visible: surface.rulerVisible, settings: surface.rulerSettings } : null;
+  }
+
+  setPluginRulerVisible(visible: boolean): void {
+    const surface = this.surface;
+    if (!surface) throw new Error("No ruler in this view");
+    if (surface.rulerVisible !== visible) surface.toggleRuler();
+    this.toolbar?.setRulerActive(visible);
+  }
+
+  configurePluginRuler(settings: RulerSettings): void {
+    const surface = this.surface;
+    if (!surface) throw new Error("No ruler in this view");
+    surface.setRulerSettings(settings);
+    this.plugin.saveRulerSettings(settings);
+  }
+
+  readPluginSelectionMode(): SelectionMode | null {
+    if (!this.surface) return null;
+    return lassoModeOf(this.toolState.lassoMode);
+  }
+
+  isPluginNativeToolActive(tool: NativeTool): boolean | null {
+    return this.surface ? this.toolState.tool === tool : null;
+  }
+
+  selectPluginNativeTool(tool: NativeTool): void {
+    if (!this.surface) throw new Error("No tools in this view");
+    if (this.toolState.tool === tool) return;
+    this.toolState.tool = tool;
+    this.surface.setTool(tool);
+    this.toolbar?.setState(this.toolState);
+  }
+
+  releasePluginNativeTool(tool: NativeTool): void {
+    if (!this.surface) throw new Error("No tools in this view");
+    if (this.toolState.tool !== tool) return;
+    const pen = this.toolState.penType === "highlighter" ? "highlighter" : "pen";
+    this.toolState.tool = pen;
+    this.surface.setTool(pen);
+    this.toolbar?.setState(this.toolState);
+  }
+
+  setPluginSelectionMode(mode: SelectionMode): void {
+    if (!this.surface) throw new Error("No selection tool in this view");
+    this.toolState.lassoMode = mode;
+    this.surface.refreshLassoChrome();
+    this.plugin.saveLasso(mode, lassoFilterOf(this.toolState.lassoFilter));
+    this.toolbar?.syncActive();
+  }
+
+  readPluginEraser(): EraserSnapshot | null {
+    if (!this.surface) return null;
+    const size = eraserSizeFor(this.toolState);
+    const scale = this.surface.sizePreviewScales().eraser;
+    return {
+      mode: eraserModeFor(this.toolState),
+      size,
+      filter: eraserFilterFor(this.toolState),
+      quickSizes: quickEraserSizes(size),
+      presets: ERASER_SIZES,
+      stops: eraserStops(),
+      defaultSize: DEFAULT_ERASER_SIZE,
+      previewScale: Number.isFinite(scale) && scale > 0 ? scale : 1,
+    };
+  }
+
+  setPluginEraserMode(mode: EraserMode): void {
+    if (!this.surface) throw new Error("No eraser in this view");
+    this.toolState.eraserMode = mode;
+    this.plugin.saveEraser(mode, eraserSizeFor(this.toolState));
+    if (this.toolState.tool === "eraser") this.toolbar?.setState(this.toolState);
+    else this.toolbar?.syncActive();
+  }
+
+  setPluginEraserSize(size: number): void {
+    if (!this.surface) throw new Error("No eraser in this view");
+    const clamped = clampEraserSize(size);
+    this.toolState.eraserSize = clamped;
+    this.plugin.saveEraser(eraserModeFor(this.toolState), clamped);
+    this.toolbar?.syncActive();
+  }
+
+  setPluginEraserFilter(filter: EraserFilter): void {
+    if (!this.surface) throw new Error("No eraser in this view");
+    this.toolState.eraserFilter = filter;
+    this.plugin.saveEraserFilter(filter);
+  }
+
+  private readonly pluginPageHandles = new WeakMap<
+    Page,
+    { view: string; epoch: number; id: string }
+  >();
+  private pluginPageCount = 0;
+  private readonly pluginSectionHandles = new WeakMap<
+    PageSection,
+    { view: string; epoch: number; id: string }
+  >();
+  private pluginSectionCount = 0;
+
+  currentPluginPage(view: string, epoch: number): PluginPageSnapshot | null {
+    const surface = this.surface;
+    return surface ? this.pluginPageAt(view, epoch, surface.currentPage) : null;
+  }
+
+  pluginPageAt(view: string, epoch: number, index: number): PluginPageSnapshot | null {
+    const page = this.surface?.document.pages[index];
+    if (!page) return null;
+    let handle = this.pluginPageHandles.get(page);
+    if (!handle || handle.view !== view || handle.epoch !== epoch) {
+      handle = { view, epoch, id: `${view}/page-${++this.pluginPageCount}` };
+      this.pluginPageHandles.set(page, handle);
+    }
+    return {
+      id: handle.id,
+      index,
+      count: this.surface?.document.pages.length ?? 0,
+      canReorder: this.surface?.document.single !== true && !this.isPractice,
+      canDuplicate: this.surface?.document.single !== true && !this.isPractice,
+      bookmarked: page.bookmarked === true,
+      ...(page.title !== undefined ? { title: page.title } : {}),
+      canBookmark: true,
+      tabbed: page.tab !== undefined,
+      canTab: this.surface?.document.single !== true && !this.isPractice,
+    };
+  }
+
+  pluginSectionAt(view: string, epoch: number, index: number, section: PageSection) {
+    const page = this.surface?.document.pages[index];
+    if (!page?.sections?.includes(section)) return null;
+    let handle = this.pluginSectionHandles.get(section);
+    if (!handle || handle.view !== view || handle.epoch !== epoch) {
+      handle = { view, epoch, id: `${view}/section-${++this.pluginSectionCount}` };
+      this.pluginSectionHandles.set(section, handle);
+    }
+    return { id: handle.id, title: section.title };
+  }
+
+  setPluginPageBookmark(
+    view: string,
+    epoch: number,
+    id: string,
+    bookmarked: boolean,
+  ): ReturnType<DocumentPorts["setPageBookmark"]> {
+    const surface = this.surface;
+    const index = this.pluginPageIndex(view, epoch, id);
+    const page = surface?.document.pages[index];
+    if (!surface || !page) {
+      return { code: "InvalidInput", message: "The page no longer exists." };
+    }
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document)) {
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    }
+    if ((page.bookmarked === true) === bookmarked) return null;
+    surface.applyCommand(new SetPageBookmark(page, bookmarked));
+    this.requestSave();
+    return null;
+  }
+
+  copyPluginPageLink(
+    view: string,
+    epoch: number,
+    id: string,
+  ): ReturnType<DocumentPorts["copyPageLink"]> {
+    const index = this.pluginPageIndex(view, epoch, id);
+    if (index < 0) return { code: "InvalidInput", message: "The page no longer exists." };
+    this.copyPageLink(index);
+    return null;
+  }
+
+  setPluginPageTab(
+    view: string,
+    epoch: number,
+    id: string,
+    tabbed: boolean,
+  ): ReturnType<DocumentPorts["setPageTab"]> {
+    const surface = this.surface;
+    const page = surface?.document.pages[this.pluginPageIndex(view, epoch, id)];
+    if (!surface || !page) return { code: "InvalidInput", message: "The page no longer exists." };
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document))
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    if (surface.document.single === true || this.isPractice)
+      return { code: "Unsupported", message: "This page cannot have a tab." };
+    if ((page.tab !== undefined) === tabbed) return null;
+    surface.applyCommand(new SetPageTab(page, tabbed ? nextTabColor(surface.document) : null));
+    this.requestSave();
+    return null;
+  }
+
+  private pluginPageIndex(view: string, epoch: number, id: string): number {
+    return (
+      this.surface?.document.pages.findIndex((candidate) => {
+        const handle = this.pluginPageHandles.get(candidate);
+        return handle?.view === view && handle.epoch === epoch && handle.id === id;
+      }) ?? -1
+    );
+  }
+
+  clearPluginPage(view: string, epoch: number, id: string): ReturnType<DocumentPorts["clearPage"]> {
+    const surface = this.surface;
+    const page = surface?.document.pages[this.pluginPageIndex(view, epoch, id)];
+    if (!surface || !page) return { code: "InvalidInput", message: "The page no longer exists." };
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document))
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    if (page.strokes.length === 0) return null;
+    surface.applyCommand(new ClearPage(page));
+    this.requestSave();
+    return null;
+  }
+
+  movePluginPage(
+    view: string,
+    epoch: number,
+    id: string,
+    direction: "up" | "down",
+  ): ReturnType<DocumentPorts["movePage"]> {
+    const surface = this.surface;
+    const index = this.pluginPageIndex(view, epoch, id);
+    if (!surface || index < 0)
+      return { code: "InvalidInput", message: "The page no longer exists." };
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document))
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    const to = index + (direction === "up" ? -1 : 1);
+    if (
+      surface.document.single === true ||
+      this.isPractice ||
+      to < 0 ||
+      to >= surface.document.pages.length
+    )
+      return { code: "Unsupported", message: "The page cannot be moved in that direction." };
+    surface.applyCommand(new MovePage(index, to));
+    surface.goToPage(to, true);
+    this.requestSave();
+    return null;
+  }
+
+  duplicatePluginPage(
+    view: string,
+    epoch: number,
+    id: string,
+  ): ReturnType<DocumentPorts["duplicatePage"]> {
+    const surface = this.surface;
+    const index = this.pluginPageIndex(view, epoch, id);
+    if (!surface || index < 0)
+      return { code: "InvalidInput", message: "The page no longer exists." };
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document))
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    if (surface.document.single === true || this.isPractice)
+      return { code: "Unsupported", message: "This page cannot be duplicated." };
+    const copy = duplicatePageAfter(surface.document, index);
+    if (!copy) return { code: "InvalidInput", message: "The page could not be duplicated." };
+    surface.applyCommand(new AddPage(copy.index, copy.page));
+    surface.goToPage(copy.index, true);
+    this.requestSave();
+    return null;
+  }
+
+  deletePluginPage(
+    view: string,
+    epoch: number,
+    id: string,
+  ): ReturnType<DocumentPorts["deletePage"]> {
+    const surface = this.surface;
+    const index = this.pluginPageIndex(view, epoch, id);
+    if (!surface || index < 0)
+      return { code: "InvalidInput", message: "The page no longer exists." };
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document))
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    if (surface.document.pages.length <= 1 || this.isPractice)
+      return { code: "Unsupported", message: "This page cannot be deleted." };
+    surface.applyCommand(new RemovePage(index));
+    surface.goToPage(Math.min(index, surface.document.pages.length - 1));
+    new Notice(`Deleted page ${index + 1}. Undo (Cmd/Ctrl+Z) brings it back.`);
+    this.requestSave();
+    return null;
+  }
+
+  assertPluginPageEditable(
+    view: string,
+    epoch: number,
+    id: string,
+  ): ReturnType<DocumentPorts["assertPageEditable"]> {
+    const surface = this.surface;
+    if (!surface || this.pluginPageIndex(view, epoch, id) < 0)
+      return { code: "InvalidInput", message: "The page no longer exists." };
+    if (this.guard.locked) return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (isReadOnly(surface.document))
+      return {
+        code: "ReadOnly",
+        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+      };
+    return null;
+  }
+
+  setPluginPageTitle(
+    view: string,
+    epoch: number,
+    id: string,
+    title: string | null,
+  ): ReturnType<DocumentPorts["setPageTitle"]> {
+    const error = this.assertPluginPageEditable(view, epoch, id);
+    if (error) return error;
+    if (title !== null && normalizePageTitle(title) === undefined)
+      return { code: "InvalidInput", message: "The page title cannot be empty." };
+    const surface = this.surface;
+    const page = surface?.document.pages[this.pluginPageIndex(view, epoch, id)];
+    if (!surface || !page) return { code: "InvalidInput", message: "The page no longer exists." };
+    if (title === null && page.title === undefined) return null;
+    surface.applyCommand(new SetPageTitle(page, title));
+    this.requestSave();
+    return null;
+  }
+
+  setPluginSectionTitle(
+    view: string,
+    epoch: number,
+    pageId: string,
+    sectionId: string,
+    title: string | null,
+  ): ReturnType<DocumentPorts["setSectionTitle"]> {
+    const error = this.assertPluginPageEditable(view, epoch, pageId);
+    if (error) return error;
+    if (title !== null && normalizePageTitle(title) === undefined)
+      return { code: "InvalidInput", message: "The section title cannot be empty." };
+    const surface = this.surface;
+    const page = surface?.document.pages[this.pluginPageIndex(view, epoch, pageId)];
+    const section = page?.sections?.find((candidate) => {
+      const handle = this.pluginSectionHandles.get(candidate);
+      return handle?.view === view && handle.epoch === epoch && handle.id === sectionId;
+    });
+    if (!surface || !page || !section)
+      return { code: "InvalidInput", message: "The section no longer exists." };
+    surface.applyCommand(
+      new SetSection(page, section.id, title === null ? null : { ...section, title }),
+    );
+    this.requestSave();
+    return null;
+  }
+
   /** A plugin tool's options, in a popover under its toolbar item. */
   openPluginOptions(options: {
     anchor: string;
@@ -893,13 +1284,52 @@ export class InkView extends TextFileView {
       options.closed();
       return { dispose: () => {} };
     }
+    const render = (body: HTMLElement, controls: readonly Control[], owner: Component): void => {
+      renderControls(body, controls, {
+        app: this.app,
+        owner,
+        guard: options.guard,
+        close: () => toolbar.closePluginPopover(options.anchor, body),
+        openSubmenu: (anchor, title, children) => {
+          const childOwner = new Component();
+          childOwner.load();
+          let child: HTMLElement | null = null;
+          try {
+            child = toolbar.openPluginSubmenu(options.anchor, anchor, title, () =>
+              childOwner.unload(),
+            );
+            if (!child) {
+              childOwner.unload();
+              return;
+            }
+            render(child, children, childOwner);
+          } catch (error) {
+            if (child) toolbar.closePluginPopover(options.anchor, child);
+            else childOwner.unload();
+            throw error;
+          }
+        },
+      });
+    };
     const owner = new Component();
     owner.load();
-    const body = toolbar.openPluginPopover(options.anchor, options.title, () => {
-      owner.unload();
-      options.closed();
-    });
-    renderControls(body, options.controls, { app: this.app, owner, guard: options.guard });
+    let body: HTMLElement | null = null;
+    try {
+      body = toolbar.openPluginPopover(options.anchor, options.title, () => {
+        owner.unload();
+        options.closed();
+      });
+      if (!body) {
+        owner.unload();
+        options.closed();
+        return { dispose: () => {} };
+      }
+      render(body, options.controls, owner);
+    } catch (error) {
+      if (body) toolbar.closePluginPopover(options.anchor, body);
+      else owner.unload();
+      throw error;
+    }
     return { dispose: () => toolbar.closePluginPopover(options.anchor, body) };
   }
 
@@ -909,9 +1339,14 @@ export class InkView extends TextFileView {
     this.buildDom();
     this.mounted = true;
     this.pluginView = this.plugin.openPluginView(this);
+    this.sidebar?.refreshPageActions();
+    this.toolbar?.syncActive();
     this.mountPluginLayer();
     this.unwatchPluginToolbar = this.plugin.pluginToolbar.subscribe(() =>
       this.toolbar?.refreshPluginItems(),
+    );
+    this.unwatchPluginPageActions = this.plugin.pluginPageActions.subscribe(() =>
+      this.sidebar?.refreshPageActions(),
     );
     // The file loaded before the view opened: put it on its page now.
     if (this.loadedPath !== null) this.applyPendingPage();
@@ -994,6 +1429,8 @@ export class InkView extends TextFileView {
   override async onClose(): Promise<void> {
     this.unwatchPluginToolbar?.();
     this.unwatchPluginToolbar = null;
+    this.unwatchPluginPageActions?.();
+    this.unwatchPluginPageActions = null;
     this.pluginLayer?.destroy();
     this.pluginLayer = null;
     if (this.pluginView !== null) this.plugin.closePluginView(this.pluginView);
@@ -1143,7 +1580,6 @@ export class InkView extends TextFileView {
     });
     this.toolbar?.setState(this.toolState);
     const ruler = parseRulerSettings(this.settings.ruler);
-    this.toolbar?.setRulerSettings(ruler);
     this.surface?.setRulerSettings(ruler);
   }
 
@@ -1168,18 +1604,26 @@ export class InkView extends TextFileView {
     }
     if (action === "stickers" || action === "sticky" || action === "color") return;
     if (action === "ruler") {
+      if (!this.plugin.pluginToolbar.has("ruler/button")) return;
       const active = this.surface?.toggleRuler() ?? false;
       this.toolbar?.setRulerActive(active);
       return;
     }
     if (this.isProtected()) return;
+    if (!this.isToolAvailable(action)) return;
     if (action === "highlighter") this.toolState.penType = "highlighter";
     else if (action === "pen" && this.toolState.penType === "highlighter") {
       this.toolState.penType = "fountain";
     }
+
     this.toolState.tool = action;
     this.surface?.setTool(action);
     this.toolbar?.setState(this.toolState);
+  }
+
+  private isToolAvailable(tool: ActiveTool): boolean {
+    const pluginId = RESERVED_TOOLBAR_ALIASES[tool];
+    return !pluginId || this.plugin.pluginToolbar.has(pluginId);
   }
 
   private async insertQuickSticker(id: string): Promise<void> {
@@ -2773,13 +3217,7 @@ export class InkView extends TextFileView {
         onSavePen: (pen) =>
           this.plugin.saveSavedPens(addSavedPen(savedPensOf(this.settings.savedPens), pen)),
         onEditPens: () => this.plugin.openSettingsTab(),
-        onEraserChange: (mode, size) => this.plugin.saveEraser(mode, size),
         sizePreviewScales: () => this.surface?.sizePreviewScales() ?? { pen: 1, eraser: 1 },
-        onEraserFilterChange: (filter) => this.plugin.saveEraserFilter(filter),
-        onLassoChange: (mode, filter) => {
-          this.surface?.refreshLassoChrome();
-          this.plugin.saveLasso(mode, filter);
-        },
         onToggleThumbnails: () => this.toggleSidebar(),
         onTextStyle: (patch) => this.surface?.applyTextStyle(patch),
         onTextSizePreview: (fontSize) => this.surface?.previewTextSize(fontSize),
@@ -2822,12 +3260,7 @@ export class InkView extends TextFileView {
           this.settings.colorWheelPins = pins;
           void this.plugin.saveSettings();
         },
-        onRuler: () => this.surface?.toggleRuler() ?? false,
         onPenMenu: () => this.togglePencilMenu(),
-        onRulerSettings: (settings) => {
-          this.surface?.setRulerSettings(settings);
-          this.plugin.saveRulerSettings(settings);
-        },
         // Inside the tap: the microphone is only granted from a user gesture.
         onRecord: () => this.audio?.toggleRecording(),
         onSettings: () => this.openNoteSettings(),
@@ -2918,10 +3351,12 @@ export class InkView extends TextFileView {
         // overview, which covered the page, it is simply there.
         onSelectPage: (index, fromOverview) => this.surface?.goToPage(index, !fromOverview),
         onPageAction: (action, index, anchor) => this.pageAction(action, index, anchor),
+        pageActions: (index) => this.plugin.pluginPageActions.items(this.pluginView, index),
+        sectionActions: (index, section) =>
+          this.plugin.pluginPageActions.sectionItems(this.pluginView, index, section),
         onPageMenu: (anchor, entries) => this.toolbar?.openActionMenu(anchor, entries),
         onSelectSection: (index, section, fromOverview) =>
           this.surface?.goToPagePoint(index, section.y, !fromOverview),
-        onSectionAction: (action, index, section) => this.sectionAction(action, index, section),
         onAddPage: (anchor) => this.openAddPage(anchor, this.doc.pages.length - 1, "last"),
         onClose: () => {
           if (this.sidebar?.isOpen) this.toggleSidebar();
@@ -3009,8 +3444,8 @@ export class InkView extends TextFileView {
           this.toolbar?.setState(this.toolState);
           if (tool === "text" && this.surface) this.plugin.offerTextHint(this.surface);
         },
+        isToolAvailable: (tool) => this.isToolAvailable(tool),
         onRulerSettingsChange: (settings) => {
-          this.toolbar?.setRulerSettings(settings);
           this.plugin.saveRulerSettings(settings);
         },
         onPageChange: (index) => {
@@ -3056,7 +3491,6 @@ export class InkView extends TextFileView {
     this.surface.setBackdropPainter(this.backdrops);
     const rulerSettings = parseRulerSettings(this.settings.ruler);
     this.surface.setRulerSettings(rulerSettings);
-    this.toolbar.setRulerSettings(rulerSettings);
     this.writingControls = new WritingControls(
       root,
       this.surface.surfaceEl,
@@ -4337,41 +4771,11 @@ export class InkView extends TextFileView {
     }
   }
 
-  /** Rename or remove a section, from its menu in the Contents tab. */
-  private sectionAction(action: SectionAction, index: number, section: PageSection): void {
-    const surface = this.surface;
-    const page = surface?.document.pages[index];
-    if (!surface || !page || this.isProtected()) return;
-    if (action === "remove") {
-      surface.applyCommand(new SetSection(page, section.id, null));
-      this.requestSave();
-      return;
-    }
-    new ContentsTitleModal(
-      this.app,
-      index,
-      section.title,
-      (title) => {
-        if (this.isProtected() || this.surface !== surface) return;
-        const now = page.sections?.find((s) => s.id === section.id);
-        if (!surface.document.pages.includes(page) || !now) return;
-        surface.applyCommand(new SetSection(page, section.id, { x: now.x, y: now.y, title }));
-        this.requestSave();
-      },
-      true,
-    ).open();
-  }
-
   /**
    * One entry of a thumbnail's "…" menu. Each is a single undoable command on
    * the surface's stack, like every other edit.
    */
   private pageAction(action: PageAction, index: number, anchor: HTMLElement): void {
-    // Not an edit: a protected note can still be linked to.
-    if (action === "copy-link") {
-      this.copyPageLink(index);
-      return;
-    }
     if (this.isProtected()) return;
     const surface = this.surface;
     if (!surface) return;
@@ -4392,53 +4796,6 @@ export class InkView extends TextFileView {
       case "convert-to-notebook":
         this.convertToNotebook();
         return;
-      case "bookmark":
-        surface.applyCommand(new SetPageBookmark(page, page.bookmarked !== true));
-        break;
-      case "tab":
-        surface.applyCommand(
-          new SetPageTab(page, page.tab ? null : nextTabColor(surface.document)),
-        );
-        break;
-      case "contents":
-        // By identity: the page may move or go while the dialog is open.
-        new ContentsTitleModal(this.app, index, page.title, (title) => {
-          if (this.isProtected() || this.surface !== surface) return;
-          if (!surface.document.pages.includes(page)) return;
-          surface.applyCommand(new SetPageTitle(page, title));
-          this.requestSave();
-        }).open();
-        return;
-      case "contents-remove":
-        if (page.title === undefined) return;
-        surface.applyCommand(new SetPageTitle(page, null));
-        break;
-      case "duplicate": {
-        if (this.refuseSinglePage()) return;
-        const copy = duplicatePageAfter(doc, index);
-        if (!copy) return;
-        surface.applyCommand(new AddPage(copy.index, copy.page));
-        surface.goToPage(copy.index, true);
-        break;
-      }
-      case "move-up":
-      case "move-down": {
-        const to = action === "move-up" ? index - 1 : index + 1;
-        if (to < 0 || to >= doc.pages.length) return;
-        surface.applyCommand(new MovePage(index, to));
-        surface.goToPage(to, true);
-        break;
-      }
-      case "clear":
-        if (page.strokes.length === 0) return;
-        surface.applyCommand(new ClearPage(page.id));
-        break;
-      case "delete":
-        if (doc.pages.length <= 1) return;
-        surface.applyCommand(new RemovePage(index));
-        surface.goToPage(Math.min(index, doc.pages.length - 1));
-        new Notice(`Deleted page ${index + 1}. Undo (Cmd/Ctrl+Z) brings it back.`);
-        break;
     }
     this.requestSave();
   }
@@ -4714,12 +5071,6 @@ export class InkView extends TextFileView {
     const index = surface.currentPage;
     const page = surface.document.pages[index];
     const actions: Partial<Record<MoreActionId, PageAction>> = {
-      "bookmark-page": "bookmark",
-      "page-title": "contents",
-      "copy-page-link": "copy-link",
-      "duplicate-page": "duplicate",
-      "clear-page": "clear",
-      "delete-page": "delete",
       "page-template":
         page.backdrop.kind !== "pdf" && isCoverRuling(page.backdrop.kind)
           ? "change-cover"

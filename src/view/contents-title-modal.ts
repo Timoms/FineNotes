@@ -36,6 +36,7 @@ export class ContentsTitleModal extends Modal {
     private readonly submit: (title: string) => void,
     /** A heading inside the page, listed with its page's other headings, rather than the page itself. */
     private readonly section = false,
+    private readonly closed?: () => void,
   ) {
     super(app);
     this.keyboard = new DialogKeyboard(this.modalEl);
@@ -129,5 +130,6 @@ export class ContentsTitleModal extends Modal {
     this.fieldRow = null;
     this.keyboard.end();
     this.contentEl.empty();
+    this.closed?.();
   }
 }

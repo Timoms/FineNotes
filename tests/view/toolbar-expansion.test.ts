@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { ToolbarExpansion } from "../../src/view/toolbar-expansion";
 
+const keyboard = vi.hoisted(() => ({ height: 0 }));
+vi.mock("../../src/view/keyboard", () => ({ keyboardHeight: () => keyboard.height }));
+
 class Element {
   parentElement: Element | null = null;
   children: Element[] = [];
   className = "";
   classes = new Set<string>();
   attributes = new Map<string, string>();
-  listeners = new Set<EventListenerOrEventListenerObject>();
+  listeners = new Map<string, EventListenerOrEventListenerObject>();
   style: Record<string, string> = {};
   scrollHeight = 100;
   rect = { top: 0, bottom: 40, left: 0, right: 40, width: 40 };
@@ -15,7 +18,21 @@ class Element {
   overflowY = "visible";
   ownerDocument: {
     createElement: () => Element;
-    defaultView?: { getComputedStyle: (element: Element) => Element };
+    body?: Element;
+    defaultView?: {
+      getComputedStyle: (element: Element) => Element;
+      innerHeight?: number;
+      setInterval?: typeof window.setInterval;
+      clearInterval?: typeof window.clearInterval;
+      visualViewport?: {
+        offsetLeft: number;
+        offsetTop: number;
+        width: number;
+        height: number;
+        addEventListener: (type: string, listener: () => void) => void;
+        removeEventListener: (type: string, listener: () => void) => void;
+      };
+    };
   } = { createElement: () => new Element() };
 
   get isConnected(): boolean {
@@ -55,12 +72,17 @@ class Element {
     this.attributes.set(name, value);
   }
 
-  addEventListener(_type: string, listener: EventListenerOrEventListenerObject): void {
-    this.listeners.add(listener);
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+    this.listeners.set(type, listener);
   }
 
-  removeEventListener(_type: string, listener: EventListenerOrEventListenerObject): void {
-    this.listeners.delete(listener);
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+    if (this.listeners.get(type) === listener) this.listeners.delete(type);
+  }
+
+  dispatch(type: string, event: object): void {
+    const listener = this.listeners.get(type);
+    if (typeof listener === "function") listener(event as Event);
   }
 
   toggleClass(name: string, on: boolean): void {
@@ -158,6 +180,121 @@ describe("toolbar expansion", () => {
     expect(panel.style.maxWidth).toBe("204px");
     expect(panel.style.left).toBe("-148px");
     expect(panel.style.maxHeight).toBe("242px");
+  });
+
+  it("refits to the visual viewport when the on-screen keyboard opens", () => {
+    const { button, panel, expansion } = setup(false);
+    const listeners = new Map<string, () => void>();
+    const viewport = {
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 800,
+      height: 600,
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    button.ownerDocument.defaultView = {
+      getComputedStyle: (element) => element,
+      visualViewport: viewport,
+    };
+    button.rect = { top: 300, bottom: 340, left: 50, right: 90, width: 40 };
+    expansion.open(button as unknown as HTMLElement);
+    expect(button.parentElement?.classes.has("is-expanding-up")).toBe(false);
+    viewport.height = 380;
+    listeners.get("resize")!();
+    expect(button.parentElement?.classes.has("is-expanding-up")).toBe(true);
+    expect(panel.style.maxHeight).toBe("292px");
+    expansion.close();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("uses the visual viewport's offset and size after zooming", () => {
+    const { button, panel, expansion } = setup(false);
+    const listeners = new Map<string, () => void>();
+    const viewport = {
+      offsetLeft: 200,
+      offsetTop: 100,
+      width: 300,
+      height: 250,
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type),
+    };
+    button.ownerDocument.defaultView = {
+      getComputedStyle: (element) => element,
+      visualViewport: viewport,
+    };
+    button.rect = { top: 290, bottom: 330, left: 460, right: 500, width: 40 };
+    panel.rect = { top: 330, bottom: 430, left: 460, right: 660, width: 200 };
+    expansion.open(button as unknown as HTMLElement);
+    expect(button.parentElement?.classes.has("is-expanding-up")).toBe(true);
+    expect(panel.style.maxHeight).toBe("182px");
+    expect(panel.style.maxWidth).toBe("284px");
+    expect(panel.style.left).toBe("-168px");
+
+    viewport.offsetTop = 260;
+    listeners.get("scroll")!();
+    expect(button.parentElement?.classes.has("is-expanding-up")).toBe(false);
+    expect(panel.style.maxHeight).toBe("172px");
+    expansion.close();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("follows Obsidian's keyboard height while a menu field is focused and until it closes", () => {
+    vi.useFakeTimers();
+    try {
+      const { button, panel, expansion } = setup(false);
+      const view = {
+        getComputedStyle: (element: Element) => element,
+        innerHeight: 600,
+        setInterval: globalThis.setInterval as typeof window.setInterval,
+        clearInterval: globalThis.clearInterval as typeof window.clearInterval,
+      };
+      button.ownerDocument.body = new Element();
+      button.ownerDocument.defaultView = view;
+      panel.ownerDocument = button.ownerDocument;
+      button.rect = { top: 300, bottom: 340, left: 50, right: 90, width: 40 };
+      expansion.open(button as unknown as HTMLElement);
+      panel.dispatch("focusin", { target: { matches: () => true } });
+      keyboard.height = 220;
+      vi.advanceTimersByTime(250);
+      expect(button.parentElement?.classes.has("is-expanding-up")).toBe(true);
+      expect(panel.style.maxHeight).toBe("292px");
+
+      panel.dispatch("focusout", { relatedTarget: null });
+      keyboard.height = 0;
+      vi.advanceTimersByTime(250);
+      expect(button.parentElement?.classes.has("is-expanding-up")).toBe(false);
+      expect(panel.style.maxHeight).toBe("252px");
+      expect(vi.getTimerCount()).toBe(0);
+      expansion.close();
+      expect(panel.listeners.size).toBe(0);
+    } finally {
+      keyboard.height = 0;
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops following the keyboard if the expansion closes while typing", () => {
+    vi.useFakeTimers();
+    try {
+      const { button, panel, expansion } = setup(false);
+      button.ownerDocument.body = new Element();
+      button.ownerDocument.defaultView = {
+        getComputedStyle: (element) => element,
+        innerHeight: 600,
+        setInterval: globalThis.setInterval as typeof window.setInterval,
+        clearInterval: globalThis.clearInterval as typeof window.clearInterval,
+      };
+      panel.ownerDocument = button.ownerDocument;
+      expansion.open(button as unknown as HTMLElement);
+      panel.dispatch("focusin", { target: { matches: () => true } });
+      expect(vi.getTimerCount()).toBe(1);
+      expansion.close();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(panel.listeners.size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("allows nested panels to grow while respecting their parent's horizontal bounds", () => {

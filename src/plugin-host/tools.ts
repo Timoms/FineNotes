@@ -99,6 +99,7 @@ export class ToolRegistry {
         const context = entry.session.viewContext(view);
         if (!context) return;
         let handle: Disposable | null = null;
+        let closed = false;
         const popover = this.ports.openOptions({
           view,
           anchor,
@@ -106,9 +107,13 @@ export class ToolRegistry {
           controls,
           guard: entry.session.guard,
           // Closed by the user: stop owning it.
-          closed: () => handle?.dispose(),
+          closed: () => {
+            closed = true;
+            handle?.dispose();
+          },
         });
-        handle = context.resources.add(popover);
+        if (closed) popover.dispose();
+        else handle = context.resources.add(popover);
         return;
       }
       this.apply(entry, view);

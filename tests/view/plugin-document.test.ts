@@ -1,0 +1,226 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Command } from "../../src/model/commands";
+import { blankPage, type InkDocument, type Page } from "../../src/model/document";
+
+vi.mock("obsidian", () => import("./fake-obsidian"));
+const { InkView } = await import("../../src/view/ink-view");
+
+function setup() {
+  const first = blankPage("duplicate");
+  const second = blankPage("duplicate");
+  const doc = { pages: [first, second] } as InkDocument;
+  const history: Command[] = [];
+  const surface = {
+    document: doc,
+    currentPage: 1,
+    goToPage: vi.fn(),
+    applyCommand: (command: Command) => {
+      command.apply(doc);
+      history.push(command);
+    },
+  };
+  const requestSave = vi.fn();
+  const view = Object.assign(Object.create(InkView.prototype), {
+    doc,
+    surface,
+    guard: { locked: false },
+    pluginPageHandles: new WeakMap(),
+    pluginPageCount: 0,
+    pluginSectionHandles: new WeakMap(),
+    pluginSectionCount: 0,
+    requestSave,
+  });
+  return { view, doc, surface, first, second, history, requestSave };
+}
+
+describe("SDK page bookmark edits", () => {
+  it("edits headings by object identity with undo and refuses stale or protected headings", () => {
+    const { view, doc, first, second, history } = setup();
+    const section = { id: "same", title: "Heading", x: 1, y: 2, custom: "preserved" };
+    first.sections = [{ ...section }];
+    second.sections = [section];
+    const page = view.pluginPageAt("view-1", 1, 1);
+    const heading = view.pluginSectionAt("view-1", 1, 1, section);
+    expect(view.setPluginSectionTitle("view-1", 1, page.id, heading.id, "  ").code).toBe(
+      "InvalidInput",
+    );
+    expect(second.sections?.[0]).toBe(section);
+    expect(view.setPluginSectionTitle("view-1", 1, page.id, heading.id, "Changed")).toBeNull();
+    expect(first.sections[0]!.title).toBe("Heading");
+    expect(second.sections?.[0]?.title).toBe("Changed");
+    expect(second.sections?.[0]).toMatchObject({ custom: "preserved" });
+    expect(view.setPluginSectionTitle("view-1", 1, page.id, heading.id, null).code).toBe(
+      "InvalidInput",
+    );
+    history[0]!.invert(doc);
+    expect(second.sections?.[0]).toBe(section);
+    doc.readOnly = true;
+    expect(view.setPluginSectionTitle("view-1", 1, page.id, heading.id, null).code).toBe(
+      "ReadOnly",
+    );
+    delete doc.readOnly;
+    expect(view.setPluginSectionTitle("view-1", 1, page.id, heading.id, null)).toBeNull();
+    expect(second.sections).toBeUndefined();
+    history[1]!.invert(doc);
+    expect(second.sections?.[0]).toBe(section);
+  });
+
+  it("uses page identity even when stored ids repeat and preserves undo", () => {
+    const { view, doc, first, second, history, requestSave } = setup();
+    expect(view.pluginPageAt("view-1", 1, 0).id).not.toBe(view.pluginPageAt("view-1", 1, 1).id);
+    const page = view.currentPluginPage("view-1", 1);
+    expect(view.setPluginPageBookmark("view-1", 1, page.id, true)).toBeNull();
+    expect(first.bookmarked).toBeUndefined();
+    expect(second.bookmarked).toBe(true);
+    expect(requestSave).toHaveBeenCalledOnce();
+    history[0]!.invert(doc);
+    expect(second.bookmarked).toBeUndefined();
+  });
+
+  it("rejects removed and protected pages without changing the document", () => {
+    const { view, doc, surface, second, history, requestSave } = setup();
+    const page = view.currentPluginPage("view-1", 1);
+    doc.readOnly = true;
+    expect(view.setPluginPageBookmark("view-1", 1, page.id, true).code).toBe("ReadOnly");
+    delete doc.readOnly;
+    view.guard.locked = true;
+    expect(view.setPluginPageBookmark("view-1", 1, page.id, true).code).toBe("ReadOnly");
+    view.guard.locked = false;
+    surface.document.pages = [doc.pages[0]!];
+    expect(view.setPluginPageBookmark("view-1", 1, page.id, true).code).toBe("InvalidInput");
+    expect(second.bookmarked).toBeUndefined();
+    expect(history).toHaveLength(0);
+    expect(requestSave).not.toHaveBeenCalled();
+  });
+
+  it("preserves bookmarking a practice page through its sidebar ribbon", () => {
+    const { view, doc, second, history } = setup();
+    doc.practice = {} as InkDocument["practice"];
+    const page = view.pluginPageAt("view-1", 1, 1);
+    expect(page.canBookmark).toBe(true);
+    expect(view.setPluginPageBookmark("view-1", 1, page.id, true)).toBeNull();
+    expect(second.bookmarked).toBe(true);
+    history[0]!.invert(doc);
+    expect(second.bookmarked).toBeUndefined();
+  });
+
+  it("does not accept a handle from another view or document generation", () => {
+    const { view, history } = setup();
+    const original = view.currentPluginPage("view-1", 1);
+    expect(view.setPluginPageBookmark("view-2", 1, original.id, true).code).toBe("InvalidInput");
+    expect(view.setPluginPageBookmark("view-1", 2, original.id, true).code).toBe("InvalidInput");
+    const reloaded = view.currentPluginPage("view-1", 2);
+    expect(reloaded.id).not.toBe(original.id);
+    expect(view.setPluginPageBookmark("view-1", 2, original.id, true).code).toBe("InvalidInput");
+    expect(history).toHaveLength(0);
+  });
+
+  it("links to the page's current position by identity, including in protected notebooks", () => {
+    const { view, doc, first, second } = setup();
+    const page = view.pluginPageAt("view-1", 1, 1);
+    view.copyPageLink = vi.fn();
+    doc.readOnly = true;
+    doc.pages = [second, first];
+    expect(view.copyPluginPageLink("view-1", 1, page.id)).toBeNull();
+    expect(view.copyPageLink).toHaveBeenCalledWith(0);
+    expect(view.copyPluginPageLink("view-1", 2, page.id).code).toBe("InvalidInput");
+    expect(view.copyPageLink).toHaveBeenCalledOnce();
+  });
+
+  it("edits page tabs by identity with undo and respects read-only and single-page restrictions", () => {
+    const { view, doc, first, second, history } = setup();
+    const page = view.pluginPageAt("view-1", 1, 1);
+    expect(view.setPluginPageTab("view-1", 1, page.id, true)).toBeNull();
+    expect(first.tab).toBeUndefined();
+    expect(second.tab).toBeTruthy();
+    history[0]!.invert(doc);
+    expect(second.tab).toBeUndefined();
+    doc.readOnly = true;
+    expect(view.setPluginPageTab("view-1", 1, page.id, true).code).toBe("ReadOnly");
+    delete doc.readOnly;
+    doc.single = true;
+    expect(view.pluginPageAt("view-1", 1, 1).canTab).toBe(false);
+    expect(view.setPluginPageTab("view-1", 1, page.id, true).code).toBe("Unsupported");
+    delete doc.single;
+    doc.practice = {} as InkDocument["practice"];
+    expect(view.pluginPageAt("view-1", 1, 1).canTab).toBe(false);
+    expect(view.setPluginPageTab("view-1", 1, page.id, true).code).toBe("Unsupported");
+    expect(history).toHaveLength(1);
+  });
+
+  it("clears only the intended duplicate-id page and restores its strokes on undo", () => {
+    const { view, doc, first, second, history } = setup();
+    first.strokes = [{} as Page["strokes"][number]];
+    second.strokes = [{} as Page["strokes"][number]];
+    const original = second.strokes;
+    const page = view.pluginPageAt("view-1", 1, 1);
+    expect(view.clearPluginPage("view-1", 1, page.id)).toBeNull();
+    expect(first.strokes).toHaveLength(1);
+    expect(second.strokes).toHaveLength(0);
+    history[0]!.invert(doc);
+    expect(second.strokes).toBe(original);
+    doc.readOnly = true;
+    expect(view.clearPluginPage("view-1", 1, page.id).code).toBe("ReadOnly");
+    expect(history).toHaveLength(1);
+  });
+
+  it("moves the chosen duplicate-id page and preserves undo and edit restrictions", () => {
+    const { view, doc, surface, first, second, history, requestSave } = setup();
+    const page = view.pluginPageAt("view-1", 1, 1);
+    expect(view.movePluginPage("view-1", 1, page.id, "up")).toBeNull();
+    expect(doc.pages[0]).toBe(second);
+    expect(doc.pages[1]).toBe(first);
+    expect(surface.goToPage).toHaveBeenCalledWith(0, true);
+    expect(requestSave).toHaveBeenCalledOnce();
+    history[0]!.invert(doc);
+    expect(doc.pages[0]).toBe(first);
+    expect(doc.pages[1]).toBe(second);
+    expect(view.movePluginPage("view-1", 1, page.id, "down").code).toBe("Unsupported");
+    doc.readOnly = true;
+    expect(view.movePluginPage("view-1", 1, page.id, "up").code).toBe("ReadOnly");
+    delete doc.readOnly;
+    doc.single = true;
+    expect(view.pluginPageAt("view-1", 1, 1).canReorder).toBe(false);
+    expect(view.movePluginPage("view-1", 1, page.id, "up").code).toBe("Unsupported");
+    expect(history).toHaveLength(1);
+  });
+
+  it("duplicates and deletes the intended page and restores the original on undo", () => {
+    const { view, doc, surface, first, second, history } = setup();
+    const page = view.pluginPageAt("view-1", 1, 1);
+    expect(view.duplicatePluginPage("view-1", 1, page.id)).toBeNull();
+    expect(doc.pages).toHaveLength(3);
+    expect(doc.pages[1]).toBe(second);
+    expect(doc.pages[2]).not.toBe(second);
+    expect(surface.goToPage).toHaveBeenCalledWith(2, true);
+    history[0]!.invert(doc);
+    expect(doc.pages).toHaveLength(2);
+    expect(view.deletePluginPage("view-1", 1, page.id)).toBeNull();
+    expect(doc.pages).toHaveLength(1);
+    expect(doc.pages[0]).toBe(first);
+    history[1]!.invert(doc);
+    expect(doc.pages[1]).toBe(second);
+    doc.pages = [second];
+    expect(view.deletePluginPage("view-1", 1, page.id).code).toBe("Unsupported");
+    doc.readOnly = true;
+    expect(view.duplicatePluginPage("view-1", 1, page.id).code).toBe("ReadOnly");
+    delete doc.readOnly;
+    doc.single = true;
+    expect(view.duplicatePluginPage("view-1", 1, page.id).code).toBe("Unsupported");
+  });
+
+  it("changes a page title by identity and preserves undo and read-only safety", () => {
+    const { view, doc, first, second, history } = setup();
+    const page = view.pluginPageAt("view-1", 1, 1);
+    expect(view.assertPluginPageEditable("view-1", 1, page.id)).toBeNull();
+    expect(view.setPluginPageTitle("view-1", 1, page.id, " Chapter ")).toBeNull();
+    expect(first.title).toBeUndefined();
+    expect(second.title).toBe("Chapter");
+    history[0]!.invert(doc);
+    expect(second.title).toBeUndefined();
+    doc.readOnly = true;
+    expect(view.assertPluginPageEditable("view-1", 1, page.id).code).toBe("ReadOnly");
+    expect(view.setPluginPageTitle("view-1", 1, page.id, "New").code).toBe("ReadOnly");
+    expect(history).toHaveLength(1);
+  });
+});

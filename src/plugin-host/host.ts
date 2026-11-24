@@ -87,6 +87,8 @@ export interface PluginSession {
   ) => (...args: Args) => Result | undefined;
   /** Whether the plugin still runs and `view` still shows the same document. */
   isCurrent(view: ViewContext): boolean;
+  /** Resources tied to the view itself, rather than its current document. */
+  viewResources(view: ViewContext): Resources;
   /**
    * The plugin's context for an open view, for callbacks the host starts
    * itself (a command, a toolbar tap). Null for no view, an unknown view or
@@ -118,6 +120,11 @@ const KNOWN_CAPABILITIES: Record<Capability, true> = {
   ui: true,
   storage: true,
   tools: true,
+  document: true,
+  ruler: true,
+  nativeTools: true,
+  selection: true,
+  eraser: true,
   overlays: true,
   decorations: true,
 };
@@ -150,6 +157,7 @@ interface Activation {
   services: Map<Capability, unknown>;
   /** Contexts handed to host-started callbacks, one per open view. */
   viewContexts: Map<ViewHandle, { context: ViewContext; scope: Scope }>;
+  viewLifetimes: Map<ViewHandle, Scope>;
 }
 
 interface PluginRecord {
@@ -321,6 +329,14 @@ export class PluginHost {
   closeView(id: ViewHandle): void {
     if (!this.views.has(id)) return;
     this.releaseView(id);
+    for (const record of this.records.values()) {
+      const scopes = record.activation?.viewLifetimes;
+      if (!scopes) continue;
+      const scope = scopes.get(id);
+      if (!scope) continue;
+      scopes.delete(id);
+      this.disposeReporting(record.definition.manifest.id, scope);
+    }
     this.views.delete(id);
   }
 
@@ -496,6 +512,7 @@ export class PluginHost {
       revoked: false,
       services: new Map(),
       viewContexts: new Map(),
+      viewLifetimes: new Map(),
     };
   }
 
@@ -510,6 +527,23 @@ export class PluginHost {
           this.runGuarded(record, activation, "callback", () => callback(...args)),
       isCurrent: (view) =>
         this.isLive(record, activation) && this.views.get(view.id)?.epoch === view.documentEpoch,
+      viewResources: (view) => {
+        if (
+          !this.isLive(record, activation) ||
+          this.views.get(view.id)?.epoch !== view.documentEpoch
+        )
+          throw new PluginHostError(
+            "StaleContext",
+            record.definition.manifest.id,
+            "The view has moved on",
+          );
+        let scope = activation.viewLifetimes.get(view.id);
+        if (!scope) {
+          scope = activation.viewsScope.child();
+          activation.viewLifetimes.set(view.id, scope);
+        }
+        return scope.asResources();
+      },
       viewContext: (view) => this.viewContextFor(record, activation, view),
     };
   }

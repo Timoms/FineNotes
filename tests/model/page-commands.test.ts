@@ -349,6 +349,19 @@ describe("ClearPage", () => {
     expect(ids(doc, "p2")).toEqual(["c", "d", "e"]);
   });
 
+  it("clears and restores the chosen page when stored page ids repeat", () => {
+    const doc = threePages();
+    doc.pages[1].id = doc.pages[0].id;
+    const first = doc.pages[0].strokes;
+    const second = doc.pages[1].strokes;
+    const cmd = new ClearPage(doc.pages[1]);
+    cmd.apply(doc);
+    expect(doc.pages[0].strokes).toBe(first);
+    expect(doc.pages[1].strokes).toEqual([]);
+    cmd.invert(doc);
+    expect(doc.pages[1].strokes).toBe(second);
+  });
+
   it("round-trips, including on a page that is already empty", () => {
     assertRoundTrip(threePages(), new ClearPage("p2"));
     const doc = threePages();

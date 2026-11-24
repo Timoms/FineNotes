@@ -17,22 +17,46 @@ import type {
   Disposable,
   ToolbarContribution,
   UiService,
+  ViewContext,
   ViewHandle,
 } from "../sdk/types";
 import type { CommandRegistry } from "./commands";
 import type { PluginSession } from "./host";
+import type { PageActionRegistry } from "./page-actions";
 import type { ToolPorts, ToolRegistry } from "./tools";
 
 /** A plugin toolbar item, as the toolbar sees it. */
 export interface PluginToolbarItem {
   readonly id: ContributionId;
+  readonly legacyToolbarId?: string;
   readonly label: string;
   readonly icon: string;
+  readonly hideInPractice?: boolean;
+  /** Shows a caret for an item whose active state has options. */
+  readonly hasOptions?: boolean;
+  readonly showCaret?: boolean;
+  readonly selectable?: boolean;
   /** Run the item's action in the notebook view it was tapped in. */
   readonly run: (view: ViewHandle | null) => void;
   /** For a tool's item: whether the tool is in hand in `view`. */
   readonly isActive?: (view: ViewHandle | null) => boolean;
 }
+
+/** Existing layout ids reserved for specific migrated built-in contributions. */
+export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> = {
+  "bookmark-page": "page-bookmarks/button",
+  "copy-page-link": "page-links/button",
+  "clear-page": "page-clearing/button",
+  "duplicate-page": "page-structure/duplicate-button",
+  "delete-page": "page-structure/delete-button",
+  "page-title": "page-contents/button",
+  ruler: "ruler/button",
+  select: "selection/button",
+  laser: "laser/button",
+  eraser: "eraser/standard",
+  "eraser-stroke": "eraser/stroke",
+  "eraser-line": "eraser/ruled",
+};
 
 /** The plugin toolbar items, in registration order, and who wants to know when they change. */
 export class ToolbarRegistry {
@@ -88,6 +112,13 @@ export interface DialogPort {
     /** The user (or anything else) closed it. */
     closed: () => void;
   }): Disposable;
+  openContentsTitle?(dialog: {
+    index: number;
+    current?: string;
+    section?: boolean;
+    submit: (title: string) => void;
+    closed: () => void;
+  }): Disposable;
 }
 
 export interface UiPorts {
@@ -99,12 +130,64 @@ export interface UiPorts {
   tools?: ToolRegistry;
   /** Host presentation shared by plugin toolbar menus and tool options. */
   openOptions?: ToolPorts["openOptions"];
+  pageActions?: PageActionRegistry;
 }
 
 /** The `ui` capability provider, for the plugin host. */
 export function uiProvider(ports: UiPorts): (session: PluginSession) => UiService {
   return (session) => ({
     toolbar: (item) => addToolbarItem(ports, session, item),
+    pageAction: (item) => {
+      if (!ports.pageActions)
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "This FineNotes has no page actions",
+        );
+      return ports.pageActions.register(session, item);
+    },
+    sectionAction: (item) => {
+      if (!ports.pageActions)
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "This FineNotes has no section actions",
+        );
+      return ports.pageActions.registerSection(session, item);
+    },
+    promptContentsTitle: (view, options) => {
+      if (!session.isCurrent(view))
+        throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+      if (!Number.isInteger(options.index) || options.index < 0)
+        throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page index");
+      if (!ports.dialogs.openContentsTitle)
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "This FineNotes has no contents dialog",
+        );
+      let handle: Disposable | null = null;
+      let closed = false;
+      const dialog = ports.dialogs.openContentsTitle({
+        index: options.index,
+        current: options.current,
+        section: options.section,
+        submit: (title) => {
+          if (!session.isCurrent(view)) {
+            ports.notice("FineNotes: this document is no longer available.");
+            return;
+          }
+          session.guard(options.submit)(title);
+        },
+        closed: () => {
+          closed = true;
+          handle?.dispose();
+        },
+      });
+      if (closed) dialog.dispose();
+      else handle = view.resources.add(dialog);
+      return handle ?? { dispose: () => {} };
+    },
     openDialog: (view, title, controls) => {
       if (view && !session.isCurrent(view)) {
         throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
@@ -112,13 +195,21 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
       checkControls(session, controls);
       const owner = view?.resources ?? session.resources;
       let handle: Disposable | null = null;
+      let closed = false;
       const dialog = ports.dialogs.open({
         title,
         controls,
         guard: session.guard,
         // Closed by the user: stop owning it.
-        closed: () => handle?.dispose(),
+        closed: () => {
+          closed = true;
+          handle?.dispose();
+        },
       });
+      if (closed) {
+        dialog.dispose();
+        return { dispose: () => {} };
+      }
       handle = owner.add(dialog);
       return handle;
     },
@@ -145,7 +236,7 @@ function addToolbarItem(
       "This FineNotes has no plugin tools",
     );
   }
-  if ("menu" in action && !openOptions) {
+  if (("menu" in action || "accessory" in action || "selectable" in action) && !openOptions) {
     throw new PluginHostError(
       "Unsupported",
       session.pluginId,
@@ -154,6 +245,16 @@ function addToolbarItem(
   }
   if (!item.label.trim()) {
     throw new PluginHostError("InvalidInput", session.pluginId, `"${item.id}" has no label`);
+  }
+  if (
+    item.legacyToolbarId !== undefined &&
+    RESERVED_TOOLBAR_ALIASES[item.legacyToolbarId] !== item.id
+  ) {
+    throw new PluginHostError(
+      "PermissionDenied",
+      session.pluginId,
+      `Toolbar id "${item.legacyToolbarId}" is not reserved for "${item.id}"`,
+    );
   }
   const taken = () => {
     if (ports.toolbar.has(item.id)) {
@@ -165,43 +266,81 @@ function addToolbarItem(
     }
   };
   taken();
+  const selectable =
+    "accessory" in action ? action.accessory : "selectable" in action ? action.selectable : null;
+  const isActive = (view: ViewHandle | null): boolean => {
+    if (!selectable) return false;
+    const context = session.viewContext(view);
+    return context !== null && session.guard(selectable.active)(context) === true;
+  };
+  const showMenu = (
+    view: ViewHandle | null,
+    build: (view: ViewContext) => readonly Control[],
+  ): void => {
+    session.guard(() => {
+      if (!openOptions) {
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "This FineNotes has no plugin toolbar menus",
+        );
+      }
+      const context = session.viewContext(view);
+      if (!context) return;
+      const controls = build(context);
+      checkControls(session, controls);
+      let handle: Disposable | null = null;
+      let closed = false;
+      const menu = openOptions({
+        view: context.id,
+        anchor: item.id,
+        title: item.optionsTitle ?? item.label,
+        controls,
+        guard: session.guard,
+        closed: () => {
+          closed = true;
+          handle?.dispose();
+        },
+      });
+      if (closed) menu.dispose();
+      else handle = context.resources.add(menu);
+    })();
+  };
   return session.contribute(() => {
     taken();
     const remove = ports.toolbar.add({
       id: item.id,
+      legacyToolbarId: item.legacyToolbarId,
       label: item.label,
       icon: item.icon,
+      hideInPractice: item.hideInPractice,
+      hasOptions: selectable !== null,
+      showCaret: item.showCaret,
+      selectable: "selectable" in action,
       run: (view) => {
         if ("command" in action) ports.commands.execute(action.command, view);
         else if ("tool" in action) tools?.tap(action.tool, view, item.id);
-        else {
-          session.guard(() => {
-            if (!openOptions) {
-              throw new PluginHostError(
-                "Unsupported",
-                session.pluginId,
-                "This FineNotes has no plugin toolbar menus",
-              );
-            }
+        else if ("run" in action) {
+          void session.guard(() => {
             const context = session.viewContext(view);
-            if (!context) return;
-            const controls = action.menu(context);
-            checkControls(session, controls);
-            let handle: Disposable | null = null;
-            const menu = openOptions({
-              view: context.id,
-              anchor: item.id,
-              title: item.label,
-              controls,
-              guard: session.guard,
-              closed: () => handle?.dispose(),
-            });
-            handle = context.resources.add(menu);
+            if (context) return action.run(context);
           })();
+        } else if ("menu" in action) showMenu(view, action.menu);
+        else if (selectable) {
+          if (isActive(view)) showMenu(view, selectable.options);
+          else
+            session.guard(() => {
+              const context = session.viewContext(view);
+              if (context) selectable.activate(context);
+            })();
         }
       },
       isActive:
-        "tool" in action ? (view) => tools?.isInHand(action.tool, view) ?? false : undefined,
+        "tool" in action
+          ? (view) => tools?.isInHand(action.tool, view) ?? false
+          : selectable
+            ? isActive
+            : undefined,
     });
     return { dispose: remove };
   });
@@ -210,6 +349,69 @@ function addToolbarItem(
 /** Reject controls the host cannot draw sensibly. */
 export function checkControls(session: PluginSession, controls: readonly Control[]): void {
   for (const control of controls) {
+    if (control.kind === "switch-menu") {
+      const ids = new Set([control.fallback.id]);
+      if (!control.fallback.id || !control.fallback.label.trim() || !control.fallback.icon.trim())
+        throw new PluginHostError(
+          "InvalidInput",
+          session.pluginId,
+          `Invalid switch menu "${control.id}"`,
+        );
+      for (const choice of control.choices) {
+        if (
+          !choice.id ||
+          ids.has(choice.id) ||
+          !choice.label.trim() ||
+          !choice.currentLabel.trim() ||
+          !choice.icon.trim()
+        )
+          throw new PluginHostError(
+            "InvalidInput",
+            session.pluginId,
+            `Invalid switch menu "${control.id}"`,
+          );
+        ids.add(choice.id);
+      }
+      if (!control.choices.length)
+        throw new PluginHostError(
+          "InvalidInput",
+          session.pluginId,
+          `Empty switch menu "${control.id}"`,
+        );
+    }
+    if (control.kind === "choice-cards") {
+      const ids = new Set<string>();
+      for (const choice of control.choices) {
+        if (
+          !choice.id ||
+          !choice.label.trim() ||
+          ids.has(choice.id) ||
+          ![
+            "ruler",
+            "triangle",
+            "protractor",
+            "selection-rect",
+            "selection-freehand",
+            "selection-lines",
+            "selection-single",
+          ].includes(choice.graphic)
+        ) {
+          throw new PluginHostError(
+            "InvalidInput",
+            session.pluginId,
+            `Invalid choice in "${control.id}"`,
+          );
+        }
+        ids.add(choice.id);
+      }
+      if (!ids.size) {
+        throw new PluginHostError(
+          "InvalidInput",
+          session.pluginId,
+          `Choice control "${control.id}" has no choices`,
+        );
+      }
+    }
     if (control.kind === "number") {
       const { min, max, step } = control;
       if (![min, max, step].every(Number.isFinite) || min > max || step <= 0) {
@@ -220,6 +422,8 @@ export function checkControls(session: PluginSession, controls: readonly Control
         );
       }
     }
-    if (control.kind === "group") checkControls(session, control.children);
+    if (control.kind === "group" || control.kind === "submenu") {
+      checkControls(session, control.children);
+    }
   }
 }

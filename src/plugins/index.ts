@@ -9,6 +9,17 @@
 
 import type { PluginDefinition } from "../sdk";
 import { changelogPlugin } from "./changelog";
+import { pageBookmarksPlugin } from "./page-bookmarks";
+import { pageLinksPlugin } from "./page-links";
+import { pageTabsPlugin } from "./page-tabs";
+import { pageContentsPlugin } from "./page-contents";
+import { pageClearingPlugin } from "./page-clearing";
+import { pageOrderPlugin } from "./page-order";
+import { pageStructurePlugin } from "./page-structure";
+import { rulerPlugin } from "./ruler";
+import { selectionPlugin } from "./selection";
+import { laserPlugin } from "./laser";
+import { eraserPlugin } from "./eraser";
 import { PEN_PLUGIN_ID, referencePenPlugin } from "./reference-pen";
 import { RULER_PLUGIN_ID, referenceRulerPlugin } from "./reference-ruler";
 import { WATERMARK_PLUGIN_ID, referenceWatermarkPlugin } from "./reference-watermark";
@@ -31,6 +42,17 @@ export const REFERENCE_PLUGIN_IDS: readonly string[] = [
 export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
   return [
     changelogPlugin(data.releaseNotes),
+    pageBookmarksPlugin(),
+    pageLinksPlugin(),
+    pageContentsPlugin(),
+    pageTabsPlugin(),
+    pageClearingPlugin(),
+    pageOrderPlugin(),
+    pageStructurePlugin(),
+    rulerPlugin(),
+    selectionPlugin(),
+    laserPlugin(),
+    eraserPlugin(),
     referencePenPlugin(),
     referenceRulerPlugin(),
     referenceWatermarkPlugin(),

@@ -69,16 +69,77 @@ independently contributed menu in its current view. It uses the same host
 presentation port and lifecycle scope as tool options. The experimental runtime
 mount attaches options to the invoking control, including controls inside More
 and custom submenus. Nested surfaces use the same host expansion component and
-leave their parent menu mounted until the child closes. Legacy strip
-presentation paths remain, and full M4.5 feature parity and device testing
-are not yet complete. The
-`Control` union does not yet provide a complete contract for all existing
-interactive pickers. M4.5 must resolve these gaps through justified reusable
-interfaces and verify them, not present the sketches below as shipped APIs.
+leave their parent menu mounted until the child closes. A `submenu` control
+supplies nested controls to that host presentation; in a dialog it appears as
+an inline expandable section. Its content is validated with its parent and
+its rendered resources are released when the submenu closes. Activating an
+open menu's trigger closes it and its descendants. The host tracks closures
+that occur while a menu is opening without retaining the closed menu's handle.
+The reference pen's preset options exercise this API. Legacy strip presentation
+paths remain, and full M4.5 feature parity and device testing are not yet
+complete. Visual viewport resizing and panning are covered by DOM tests, but
+physical touch, stylus and Obsidian's mobile keyboard behavior have not been
+verified. The expansion also follows Obsidian's reported keyboard height while
+a menu text field is focused, including when its visual viewport does not
+resize. The `Control` union does not yet provide a complete contract for all
+existing interactive pickers. M4.5 must resolve these gaps through justified
+reusable interfaces and verify them, not present the sketches below as shipped APIs.
 For constrained space, allow upward expansion when there is insufficient room
 below. Actions opened from page/sidebar controls use the same expansion
 attached to the invoking control, rather than routing to a toolbar item.
 Overflow and vertical strips must retain a visible, usable anchor.
+
+The `document` capability exposes the current page snapshot and an undoable
+bookmark edit. Page handles are host-minted and scoped to the view and document
+generation; stored page IDs are not necessarily unique. Edits reject stale
+views, unknown pages and read-only documents. The bundled `page-bookmarks`
+plugin contributes the More-panel current-page bookmark action, sidebar page
+menu entry and thumbnail ribbon through this API. Page actions are registered
+with `ui.pageAction`, resolve per-view page snapshots, and are revoked when
+their plugin stops. An open action refuses to run if its document or page
+position changes. Its reserved `legacyToolbarId` retains existing placements; only the
+designated plugin may claim that ID. A toolbar action may also supply a guarded
+view-specific `run` callback without adding a command to Obsidian's palette.
+Practice-page ribbons remain usable, while the toolbar item stays hidden there.
+The `page-links` plugin uses the same page action registry and a document
+service operation to copy a link without requiring edit permission. Page menu
+actions can appear around the host's page-detail controls. Its command
+retains the existing Obsidian ID so saved shortcuts continue to work.
+The `page-tabs` plugin contributes tab controls, with tab edits performed as
+undoable host operations; single-page and practice documents do not offer tabs.
+The `page-clearing` plugin contributes the existing clear-strokes controls,
+including on practice pages. Clearing is undoable and resolves the intended
+page by identity rather than relying on potentially duplicated stored IDs.
+The `page-order` and `page-structure` plugins contribute page movement,
+duplication and deletion. The host checks boundaries and read-only state, uses
+the existing undo commands and never permits deleting the last page.
+The `page-contents` plugin registers page-title and heading rename/remove actions. The host
+provides the existing contents-title dialog, scoped to the current view and
+document; editing and submission check page identity, heading identity and read-only state.
+
+The `ruler` capability exposes the existing host-owned instrument's visibility
+and validated settings. The bundled ruler plugin registers its saved toolbar
+slot as an accessory and supplies the existing type cards, theme, units,
+snapping and hide controls. The host still owns drawing-edge snapping, pointer
+gestures and the existing settings storage. Instrument visibility requested by
+the plugin survives a document change and is released on view close or plugin
+deactivation. SDK menus mount in a separate
+surface using the shared expansion machinery, but still share legacy detail
+markup and styling; physical stylus and touch behavior remains unverified.
+
+The `nativeTools` capability exposes host-controlled selection, laser and eraser tools,
+with per-view ownership that survives document changes and returns to a pen if
+the owning plugin is disabled while its tool is active. The `selection`
+capability exposes the persistent lasso mode. The bundled selection plugin
+supplies the four existing mode cards; the bundled laser plugin supplies the
+existing informational note. The host retains hit testing, selection
+operations, the laser trail, shortcuts and settings.
+The `eraser` capability exposes its mode, size, filter and size-picker data
+without exposing notebook internals. The bundled eraser plugin declares the
+three toolbar entries and uses host-rendered quick sizes, a slider with preview
+and presets, and mutually exclusive filter switches. The host persists the
+existing settings and owns erasing and undo. Physical touch and stylus behavior
+has not been verified.
 
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.
@@ -323,12 +384,13 @@ export interface UiService {
 }
 ```
 
-Groups render as nested Intelligent Strip details with Back, not plugin
-floating popouts. Toolbar _layout_ containers are host-owned and keep current
-capacity/overflow/order settings; they are not another plugin API. IDs whose
-plugin is disabled are kept dormant in persisted layouts and restored on
-enable. Existing built-in aliases preserve hotkeys/layouts; aliases cannot
-impersonate another plugin. Host reserves shipped aliases centrally.
+Groups render as headed sections; submenu controls open nested host-owned
+expansions with Back, not plugin floating popouts. Toolbar _layout_ containers
+are host-owned and keep current capacity/overflow/order settings; they are not
+another plugin API. IDs whose plugin is disabled are kept dormant in persisted
+layouts and restored on enable. Existing built-in aliases preserve hotkeys/layouts;
+aliases cannot impersonate another plugin. Host reserves shipped aliases
+centrally.
 
 Controls reuse current picker, mm/stroke-width previews, range fill, tap
 binding, focus, theme-ink swatch and keyboard-safe shells. Specialized

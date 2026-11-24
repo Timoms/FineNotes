@@ -80,4 +80,30 @@ describe("toolbar editor preview", () => {
     expect(library.findAll("is-demo/go")).toHaveLength(1);
     expect(library.findAll("is-gone/old")).toHaveLength(0);
   });
+
+  it("keeps a migrated built-in in its saved slot without adding a duplicate", () => {
+    let contributed = [
+      {
+        id: "page-bookmarks/button",
+        legacyToolbarId: "bookmark-page",
+        label: "Toggle page bookmark",
+        icon: "bookmark",
+      },
+    ];
+    const editor = new ToolbarEditorModal(
+      {} as never,
+      [{ id: "bookmark-page", visible: true, group: "strip" }],
+      () => undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => contributed,
+    ) as unknown as { items: ToolbarItemChoice[]; specOf(id: string): unknown };
+    expect(editor.items.find((item) => item.id === "bookmark-page")?.visible).toBe(true);
+    expect(editor.items.some((item) => item.id === "page-bookmarks/button")).toBe(false);
+    expect(editor.specOf("bookmark-page")).toBeDefined();
+    contributed = [];
+    expect(editor.specOf("bookmark-page")).toBeUndefined();
+    expect(editor.items.find((item) => item.id === "bookmark-page")?.visible).toBe(true);
+  });
 });

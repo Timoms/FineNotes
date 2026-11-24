@@ -19,6 +19,7 @@
  */
 
 import { type Bounds, type Stroke, type TextBoxElement, POINT_STRIDE } from "../model/document";
+import type { SelectionMode } from "../sdk";
 import type { ImageTransform } from "../model/commands";
 import {
   type ImageCorner,
@@ -37,7 +38,7 @@ export interface Pt {
  * Area selection drawn freehand (the default), as a rectangle, or by ruled
  * lines; `single` is the cursor-like mode that can only pick one element.
  */
-export type LassoMode = "freehand" | "rect" | "lines" | "single";
+export type LassoMode = SelectionMode;
 
 /** In reverse of the order the lasso popover shows them. */
 export const LASSO_MODES: readonly LassoMode[] = ["single", "lines", "freehand", "rect"];

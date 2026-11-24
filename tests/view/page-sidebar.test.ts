@@ -183,6 +183,141 @@ describe("thumbnail title", () => {
   });
 });
 
+describe("plugin page actions", () => {
+  it("uses the same page action for the menu and thumbnail ribbon", () => {
+    const run = vi.fn();
+    const onPageMenu = vi.fn();
+    const sidebar: {
+      showMenu(index: number, anchor: HTMLElement): void;
+      tapThumb(index: number, target: Element, event: MouseEvent): void;
+    } = Object.assign(Object.create(PageSidebar.prototype), {
+      doc: notebook(2),
+      fixed: false,
+      single: false,
+      selecting: false,
+      overview: false,
+      callbacks: {
+        pageActions: (index: number) => [
+          {
+            id: "demo/bookmark",
+            slot: "page-ribbon",
+            label: `Page ${index}`,
+            icon: "bookmark",
+            run,
+          },
+          {
+            id: "demo/tab",
+            section: "after-contents",
+            label: "Add page tab",
+            icon: "tag",
+            run,
+          },
+          {
+            id: "demo/link",
+            section: "after-details",
+            label: "Copy link",
+            icon: "link",
+            run,
+          },
+          {
+            id: "demo/clear",
+            section: "destructive",
+            showInPractice: true,
+            label: "Clear page",
+            icon: "x-circle",
+            warning: true,
+            run,
+          },
+        ],
+        onPageMenu,
+      },
+    });
+    const anchor = {} as HTMLElement;
+    sidebar.showMenu(1, anchor);
+    const [invoker, entries] = onPageMenu.mock.calls[0]!;
+    expect(invoker).toBe(anchor);
+    expect(entries[0]).toMatchObject({ label: "Page 1", icon: "bookmark" });
+    expect(
+      entries.findIndex((entry: { label?: string }) => entry.label === "Copy link"),
+    ).toBeGreaterThan(
+      entries.findIndex((entry: { label?: string }) => entry.label === "Add page tab"),
+    );
+    entries[0].run(anchor);
+    sidebar.tapThumb(1, { closest: () => ({}) } as unknown as Element, {} as MouseEvent);
+    expect(run).toHaveBeenCalledTimes(2);
+    Object.assign(sidebar, { fixed: true });
+    sidebar.showMenu(1, anchor);
+    const practice = onPageMenu.mock.calls[1]![1];
+    expect(practice).toHaveLength(1);
+    expect(practice[0]).toMatchObject({ label: "Clear page", warning: true });
+  });
+
+  it("opens contents entry actions at their invoking control and hides unavailable add", () => {
+    const show = vi.fn();
+    const toggleClass = vi.fn();
+    const run = vi.fn();
+    const sidebar: {
+      showContentsMenu(index: number, anchor: HTMLElement): void;
+      refreshPageActions(): void;
+    } = Object.assign(Object.create(PageSidebar.prototype), {
+      doc: notebook(1),
+      current: 0,
+      contentsAdd: { toggleClass },
+      contentsAddLabel: { setText: vi.fn() },
+      callbacks: {
+        onPageMenu: show,
+        pageActions: () => [
+          {
+            slot: "contents-title",
+            label: "Rename in contents",
+            contentsLabel: "Rename",
+            icon: "pencil",
+            run,
+          },
+          { slot: "contents-remove", label: "Remove from contents", icon: "list-x", run },
+          { slot: "page-ribbon", label: "Bookmark", icon: "bookmark", run },
+        ],
+      },
+    });
+    const anchor = {} as HTMLElement;
+    sidebar.showContentsMenu(0, anchor);
+    expect(show.mock.calls[0]![0]).toBe(anchor);
+    const entries = show.mock.calls[0]![1];
+    expect(entries.map((entry: { label: string }) => entry.label)).toEqual([
+      "Rename",
+      "Remove from contents",
+    ]);
+    entries[0].run(anchor);
+    expect(run).toHaveBeenCalledOnce();
+    sidebar.refreshPageActions();
+    expect(toggleClass).toHaveBeenCalledWith("is-hidden", false);
+    Object.assign(sidebar, { callbacks: { pageActions: () => [] } });
+    sidebar.refreshPageActions();
+    expect(toggleClass).toHaveBeenLastCalledWith("is-hidden", true);
+  });
+
+  it("opens contributed heading actions from the heading's own control", () => {
+    const show = vi.fn();
+    const run = vi.fn();
+    const section = { id: "s1", title: "Heading", x: 1, y: 2 };
+    const sectionActions = vi.fn(() => [
+      { id: "demo/rename", label: "Rename", icon: "pencil", run },
+    ]);
+    const sidebar: {
+      showSectionMenu(index: number, heading: typeof section, anchor: HTMLElement): void;
+    } = Object.assign(Object.create(PageSidebar.prototype), {
+      callbacks: { sectionActions, onPageMenu: show },
+    });
+    const anchor = {} as HTMLElement;
+    sidebar.showSectionMenu(1, section, anchor);
+    expect(sectionActions).toHaveBeenCalledWith(1, section);
+    expect(show.mock.calls[0]![0]).toBe(anchor);
+    expect(show.mock.calls[0]![1][0]).toMatchObject({ label: "Rename", icon: "pencil" });
+    show.mock.calls[0]![1][0].run(anchor);
+    expect(run).toHaveBeenCalledOnce();
+  });
+});
+
 describe("select mode in the docked panel", () => {
   type Priv = Record<string, (...args: never[]) => unknown>;
   const proto = PageSidebar.prototype as unknown as Priv;

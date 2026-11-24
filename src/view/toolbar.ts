@@ -63,7 +63,7 @@ import { ToolbarExpansion } from "./toolbar-expansion";
 import { penGlyph } from "./pen-glyph-svg";
 import { drawingToolOf, optionsAfterSwitch } from "./tool-return";
 import { Menu, setIcon } from "obsidian";
-import { DEFAULT_ERASER_SIZE, ERASER_SIZES, PALETTE, SIZES } from "../constants";
+import { DEFAULT_ERASER_SIZE, PALETTE, SIZES } from "../constants";
 import {
   CONNECTOR_PRESETS,
   SHAPE_PRESETS,
@@ -133,12 +133,6 @@ import {
 import { formatMm } from "../model/units";
 import { chosenWidth, nearestStop, widthStops } from "../model/pen-widths";
 import { syncRangeFill } from "./range-fill";
-import {
-  clampEraserSize,
-  eraserGlyphRadius,
-  eraserStops,
-  quickEraserSizes,
-} from "../model/eraser-sizes";
 import { PANEL_SLIDE_MS, prefersReducedMotion, springCurve } from "./motion";
 import {
   EASE_OUT_FALLBACK,
@@ -157,13 +151,7 @@ import {
   isTableSize,
   tableSizeLabel,
 } from "../ink/table-geometry";
-import {
-  LASSO_MODES,
-  type LassoFilter,
-  type LassoMode,
-  lassoFilterOf,
-  lassoModeOf,
-} from "../canvas/lasso";
+import { type LassoFilter, type LassoMode, lassoFilterOf, lassoModeOf } from "../canvas/lasso";
 import { type EraserFilter, eraserFilterOf } from "../ink/stroke-eraser";
 import { type PenGestures, penGesturesOf } from "../ink/pen-gestures";
 import {
@@ -180,21 +168,14 @@ import {
   withStabilization,
 } from "../model/pen-stabilization";
 import { DialogKeyboard } from "./dialog-keyboard";
+import { lassoGraphic } from "../ui/lasso-graphic";
+import { RESERVED_TOOLBAR_ALIASES } from "../plugin-host/ui";
 import {
   DEFAULT_ARROW_HEADS,
   type FillMode,
   type ShapeToolStyle,
   readShapeToolStyle,
 } from "../model/shape-style";
-import {
-  DEFAULT_RULER_SETTINGS,
-  type RulerSettings,
-  type RulerDegreeSnap,
-  type RulerKind,
-  type RulerTheme,
-  type RulerUnit,
-  parseRulerSettings,
-} from "./ruler";
 import {
   compactToolbarLabel,
   savedPenToolbarIndex,
@@ -326,12 +307,6 @@ export function eraserFilterFor(state: ToolbarState): EraserFilter {
   return eraserFilterOf(state.eraserFilter);
 }
 
-const ERASER_FILTER_LABELS: Record<EraserFilter, string> = {
-  all: "All ink",
-  highlighter: "Highlighter only",
-  pen: "Pen only",
-};
-
 /** The lasso's type a toolbar state implies. `undefined` counts as freehand, GoodNotes' default. */
 export function lassoModeFor(state: ToolbarState): LassoMode {
   return lassoModeOf(state.lassoMode);
@@ -347,12 +322,6 @@ const LASSO_MODE_LABELS: Record<LassoMode, string> = {
   freehand: "Freehand",
   lines: "By line",
   single: "Select",
-};
-
-const RULER_KIND_LABELS: Record<RulerKind, string> = {
-  ruler: "Straight",
-  triangle: "Triangle",
-  protractor: "Degrees",
 };
 
 /**
@@ -488,16 +457,12 @@ export interface ToolbarCallbacks {
   // gets a disabled control rather than a control that lies.
   onPenTypeChange?: (spec: PenTypeSpec) => void;
   /** Eraser mode or size changed. Hosts persist it across sessions. */
-  onEraserChange?: (mode: EraserMode, size: number) => void;
   /**
    * Screen px per page px for the size previews: the pen's at the zoom now,
    * the eraser's at fit-to-page. Left out, a page px is drawn as a screen px.
    */
   sizePreviewScales?: () => { pen: number; eraser: number };
   /** "Erase highlighter only" / "Erase pen only" changed. Hosts persist it. */
-  onEraserFilterChange?: (filter: EraserFilter) => void;
-  /** The lasso's type, or what it picks up, changed. Hosts persist it. */
-  onLassoChange?: (mode: LassoMode, filter: LassoFilter) => void;
   /** Add a page; `anchor` is the button, for a popover to hang from. */
   onAddPage?: (anchor: HTMLElement) => void;
   onToggleThumbnails?: () => void;
@@ -522,11 +487,8 @@ export interface ToolbarCallbacks {
   favoriteColors?: () => readonly string[];
   favoritePins?: () => unknown;
   onFavoritePins?: (pins: (string | null)[]) => void;
-  onRuler?: () => boolean;
   /** Show or hide the radial Pencil quick-tools menu. */
   onPenMenu?: () => boolean;
-  /** Apply the ruler's appearance and measurement settings. */
-  onRulerSettings?: (settings: RulerSettings) => void;
   /** Start or stop an audio recording, or open its controls; `anchor` is the button. */
   onRecord?: (anchor: HTMLElement) => void;
   /** Open this note's settings (where its pictures and recordings go); `anchor` is the gear. */
@@ -542,7 +504,16 @@ export interface ToolbarCallbacks {
   toolbarItems?: () => unknown;
   onEditToolbar?: () => void;
   /** Actions SDK plugins contribute; placed through the same layout as built-in items. */
-  pluginItems?: () => readonly { id: string; label: string; icon: string }[];
+  pluginItems?: () => readonly {
+    id: string;
+    label: string;
+    icon: string;
+    legacyToolbarId?: string;
+    hasOptions?: boolean;
+    showCaret?: boolean;
+    selectable?: boolean;
+    hideInPractice?: boolean;
+  }[];
   onPluginItem?: (id: string) => void;
   /** Whether a plugin item stands for the tool in hand (a plugin's drawing tool). */
   pluginItemActive?: (id: string) => boolean;
@@ -762,7 +733,6 @@ export class Toolbar {
   private readonly colorSwatches = new Map<string, HTMLElement>();
   private readonly widthButtons = new Map<number, HTMLElement>();
   private readonly penTypeButtons = new Map<PenType, HTMLButtonElement>();
-  private readonly eraserSizeButtons = new Map<number, HTMLButtonElement>();
   private readonly shapeButtons = new Map<ShapeMode, HTMLButtonElement>();
   /** The Table button's "3 × 4" caption, kept in step with the picked size. */
   private tableCaption: HTMLElement | null = null;
@@ -786,8 +756,6 @@ export class Toolbar {
   private moreButton: HTMLButtonElement | null = null;
   private settingsButton: HTMLButtonElement | null = null;
   private penMenuButton: HTMLButtonElement | null = null;
-  private rulerButton: HTMLButtonElement | null = null;
-  private rulerSettings: RulerSettings = { ...DEFAULT_RULER_SETTINGS };
   /** "Update available" under the gear while it shows (`showUpdateTip`). */
   private updateTip: HTMLElement | null = null;
   /** Sets `is-crowded` from the groups' widths (`watchCrowding`). */
@@ -832,6 +800,7 @@ export class Toolbar {
   private readonly leavingPopovers = new Map<HTMLElement, number>();
   /** Redraws the open text popover's body in place after a change it made. */
   private popoverRender: (() => void) | null = null;
+  private refreshTextOptionsOnClose = false;
   /**
    * Style of the page text box being edited, shown in the text pill in place
    * of the style new boxes get. `null` while no box has focus.
@@ -1032,27 +1001,6 @@ export class Toolbar {
       this.quickColorSuppressClick = true;
       this.toggleQuickColor(colorButton, event);
     });
-    this.rulerButton = item(
-      "ruler",
-      this.foldButton(left, FOLD_RANK.ruler, "ruler", "Ruler", (button) => this.tapRuler(button)),
-    );
-    this.rulerButton.addClass("has-caret");
-    this.rulerButton.addClass("finenotes-x-ruler-button");
-    const rulerCaret = this.rulerButton.createSpan?.({
-      cls: "finenotes-x-tool-caret finenotes-x-ruler-caret",
-    });
-    if (rulerCaret) {
-      iconOrText(rulerCaret, "chevron-down", "");
-      rulerCaret.setAttribute("role", "button");
-      rulerCaret.setAttribute("aria-label", "Ruler settings");
-      rulerCaret.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        if (this.rulerButton?.hasClass("is-active")) this.toggleRulerPopover(this.rulerButton);
-      });
-    }
-    keep(this.rulerButton);
-
     const history = this.barEl.createDiv({ cls: "finenotes-x-bar-group is-centre" });
     this.undoButton = item(
       "undo",
@@ -1070,9 +1018,7 @@ export class Toolbar {
     this.toolsGroup = tools;
     // First, so every button paints over it.
     this.toolIndicator = tools.createDiv({ cls: "finenotes-x-tool-indicator is-hidden" });
-    keep(item("select", this.addToolButton(tools, "select", "lasso", "Select (V)")));
     item("pen", this.addToolButton(tools, "pen", "pen-tool", "Pen (P or W)"));
-    item("laser", this.addToolButton(tools, "laser", "pointer", "Laser pointer (L)"));
     for (let index = 0; index < MAX_SAVED_PENS; index++) {
       const id = `saved-pen-${index + 1}` as ToolbarItemId;
       item(
@@ -1082,31 +1028,6 @@ export class Toolbar {
           if (pen) this.applySavedPen(pen, index);
         }),
       );
-    }
-    item(
-      "eraser",
-      this.foldButton(tools, FOLD_RANK.image, "eraser", "Standard eraser", (anchor) =>
-        this.activateEraser("standard", anchor),
-      ),
-    );
-    item(
-      "eraser-stroke",
-      this.foldButton(tools, FOLD_RANK.image, "delete", "Whole stroke eraser", (anchor) =>
-        this.activateEraser("stroke", anchor),
-      ),
-    );
-    item(
-      "eraser-line",
-      this.foldButton(tools, FOLD_RANK.image, "list-minus", "Line eraser", (anchor) =>
-        this.activateEraser("ruled", anchor),
-      ),
-    );
-    for (const id of ["eraser", "eraser-stroke", "eraser-line"] as const) {
-      const button = this.itemButtons.get(id);
-      if (button) {
-        button.addClass("has-caret");
-        button.setAttribute("aria-haspopup", "dialog");
-      }
     }
     keep(
       item("lock", this.foldButton(tools, FOLD_RANK.image, "lock", "Lock rectangle", cb.onLock)),
@@ -1188,6 +1109,7 @@ export class Toolbar {
       this.foldButton(doc, FOLD_RANK.settings, "settings", "Notebook settings", cb.onSettings),
     );
     for (const spec of MORE_ACTIONS) {
+      if (spec.id in RESERVED_TOOLBAR_ALIASES) continue;
       item(
         spec.id,
         this.foldButton(
@@ -1210,38 +1132,95 @@ export class Toolbar {
     const run = this.callbacks.onPluginItem;
     for (const spec of this.callbacks.pluginItems?.() ?? []) {
       if (!isPluginToolbarItem(spec.id)) continue;
-      const button = this.foldButton(
-        this.barEl,
-        0,
-        spec.icon,
-        spec.label,
-        run
-          ? (anchor) => {
-              this.pluginActionAnchor = anchor;
-              try {
-                run(spec.id);
-              } finally {
-                this.pluginActionAnchor = null;
-              }
+      const id = spec.legacyToolbarId
+        ? TOOLBAR_ITEMS.find((item) => item.id === spec.legacyToolbarId)?.id
+        : spec.id;
+      if (!id) continue;
+      const tool =
+        spec.selectable && (spec.legacyToolbarId === "select" || spec.legacyToolbarId === "laser")
+          ? spec.legacyToolbarId
+          : undefined;
+      const handler = run
+        ? (anchor: HTMLButtonElement) => {
+            this.pluginActionAnchor = anchor;
+            try {
+              run(spec.id);
+            } finally {
+              this.pluginActionAnchor = null;
             }
-          : undefined,
-      );
-      button.dataset.toolbarItem = spec.id;
-      this.itemButtons.set(spec.id, button);
+          }
+        : undefined;
+      const button =
+        tool === "laser"
+          ? this.barButton(this.barEl, spec.icon, spec.label, handler)
+          : this.foldButton(
+              this.barEl,
+              tool === "select"
+                ? FOLD_RANK.select
+                : spec.legacyToolbarId?.startsWith("eraser")
+                  ? FOLD_RANK.image
+                  : 0,
+              spec.icon,
+              spec.label,
+              handler,
+              tool,
+            );
+      if (tool) {
+        this.toolButtons.set(tool, button);
+        if (tool === "select") this.lassoIconMode = null;
+      }
+      button.dataset.toolbarItem = id;
+      this.itemButtons.set(id, button);
+      if (spec.hideInPractice) {
+        this.beyondWriting.push(button);
+        button.toggle(!this.practice);
+      }
+      if (spec.hasOptions) {
+        button.setAttribute("aria-haspopup", "dialog");
+        if (spec.showCaret === false) continue;
+        button.addClass("has-caret");
+        const caret = button.createSpan({ cls: "finenotes-x-tool-caret" });
+        iconOrText(caret, "chevron-down", "");
+        if (spec.selectable) continue;
+        button.addClass("finenotes-x-accessory-button");
+        caret.addClass("finenotes-x-accessory-caret");
+        caret.setAttribute("role", "button");
+        caret.setAttribute("aria-label", `${spec.label} settings`);
+        caret.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (this.callbacks.pluginItemActive?.(spec.id)) {
+            this.pluginActionAnchor = button;
+            try {
+              run?.(spec.id);
+            } finally {
+              this.pluginActionAnchor = null;
+            }
+          }
+        });
+      }
     }
   }
 
   /** Plugins added or removed actions: rebuild their buttons and lay the strip out again. */
   refreshPluginItems(): void {
     for (const [id, button] of this.itemButtons) {
-      if (!isPluginToolbarItem(id)) continue;
+      if (!isPluginToolbarItem(id) && !(id in RESERVED_TOOLBAR_ALIASES)) continue;
       this.itemButtons.delete(id);
+      for (const tool of ["select", "laser"] as const) {
+        if (this.toolButtons.get(tool) !== button) continue;
+        this.toolButtons.delete(tool);
+        if (tool === "select") this.lassoIconMode = null;
+      }
+      const beyond = this.beyondWriting.indexOf(button);
+      if (beyond >= 0) this.beyondWriting.splice(beyond, 1);
       button.remove();
       const folded = this.foldable.findIndex((item) => item.button === button);
       if (folded >= 0) this.foldable.splice(folded, 1);
     }
     this.buildPluginItems();
     this.setToolbarItems(this.callbacks.toolbarItems?.());
+    this.syncActive();
   }
 
   /** Label and icon of a toolbar item, built in or contributed by a plugin. */
@@ -1256,8 +1235,9 @@ export class Toolbar {
   refreshSavedPens(): void {
     const pens = this.callbacks.savedPens?.() ?? [];
     for (const [id, button] of this.itemButtons) {
-      if (isPluginToolbarItem(id)) {
-        const active = this.callbacks.pluginItemActive?.(id) ?? false;
+      const pluginId = isPluginToolbarItem(id) ? id : RESERVED_TOOLBAR_ALIASES[id];
+      if (pluginId) {
+        const active = this.callbacks.pluginItemActive?.(pluginId) ?? false;
         button.toggleClass("is-active", active);
         if (active) button.setAttribute("aria-pressed", "true");
         else button.removeAttribute("aria-pressed");
@@ -1579,7 +1559,7 @@ export class Toolbar {
   /** Told when a plugin's options popover closes. */
   private pluginPopoverClosed: (() => void) | null = null;
 
-  private beginNestedExpansion(anchor: HTMLElement): void {
+  private beginNestedExpansion(anchor: HTMLElement, plugin = false): void {
     this.expansionParents.push({
       optionsEl: this.optionsEl,
       expansion: this.expansion,
@@ -1599,7 +1579,7 @@ export class Toolbar {
       stripMoreDispose: this.stripMoreDispose,
     });
     const options = this.host.createDiv({
-      cls: "finenotes-x-options is-floating is-intelligent-strip is-intelligent-hidden",
+      cls: `finenotes-x-options is-floating ${plugin ? "is-plugin-expansion" : "is-intelligent-strip"} is-intelligent-hidden`,
       attr: { role: "toolbar", "aria-label": "Tool options", tabindex: "-1" },
     });
     this.optionsEl = options;
@@ -1661,16 +1641,44 @@ export class Toolbar {
    * A popover under a plugin's toolbar item (under the strip when the item is
    * not on it), for the plugin's options. `closed` runs however it closes.
    */
-  openPluginPopover(itemId: string, title: string, closed: () => void): HTMLElement {
+  openPluginPopover(itemId: string, title: string, closed: () => void): HTMLElement | null {
     const button = isPluginToolbarItem(itemId) ? this.itemButtons.get(itemId) : undefined;
     const anchor =
       this.pluginActionAnchor ?? (button?.isConnected && button.offsetParent ? button : null);
     if (!anchor) throw new Error(`No visible toolbar anchor for "${itemId}"`);
+    if (this.closePluginAtAnchor(itemId, anchor)) return null;
     const body = this.openPopover(`plugin:${itemId}`, anchor);
+    body.setAttribute("role", "dialog");
     body.setAttribute("aria-label", title);
     body.createDiv({ cls: "finenotes-x-popover-title", text: title });
     this.pluginPopoverClosed = closed;
     return body;
+  }
+
+  openPluginSubmenu(
+    itemId: string,
+    anchor: HTMLElement,
+    title: string,
+    closed: () => void,
+  ): HTMLElement | null {
+    if (this.closePluginAtAnchor(itemId, anchor)) return null;
+    const body = this.openPopover(`plugin:${itemId}`, anchor);
+    body.setAttribute("role", "dialog");
+    body.setAttribute("aria-label", title);
+    body.createDiv({ cls: "finenotes-x-popover-title", text: title });
+    this.pluginPopoverClosed = closed;
+    return body;
+  }
+
+  private closePluginAtAnchor(itemId: string, anchor: HTMLElement): boolean {
+    const matches = (kind: string | null, trigger: HTMLElement | null): boolean =>
+      kind === `plugin:${itemId}` && trigger === anchor;
+    const parentMatches = () =>
+      this.expansionParents.some((parent) => matches(parent.popoverKind, parent.popoverTrigger));
+    if (!matches(this.popoverKind, this.popoverTrigger) && !parentMatches()) return false;
+    while (parentMatches()) this.closeExpansionLevel();
+    this.closePopover();
+    return true;
   }
 
   /** Close the popover `openPluginPopover` opened for `itemId`, if it is still open. */
@@ -1731,7 +1739,7 @@ export class Toolbar {
 
   private toggleCustomSubmenu(choice: ToolbarItemChoice, anchor: HTMLElement): void {
     const kind = `submenu-${choice.key}`;
-    if (this.popoverKind === kind) {
+    if (this.popoverKind === kind && this.popoverTrigger === anchor) {
       this.closePopover();
       return;
     }
@@ -1789,36 +1797,38 @@ export class Toolbar {
   private closeStripMore(): void {
     if (!this.stripMore) return;
     const hideTools = this.stripMore?.hasClass("is-strip-detail") === true;
-    this.moreButton?.removeClass("is-active");
-    this.moreButton?.setAttribute("aria-expanded", "false");
+    this.expansion.activeAnchor?.removeClass("is-active");
+    this.expansion.activeAnchor?.setAttribute("aria-expanded", "false");
     this.stripMoreDispose?.();
     this.stripMoreDispose = null;
     this.stripMore?.remove();
     this.stripMore = null;
     if (!this.popover) this.optionsEl?.removeClass("has-strip-detail");
-    if (hideTools && this.optionsEl.hasClass("is-intelligent-strip"))
-      this.setIntelligentVisible(false);
+    if (hideTools && this.isExpansionPanel()) this.setIntelligentVisible(false);
   }
 
   private toggleStripMore(anchor: HTMLElement): void {
     if (this.stripMore) {
+      const sameAnchor = this.expansion.activeAnchor === anchor;
       this.closeStripMore();
-      return;
+      if (sameAnchor) return;
     }
     const doc = this.barEl.ownerDocument;
-    if (this.optionsEl.contains(anchor)) this.beginNestedExpansion(anchor);
-    else this.closeAllExpansions();
-    const docked = this.optionsEl.hasClass("is-intelligent-strip");
-    const panel = (docked ? this.optionsEl : doc.body).createDiv({
-      cls: "finenotes-x-strip-more" + (docked ? " is-strip-detail" : ""),
+    while (
+      !this.optionsEl.contains(anchor) &&
+      this.expansionParents.some((parent) => parent.optionsEl.contains(anchor))
+    ) {
+      this.closeExpansionLevel();
+    }
+    if (!this.optionsEl.contains(anchor)) this.closeAllExpansions();
+    this.beginNestedExpansion(anchor, true);
+    const panel = this.optionsEl.createDiv({
+      cls: "finenotes-x-strip-more is-strip-detail",
       attr: { role: "menu", "aria-label": "More actions" },
     });
     const controls = panel.createDiv({ cls: "finenotes-x-strip-menu-controls" });
-    if (docked) {
-      this.expansion.open(anchor);
-      this.setIntelligentVisible(true);
-      this.optionsEl.addClass("has-strip-detail");
-    }
+    this.setIntelligentVisible(true);
+    this.optionsEl.addClass("has-strip-detail");
     const customize = controls.createEl("button", {
       cls: "finenotes-x-strip-customize clickable-icon",
       attr: { role: "menuitem", "aria-label": "Customize menu strip", title: "Customize strip" },
@@ -1831,9 +1841,9 @@ export class Toolbar {
     const dark = this.host.closest(".finenotes-x-view")?.hasClass("theme-dark") === true;
     panel.addClass(dark ? "theme-dark" : "theme-light", "finenotes-x-themed-menu");
     this.stripMore = panel;
-    this.moreButton?.addClass("is-active");
-    this.moreButton?.setAttribute("aria-expanded", "true");
-    if (docked) this.applyPosition();
+    anchor.addClass("is-active");
+    anchor.setAttribute("aria-expanded", "true");
+    this.applyPosition();
     const add = (
       label: string,
       icon: string,
@@ -1935,19 +1945,6 @@ export class Toolbar {
       : panel;
     for (const item of folded)
       add(item.label, item.icon, (button) => item.run(button), true, shortcuts);
-    const rect = anchor.getBoundingClientRect();
-    const win = doc.defaultView;
-    const width = win?.innerWidth ?? 800,
-      height = win?.innerHeight ?? 600;
-    const vertical = getComputedStyle(this.barEl).flexDirection === "column";
-    panel.setCssStyles({ maxHeight: `${Math.max(80, height - 20)}px` });
-    const panelWidth = panel.offsetWidth || 300;
-    const panelHeight = panel.offsetHeight;
-    const preferredLeft = vertical ? rect.left - panelWidth - 10 : rect.right - panelWidth;
-    panel.setCssStyles({
-      left: `${Math.max(10, Math.min(preferredLeft, width - panelWidth - 10))}px`,
-      top: `${Math.max(10, Math.min(vertical ? rect.top : rect.bottom + 8, height - panelHeight - 10))}px`,
-    });
     const outside = (event: Event): void => {
       if (!panel.contains(event.target as Node) && !anchor.contains(event.target as Node))
         this.closeStripMore();
@@ -2034,124 +2031,8 @@ export class Toolbar {
     this.setPenColor(color);
   }
 
-  /** The main ruler button toggles it; its separate caret opens settings. */
-  private tapRuler(anchor: HTMLElement): void {
-    const button = this.rulerButton;
-    if (!button) return;
-    if (button.hasClass("is-active")) {
-      this.toggleRulerPopover(anchor);
-      return;
-    }
-    const active = this.callbacks.onRuler?.() ?? false;
-    button.toggleClass("is-active", active);
-    button.setAttribute("aria-pressed", String(active));
-    if (!active && this.popoverKind === "ruler") this.closePopover();
-  }
-
-  private toggleRulerPopover(anchor: HTMLElement): void {
-    if (this.popoverKind === "ruler") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("ruler", anchor);
-    body.createEl("h3", { cls: "finenotes-x-ruler-settings-title", text: "Ruler" });
-    const hide = body.createEl("button", {
-      cls: "finenotes-x-icon-action",
-      attr: { "aria-label": "Hide ruler", title: "Hide ruler" },
-    });
-    iconOrText(hide, "eye-off", "Hide ruler");
-    hide.addEventListener("click", () => {
-      const active = this.callbacks.onRuler?.() ?? false;
-      this.setRulerActive(active);
-      if (!active) this.closePopover();
-    });
-
-    const choice = <T extends string>(
-      label: string,
-      values: readonly T[],
-      current: T,
-      name: (value: T) => string,
-      change: (value: T) => void,
-    ): void => {
-      const row = body.createDiv({ cls: "finenotes-x-ruler-setting" });
-      row.createSpan({ text: label });
-      const select = row.createEl("select", { attr: { "aria-label": label } });
-      for (const value of values) {
-        const option = select.createEl("option", { text: name(value), value });
-        option.selected = value === current;
-      }
-      select.addEventListener("change", () => change(select.value as T));
-    };
-    const apply = (patch: Partial<RulerSettings>): void => {
-      this.rulerSettings = parseRulerSettings({ ...this.rulerSettings, ...patch });
-      this.callbacks.onRulerSettings?.(this.rulerSettings);
-    };
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Ruler type" });
-    const types = body.createDiv({ cls: "finenotes-x-ruler-types" });
-    for (const kind of ["ruler", "triangle", "protractor"] as const) {
-      const card = types.createEl("button", {
-        cls: "finenotes-x-ruler-type clickable-icon",
-        attr: { "aria-label": RULER_KIND_LABELS[kind], title: RULER_KIND_LABELS[kind] },
-      });
-      card.append(rulerGlyph(kind));
-      card.toggleClass("is-active", kind === this.rulerSettings.kind);
-      card.setAttribute("aria-pressed", String(kind === this.rulerSettings.kind));
-      card.addEventListener("click", () => {
-        apply({ kind });
-        for (const button of Array.from(types.querySelectorAll("button"))) {
-          button.toggleClass("is-active", button === card);
-          button.setAttribute("aria-pressed", String(button === card));
-        }
-      });
-    }
-    choice<RulerTheme>(
-      "Theme",
-      ["clear", "light", "dark", "school"],
-      this.rulerSettings.theme,
-      (theme) => theme[0].toUpperCase() + theme.slice(1),
-      (theme) => apply({ theme }),
-    );
-    choice<RulerUnit>(
-      "Units",
-      ["cm", "inch"],
-      this.rulerSettings.unit,
-      (unit) => (unit === "cm" ? "Centimetres" : "Inches"),
-      (unit) => apply({ unit }),
-    );
-    body.createDiv({
-      cls: "finenotes-x-popover-label",
-      text: "Pinch to resize. Triangle markings use centimetres.",
-    });
-
-    const snapRow = body.createDiv({ cls: "finenotes-x-ruler-setting" });
-    snapRow.createSpan({ text: "Snapping" });
-    const snap = snapRow.createEl("select", { attr: { "aria-label": "Degree snapping" } });
-    const snapOptions: ReadonlyArray<[RulerDegreeSnap, string]> = [
-      ["off", "Off"],
-      [5, "Every 5°"],
-      [15, "Every 15°"],
-      [30, "Every 30°"],
-      [45, "Every 45°"],
-    ];
-    for (const [value, label] of snapOptions) {
-      const option = snap.createEl("option", { text: label, value: String(value) });
-      option.selected = value === this.rulerSettings.degreeSnap;
-    }
-    snap.addEventListener("change", () => {
-      const value = snap.value === "off" ? "off" : Number(snap.value);
-      apply({ degreeSnap: value as RulerDegreeSnap });
-    });
-
-    this.keepPopoverInside(anchor);
-  }
-
-  setRulerSettings(settings: RulerSettings): void {
-    this.rulerSettings = parseRulerSettings(settings);
-  }
-
   setRulerActive(active: boolean): void {
-    this.rulerButton?.toggleClass("is-active", active);
-    this.rulerButton?.setAttribute("aria-pressed", String(active));
+    this.setActionActive("ruler", active);
   }
 
   /**
@@ -2387,9 +2268,10 @@ export class Toolbar {
     icon: string,
     label: string,
     handler: ((button: HTMLButtonElement) => void) | undefined,
+    tool?: ActiveTool,
   ): HTMLButtonElement {
     const button = this.barButton(parent, icon, label, handler);
-    this.fold(rank, button, icon, label, handler);
+    this.fold(rank, button, icon, label, handler, tool);
     return button;
   }
 
@@ -2502,7 +2384,7 @@ export class Toolbar {
         child.remove();
     }
     button.removeClass("finenotes-x-icon-fallback");
-    const glyph = lassoGlyph(mode, 22);
+    const glyph = lassoGraphic(activeDocument, mode, 22);
     // Less margin than the card's, so it is as large as the icons beside it.
     glyph.setAttribute("viewBox", "2.5 2.5 27 27");
     button.prepend(glyph);
@@ -2569,14 +2451,6 @@ export class Toolbar {
       this.syncActive();
       return;
     }
-    if (
-      tool === "select" &&
-      current === "select" &&
-      !this.optionsEl?.hasClass("is-intelligent-strip")
-    ) {
-      this.toggleLassoPopover(button);
-      return;
-    }
     this.closePopover();
     if (tool === current && !leavingFavorite) {
       this.optionsVisible = !this.optionsVisible;
@@ -2641,7 +2515,6 @@ export class Toolbar {
     this.colorSwatches.clear();
     this.widthButtons.clear();
     this.penTypeButtons.clear();
-    this.eraserSizeButtons.clear();
     this.shapeButtons.clear();
 
     // A text box being edited shows the text options whatever the tool is:
@@ -2665,16 +2538,12 @@ export class Toolbar {
           if (this.activeSavedPen < 0) this.buildPenOptions();
           break;
         case "eraser":
-          this.buildEraserOptions();
-          break;
         case "select":
-          this.buildSelectOptions();
+        case "laser":
+          this.intelligentCollapsed = true;
           break;
         case "shape":
           this.buildShapeOptions();
-          break;
-        case "laser":
-          this.buildLaserOptions();
           break;
       }
     }
@@ -2734,7 +2603,7 @@ export class Toolbar {
           const pins = wheelPins(this.callbacks.favoritePins?.());
           pins[slot] = locked ? null : color;
           this.callbacks.onFavoritePins?.(pins);
-          this.buildOptions();
+          this.buildOptions(this.expansionParents.length > 0);
         }, 650);
       });
       for (const event of ["pointerup", "pointercancel", "pointerleave"])
@@ -2801,7 +2670,7 @@ export class Toolbar {
     auto.addEventListener("click", () => {
       this.state.penAutoShape = !on;
       this.callbacks.onPenAutoShapeChange?.(!on);
-      this.buildOptions();
+      this.buildOptions(this.expansionParents.length > 0);
     });
 
     // The saved pens, as Write and GoodNotes keep favourites (FineNotes#24),
@@ -2838,7 +2707,7 @@ export class Toolbar {
     this.state.color = color;
     this.callbacks.onColorChange(color);
     this.keepPenInk();
-    this.buildOptions();
+    this.buildOptions(this.expansionParents.length > 0);
     this.syncActive();
   }
 
@@ -2944,13 +2813,6 @@ export class Toolbar {
     swatch.setAttr("aria-label", color);
     swatch.addEventListener("click", onPick);
     return swatch;
-  }
-
-  /** The laser has nothing to set: the pill says what it is and that nothing it draws stays. */
-  private buildLaserOptions(): void {
-    const note = this.optionsEl.createDiv({ cls: "finenotes-x-laser-note" });
-    iconOrText(note.createSpan({ cls: "finenotes-x-laser-note-icon" }), "pointer", "");
-    note.createSpan({ text: "Laser pointer (L): its trail fades and is never saved" });
   }
 
   /**
@@ -3062,64 +2924,6 @@ export class Toolbar {
     return this.activeSavedPen >= 0;
   }
 
-  private activateEraser(mode: EraserMode, anchor?: HTMLElement): void {
-    if (this.state.tool === "eraser" && eraserModeFor(this.state) === mode) {
-      if (anchor && this.optionsEl.contains(anchor)) {
-        this.beginNestedExpansion(anchor);
-        this.intelligentCollapsed = false;
-        this.buildOptions(true);
-        this.syncActive();
-        return;
-      }
-      this.optionsVisible = !this.optionsVisible;
-      if (this.optionsVisible && anchor) this.expansion.open(anchor);
-      this.showOptions(this.optionsVisible);
-      return;
-    }
-    this.state.eraserMode = mode;
-    this.state.tool = "eraser";
-    this.callbacks.onEraserChange?.(mode, eraserSizeFor(this.state));
-    this.callbacks.onToolChange("eraser");
-    this.optionsVisible = false;
-    this.intelligentCollapsed = true;
-    this.buildOptions();
-    this.syncActive();
-  }
-
-  private buildEraserOptions(): void {
-    // Sizes, drawn as eraser footprints of increasing diameter: the presets,
-    // with a size set on the slider in place of the nearest one. The chevron
-    // opens the slider, as the pen's widths do.
-    for (const size of quickEraserSizes(eraserSizeFor(this.state))) {
-      const button = this.optionsEl.createEl("button", { cls: "finenotes-x-erasersize" });
-      button.append(eraserSizeGlyph(size));
-      button.setAttribute("aria-label", `Eraser size ${formatMm(size)}`);
-      button.addEventListener("click", () => {
-        this.setEraserSize(size);
-        this.syncActive();
-      });
-      this.eraserSizeButtons.set(size, button);
-    }
-    this.chevron("Eraser size", (anchor) => this.toggleEraserSizeList(anchor));
-
-    // What it erases: GoodNotes' "Erase highlighter only", and "pen only".
-    this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-    const filter = eraserFilterFor(this.state);
-    const filterButton = this.optionsEl.createEl("button", {
-      cls: "finenotes-x-erasermode finenotes-x-eraserfilter",
-    });
-    const filterIcon = filterButton.createSpan({ cls: "finenotes-x-erasermode-icon" });
-    const icon =
-      filter === "highlighter" ? "highlighter" : filter === "pen" ? "pen-line" : "layers";
-    iconOrText(filterIcon, icon, ERASER_FILTER_LABELS[filter]);
-    filterButton.createSpan({ text: ERASER_FILTER_LABELS[filter] });
-    const filterCaret = filterButton.createSpan({ cls: "finenotes-x-erasermode-caret" });
-    iconOrText(filterCaret, "chevron-down", "");
-    filterButton.toggleClass("is-filtered", filter !== "all");
-    filterButton.setAttribute("aria-label", `Eraser erases: ${ERASER_FILTER_LABELS[filter]}`);
-    filterButton.addEventListener("click", () => this.toggleEraserFilterList(filterButton));
-  }
-
   private buildShapeOptions(): void {
     // The connectors apart from the closed shapes, and the table on its own.
     // (Auto-shape is the pen's switch now, not a mode here.)
@@ -3170,7 +2974,7 @@ export class Toolbar {
       this.toggleColorPopover("shape-color", button, color, (picked) => {
         this.state.shapeColor = picked;
         this.callbacks.onShapeColorChange?.(picked);
-        this.buildOptions();
+        this.buildOptions(this.expansionParents.length > 0);
       }),
     );
 
@@ -3359,63 +3163,6 @@ export class Toolbar {
   }
 
   /**
-   * The lasso has no options pill, as in GoodNotes: its type and what it
-   * picks up live in the popover its tier-1 button opens (the chevron on the
-   * button says so), and an empty pill hides itself.
-   */
-  private buildSelectOptions(): void {
-    this.renderLassoOptions(this.optionsEl);
-  }
-
-  /**
-   * GoodNotes' "Lasso Tool" popover, from a screenshot Joost supplied
-   * (2026-09-22): the lasso type as two cards, then a switch per kind of
-   * element the lasso picks up. It hangs from the lasso button with an arrow.
-   */
-  private toggleLassoPopover(anchor: HTMLElement): void {
-    if (this.popoverKind === "lasso") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("lasso", anchor);
-    this.popover?.addClass("is-lasso-popover");
-    this.popover?.addClass("has-arrow");
-    body.addClass("finenotes-x-lasso-popover");
-    this.popoverRender = () => {
-      body.empty();
-      this.renderLassoOptions(body);
-    };
-    this.popoverRender();
-    this.keepPopoverInside(anchor);
-  }
-
-  private renderLassoOptions(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-title", text: "Lasso tool" });
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Lasso type" });
-    const types = body.createDiv({ cls: "finenotes-x-lasso-types" });
-    const mode = lassoModeFor(this.state);
-    for (const option of [...LASSO_MODES].reverse()) {
-      // Rectangular first, as GoodNotes lays them out.
-      const card = types.createEl("button", { cls: "finenotes-x-lasso-type clickable-icon" });
-      card.append(lassoGlyph(option));
-      card.createSpan({ cls: "finenotes-x-lasso-type-label", text: LASSO_MODE_LABELS[option] });
-      card.toggleClass("is-active", option === mode);
-      card.setAttribute("aria-pressed", String(option === mode));
-      card.addEventListener("click", () => {
-        this.state.lassoMode = option;
-        this.saveLasso();
-        this.drawLassoIcon();
-        if (body === this.optionsEl) this.buildOptions();
-        else this.popoverRender?.();
-      });
-    }
-  }
-
-  private saveLasso(): void {
-    this.callbacks.onLassoChange?.(lassoModeFor(this.state), lassoFilterFor(this.state));
-  }
-
-  /**
    * One row of a switch list: the label, and an iOS-style switch on the
    * right. The whole row is the control, 44 px tall, so a finger finds it.
    */
@@ -3544,7 +3291,7 @@ export class Toolbar {
     const pin = this.textControl("is-pin", "Pin Text tool", () => {
       this.state.textPinned = !pinned;
       this.saveTextTool();
-      this.buildOptions();
+      this.buildOptions(this.expansionParents.length > 0);
     });
     // Labelled, as GoodNotes has it; a pane too narrow for the whole pill
     // (fitTextPill) drops the label and keeps the icon.
@@ -3604,8 +3351,12 @@ export class Toolbar {
     if (this.textTarget) this.textTarget = withTextStyle(this.textTarget, patch);
     this.callbacks.onTextStyle?.(patch);
     this.saveTextTool();
-    this.buildOptions();
-    this.popoverRender?.();
+    if (this.popoverKind?.startsWith("text-") && this.expansionParents.length) {
+      this.refreshTextOptionsOnClose = true;
+      this.popoverRender?.();
+    } else {
+      this.buildOptions(this.expansionParents.length > 0);
+    }
   }
 
   private saveTextTool(): void {
@@ -3980,7 +3731,7 @@ export class Toolbar {
     this.state.pressureEnabled = pressure;
     this.callbacks.onPressureToggle(pressure);
     this.callbacks.onPenTypeChange?.(spec);
-    this.buildOptions();
+    this.buildOptions(this.expansionParents.length > 0);
     this.syncActive();
   }
 
@@ -4093,7 +3844,7 @@ export class Toolbar {
     };
     // After a preset or a reset, the pill's quick widths are rebuilt around it.
     const settle = (): void => {
-      this.buildOptions();
+      this.buildOptions(this.expansionParents.length > 0);
       this.syncActive();
     };
     for (const width of this.widths) {
@@ -4149,122 +3900,6 @@ export class Toolbar {
     this.state.size = width;
     this.callbacks.onSizeChange(width);
     this.keepPenInk();
-  }
-
-  /**
-   * The eraser's size: a readout, a reset, a slider from a fine tip to a wide
-   * band, and the presets, laid out like the pen's "Stroke width".
-   */
-  private toggleEraserSizeList(anchor: HTMLElement): void {
-    if (this.popoverKind === "eraser-size") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("eraser-size", anchor);
-    body.addClass("finenotes-x-width-popover");
-    const head = body.createDiv({ cls: "finenotes-x-width-head" });
-    head.createDiv({ cls: "finenotes-x-popover-label", text: "Eraser size" });
-    const readout = head.createSpan({ cls: "finenotes-x-width-readout" });
-    const reset = head.createEl("button", {
-      cls: "finenotes-x-width-reset clickable-icon",
-      attr: { "aria-label": "Reset eraser size", title: "Reset eraser size" },
-    });
-    iconOrText(reset, "rotate-ccw", "Reset");
-    const slider = body.createDiv({ cls: "finenotes-x-width-slider" });
-    const range = slider.createEl("input", {
-      cls: "finenotes-x-width-range",
-      type: "range",
-      attr: { "aria-label": "Eraser size" },
-    });
-    const stops = eraserStops();
-    range.min = "0";
-    range.max = String(stops.length - 1);
-    range.step = "1";
-    const preview = eraserPreview(body);
-    const row = body.createDiv({ cls: "finenotes-x-sizes" });
-    const presets = new Map<number, HTMLElement>();
-    // The readout, the thumb, the preview and the presets always show the live size.
-    const show = (): void => {
-      const size = eraserSizeFor(this.state);
-      readout.setText(formatMm(size));
-      range.value = String(nearestStop(stops, size));
-      syncRangeFill(range);
-      markChosen(presets, size);
-      preview(size * this.previewScales().eraser);
-    };
-    const pick = (size: number): void => {
-      this.setEraserSize(size);
-      show();
-    };
-    // The pill's quick sizes are rebuilt around a new size once it is chosen.
-    const settle = (): void => {
-      this.buildOptions();
-      this.syncActive();
-    };
-    for (const size of ERASER_SIZES) {
-      const preset = row.createEl("button", { cls: "finenotes-x-erasersize" });
-      preset.append(eraserSizeGlyph(size));
-      preset.setAttribute("aria-label", `Eraser size ${formatMm(size)}`);
-      preset.setAttribute("title", formatMm(size));
-      preset.addEventListener("click", () => {
-        pick(size);
-        this.closePopover();
-        settle();
-      });
-      presets.set(size, preset);
-    }
-    // Live while dragging; the pill follows once the thumb is let go.
-    range.addEventListener("input", () =>
-      pick(stops[Number(range.value)] ?? eraserSizeFor(this.state)),
-    );
-    range.addEventListener("change", settle);
-    reset.addEventListener("click", () => {
-      pick(DEFAULT_ERASER_SIZE);
-      settle();
-    });
-    show();
-  }
-
-  /** A new eraser size, from a quick size, a preset, the slider or a reset. */
-  private setEraserSize(size: number): void {
-    const clamped = clampEraserSize(size);
-    this.state.eraserSize = clamped;
-    this.callbacks.onEraserChange?.(eraserModeFor(this.state), clamped);
-  }
-
-  /**
-   * "Erase highlighter only" and "Erase pen only", as switches: at most one
-   * is on, so turning one on turns the other off. Both off erases all ink.
-   */
-  private toggleEraserFilterList(anchor: HTMLElement): void {
-    if (this.popoverKind === "eraser-filter") {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover("eraser-filter", anchor);
-    body.addClass("finenotes-x-eraser-filter");
-    const set = (filter: EraserFilter): void => {
-      this.state.eraserFilter = filter;
-      this.callbacks.onEraserFilterChange?.(filter);
-      this.buildOptions();
-      this.popoverRender?.();
-    };
-    this.popoverRender = () => {
-      body.empty();
-      body.createDiv({ cls: "finenotes-x-popover-label", text: "What the eraser erases" });
-      const list = body.createDiv({ cls: "finenotes-x-switch-list" });
-      const filter = eraserFilterFor(this.state);
-      this.switchRow(list, "Erase highlighter only", filter === "highlighter", (on) =>
-        set(on ? "highlighter" : "all"),
-      );
-      this.switchRow(list, "Erase pen only", filter === "pen", (on) => set(on ? "pen" : "all"));
-      body.createDiv({
-        cls: "finenotes-x-popover-hint",
-        text: "Pictures and text boxes are never erased.",
-      });
-    };
-    this.popoverRender();
-    this.keepPopoverInside(anchor);
   }
 
   private togglePenTypeList(anchor: HTMLElement): void {
@@ -4482,10 +4117,12 @@ export class Toolbar {
       this.closeExpansionLevel();
     }
     const nested = this.optionsEl.contains(anchor);
-    if (nested) this.beginNestedExpansion(anchor);
-    else this.closeAllExpansions();
-    if (this.optionsEl.hasClass("is-intelligent-strip")) {
-      if (!nested) this.expansion.open(anchor);
+    const plugin =
+      kind.startsWith("plugin:") || kind.startsWith("submenu-") || kind === "page-actions";
+    if (!nested) this.closeAllExpansions();
+    if (nested || plugin) this.beginNestedExpansion(anchor, plugin);
+    if (this.isExpansionPanel()) {
+      if (!nested && !plugin) this.expansion.open(anchor);
       this.setIntelligentVisible(true);
       this.optionsEl.scrollTop = 0;
       const panel = this.optionsEl.createDiv({ cls: "finenotes-x-popover is-strip-detail" });
@@ -4495,7 +4132,10 @@ export class Toolbar {
         attr: { "aria-label": "Back to tools", title: "Back to tools" },
       });
       iconOrText(back, "arrow-left", "←");
-      back.addEventListener("click", () => this.closePopover());
+      back.addEventListener("click", (event) => {
+        const trigger = this.closePopover();
+        if (event.detail === 0) trigger?.focus();
+      });
       const body = panel.createDiv({ cls: "finenotes-x-popover-body" });
       this.popover = panel;
       this.popoverKind = kind;
@@ -4549,7 +4189,17 @@ export class Toolbar {
     return body;
   }
 
-  private closePopover(): void {
+  private closePopover(): HTMLElement | null {
+    const trigger = this.popoverTrigger;
+    const parent = this.expansionParents.at(-1);
+    const wrapper = trigger?.parentElement;
+    const triggerIndex =
+      parent && wrapper?.parentElement === parent.optionsEl
+        ? Array.from(parent.optionsEl.children).indexOf(wrapper)
+        : -1;
+    const refreshTextOptions =
+      this.refreshTextOptionsOnClose && this.popoverKind?.startsWith("text-");
+    if (refreshTextOptions) this.refreshTextOptionsOnClose = false;
     const hideRulerTools = this.popoverKind === "ruler";
     const pluginClosed = this.pluginPopoverClosed;
     this.pluginPopoverClosed = null;
@@ -4574,13 +4224,19 @@ export class Toolbar {
     this.popover = null;
     this.popoverKind = null;
     this.popoverRender = null;
-    if (
-      (root || hideRulerTools || hideExternalTools || pluginClosed) &&
-      this.optionsEl.hasClass("is-intelligent-strip")
-    )
+    if ((root || hideRulerTools || hideExternalTools || pluginClosed) && this.isExpansionPanel())
       this.setIntelligentVisible(false);
+    let restoredTrigger = trigger;
+    if (refreshTextOptions && parent && this.optionsEl === parent.optionsEl) {
+      this.buildOptions(true);
+      restoredTrigger =
+        triggerIndex >= 0
+          ? ((this.optionsEl.children[triggerIndex] as HTMLElement | undefined) ?? null)
+          : null;
+    }
     // Last, once the popover is gone: the plugin side may close it again.
     pluginClosed?.();
+    return restoredTrigger;
   }
 
   /**
@@ -4713,10 +4369,12 @@ export class Toolbar {
       event.stopPropagation();
       const trigger = this.popoverTrigger;
       const owner = this.expansion.activeAnchor;
-      if (this.popover) this.closePopover();
+      let restored: HTMLElement | null = null;
+      if (this.popover) restored = this.closePopover();
       else if (this.stripMore) this.closeStripMore();
       else this.setIntelligentVisible(false);
-      if (trigger?.isConnected) trigger.focus();
+      if (restored?.isConnected) restored.focus();
+      else if (trigger?.isConnected) trigger.focus();
       else if (owner?.isConnected) owner.focus();
     };
     // Capture phase: the drawing surface handles its own input below us.
@@ -4761,7 +4419,7 @@ export class Toolbar {
   }
 
   private placePill(): void {
-    if (this.optionsEl.hasClass("is-intelligent-strip")) {
+    if (this.isExpansionPanel()) {
       this.expansion.place();
       return;
     }
@@ -4895,7 +4553,7 @@ export class Toolbar {
    * `width: max-content` and inline `left` take over when the glide ends.
    */
   private morphPill(before: PillBox | null, durationMs: number, fresh: boolean): void {
-    if (this.optionsEl.hasClass("is-intelligent-strip")) return;
+    if (this.isExpansionPanel()) return;
     if (!before || prefersReducedMotion()) return;
     const after = this.pillBox();
     if (!after) return;
@@ -4956,8 +4614,15 @@ export class Toolbar {
     this.applyPosition();
   }
 
+  private isExpansionPanel(): boolean {
+    return (
+      this.optionsEl.hasClass("is-intelligent-strip") ||
+      this.optionsEl.hasClass("is-plugin-expansion")
+    );
+  }
+
   private showOptions(visible: boolean): void {
-    if (this.optionsEl.hasClass("is-intelligent-strip")) {
+    if (this.isExpansionPanel()) {
       this.setIntelligentVisible(visible);
       return;
     }
@@ -5241,12 +4906,12 @@ export class Toolbar {
     this.placeIndicator(favoriteActive ? null : tool, from);
     markChosen(this.colorSwatches, state.color);
     markChosen(this.widthButtons, state.size);
-    markChosen(this.eraserSizeButtons, eraserSizeFor(state));
     markChosen(this.penTypeButtons, this.activePenType().id);
     markChosen(this.shapeButtons, shapeModeFor(state), true);
     for (const [id, button] of this.itemButtons) {
-      if (isPluginToolbarItem(id)) {
-        const active = this.callbacks.pluginItemActive?.(id) ?? false;
+      const pluginId = isPluginToolbarItem(id) ? id : RESERVED_TOOLBAR_ALIASES[id];
+      if (pluginId) {
+        const active = this.callbacks.pluginItemActive?.(pluginId) ?? false;
         button.toggleClass("is-active", active);
         if (active) button.setAttribute("aria-pressed", "true");
         else button.removeAttribute("aria-pressed");
@@ -5393,72 +5058,6 @@ function shapeGlyph(mode: ShapeMode): SVGElement {
 }
 
 /**
- * A lasso type card's picture, after GoodNotes': a dashed square for the
- * rectangular lasso, a dashed freehand blob for the freehand one. The lasso
- * tool's own button draws the same picture for the type in use.
- */
-function rulerGlyph(kind: RulerKind, size = 44): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 48 32");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(Math.round((size * 2) / 3)));
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("fill-opacity", "0.13");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.6");
-  svg.setAttribute("stroke-linejoin", "round");
-  const outline = activeDocument.createElementNS(SVG_NS, "path");
-  if (kind === "triangle") outline.setAttribute("d", "M3 28h42L45 4zM15 24h22L37 11z");
-  else if (kind === "protractor") {
-    outline.setAttribute("d", "M3 28a21 21 0 0 1 42 0H3zm10 0a11 11 0 0 1 22 0");
-  } else outline.setAttribute("d", "M3 10h42v13H3zM9 10v6m6-6v4m6-4v6m6-6v4m6-4v6m6-6v4");
-  svg.append(outline);
-  return svg;
-}
-
-function lassoGlyph(mode: LassoMode, size = 30): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 32 32");
-  svg.setAttribute("width", String(size));
-  svg.setAttribute("height", String(size));
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "2");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  if (mode !== "single") svg.setAttribute("stroke-dasharray", "4 3.2");
-  const shape = activeDocument.createElementNS(SVG_NS, mode === "rect" ? "rect" : "path");
-  if (mode === "single") {
-    shape.setAttribute("d", "M8 4 24 18l-7 1 4 7-4 2-4-7-5 5z");
-    shape.setAttribute("fill", "currentColor");
-    shape.setAttribute("fill-opacity", "0.18");
-  } else if (mode === "lines") {
-    // The staircase a text selection makes over three lines.
-    shape.setAttribute("d", "M14 7h13v12h-9v6H5V13h9z");
-    shape.setAttribute("fill", "currentColor");
-    shape.setAttribute("fill-opacity", "0.25");
-  } else if (mode === "rect") {
-    for (const [key, value] of Object.entries({
-      x: "5",
-      y: "5",
-      width: "22",
-      height: "22",
-      rx: "4",
-    })) {
-      shape.setAttribute(key, value);
-    }
-  } else {
-    shape.setAttribute("d", "M8 7c5-4 14-3 18 1s2 9-2 12-3 6-8 6-11-4-11-9 0-7 3-10z");
-    shape.setAttribute("fill", "currentColor");
-    shape.setAttribute("fill-opacity", "0.25");
-  }
-  svg.append(shape);
-  return svg;
-}
-
-/**
  * A strip of paper under the width slider with a sample stroke on it in the
  * pen's own character (`sampleStroke`, the width buttons' shapes drawn
  * large), at the width it will be on the page now. The SVG has no viewBox,
@@ -5498,39 +5097,6 @@ function strokePreview(
     // White ink would vanish on white paper: show it on dark paper instead.
     strip.toggleClass("is-light-ink", sameColor(color, "#ffffff"));
   };
-}
-
-/**
- * A strip of paper under the eraser slider with the eraser's footprint on
- * it, at the size it erases on screen. A size larger than the strip is cut
- * at its edges, which still reads as large. Returns the redraw function.
- */
-function eraserPreview(parent: HTMLElement): (screenDiameter: number) => void {
-  const strip = parent.createDiv({ cls: "finenotes-x-size-preview" });
-  strip.setAttribute("aria-hidden", "true");
-  const ring = strip.createDiv({ cls: "finenotes-x-size-preview-eraser" });
-  return (screenDiameter) => {
-    const d = `${Math.max(2, screenDiameter).toFixed(1)}px`;
-    ring.setCssStyles({ width: d, height: d });
-  };
-}
-
-/** An eraser-size control: a hollow circle whose diameter grows with the size. */
-function eraserSizeGlyph(size: number): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 28 28");
-  svg.setAttribute("width", "28");
-  svg.setAttribute("height", "28");
-  svg.setAttribute("aria-hidden", "true");
-  const circle = activeDocument.createElementNS(SVG_NS, "circle");
-  circle.setAttribute("cx", "14");
-  circle.setAttribute("cy", "14");
-  circle.setAttribute("r", eraserGlyphRadius(size).toFixed(2));
-  circle.setAttribute("fill", "none");
-  circle.setAttribute("stroke", "currentColor");
-  circle.setAttribute("stroke-width", "1.5");
-  svg.append(circle);
-  return svg;
 }
 
 /**

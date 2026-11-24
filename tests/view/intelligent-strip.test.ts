@@ -1,8 +1,10 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 vi.mock("obsidian", () => import("../fakes/obsidian"));
 import { FakeEl } from "../fakes/obsidian";
+import type { Control } from "../../src/sdk";
 const { Toolbar } = await import("../../src/view/toolbar");
 const { PageSidebar } = await import("../../src/view/page-sidebar");
+const { renderControls } = await import("../../src/ui/plugin-dialog");
 afterEach(() => vi.unstubAllGlobals());
 
 class Element extends FakeEl {
@@ -10,12 +12,19 @@ class Element extends FakeEl {
     defaultView: null,
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
+    createElementNS: (_namespace: string, tag: string) => new FakeEl(tag),
   };
   get isConnected(): boolean {
     return this.parentElement !== null;
   }
-  override createEl(tag: string, info?: string | { cls?: string; text?: string }): Element {
+  override createEl(
+    tag: string,
+    info?: string | { cls?: string; text?: string; attr?: Record<string, string> },
+  ): Element {
     const child = new Element(tag, info);
+    if (typeof info === "object" && info.attr) {
+      for (const [name, value] of Object.entries(info.attr)) child.setAttribute(name, value);
+    }
     this.append(child);
     return child;
   }
@@ -36,6 +45,10 @@ class Element extends FakeEl {
     return { top: 0, bottom: 600, left: 0, right: 800, width: 800, height: 600 };
   }
   removeEventListener(): void {}
+  querySelectorAll(selector: string): FakeEl[] {
+    if (selector === "button") return this.children.filter((child) => child.tag === "button");
+    return [];
+  }
   getAttribute(name: string): string | null {
     return this.attrs[name] ?? null;
   }
@@ -129,6 +142,9 @@ describe("Intelligent Strip", () => {
       },
     ];
     toolbar.toggleStripMore(more);
+    const moreExpansion = toolbar.optionsEl;
+    expect(moreExpansion.hasClass("is-plugin-expansion")).toBe(true);
+    expect(toolbar.expansion.activeAnchor).toBe(more);
     const menu = toolbar.stripMore;
     const button = menu.find("finenotes-x-strip-menu-action")!;
     button.dispatch("click");
@@ -137,11 +153,12 @@ describe("Intelligent Strip", () => {
     expect(toolbar.expansionParents.at(-1)?.stripMore).toBe(menu);
     expect(menu.contains(button)).toBe(true);
     toolbar.closePopover();
-    expect(toolbar.optionsEl).toBe(root);
+    expect(toolbar.optionsEl).toBe(moreExpansion);
     expect(toolbar.stripMore).toBe(menu);
     expect(menu.contains(button)).toBe(true);
     expect(closed).toHaveBeenCalledOnce();
     toolbar.closeStripMore();
+    expect(toolbar.optionsEl).toBe(root);
   });
   it("passes the overflow button to a non-foldable toolbar action", () => {
     vi.stubGlobal("getComputedStyle", () => ({ flexDirection: "row" }));
@@ -165,6 +182,186 @@ describe("Intelligent Strip", () => {
     expect(run).toHaveBeenCalledWith(button);
     expect(toolbar.stripMore).toBeNull();
   });
+  it("moves More to a different invoking control and toggles only the same control", () => {
+    const { host, root, toolbar } = make();
+    const bar = host.createDiv();
+    const first = bar.createEl("button");
+    const second = bar.createEl("button");
+    toolbar.barEl = bar;
+    toolbar.moreButton = first;
+    toolbar.callbacks = {};
+    toolbar.stripItems = [];
+    toolbar.foldedItems = () => [];
+    toolbar.toggleStripMore(first);
+    expect(toolbar.expansion.activeAnchor).toBe(first);
+    expect(first.hasClass("is-active")).toBe(true);
+    toolbar.toggleStripMore(second);
+    expect(toolbar.expansion.activeAnchor).toBe(second);
+    expect(first.hasClass("is-active")).toBe(false);
+    expect(second.hasClass("is-active")).toBe(true);
+    expect(toolbar.stripMore).not.toBeNull();
+    toolbar.toggleStripMore(second);
+    expect(toolbar.stripMore).toBeNull();
+    expect(second.hasClass("is-active")).toBe(false);
+    expect(toolbar.optionsEl).toBe(root);
+  });
+  it("runs the migrated bookmark action from More and preserves its availability", () => {
+    vi.stubGlobal("getComputedStyle", () => ({ flexDirection: "row" }));
+    const { host, toolbar } = make();
+    const bar = host.createDiv();
+    const more = bar.createEl("button");
+    const source = new Element("button");
+    const run = vi.fn();
+    let enabled = false;
+    toolbar.barEl = bar;
+    toolbar.moreButton = more;
+    toolbar.callbacks = { stripActionEnabled: () => enabled };
+    toolbar.stripItems = [{ id: "bookmark-page", visible: true, group: "more" }];
+    toolbar.foldable = [{ button: source, run }];
+    toolbar.foldedItems = () => [];
+    toolbar.itemButtons.set("bookmark-page", source);
+    toolbar.toggleStripMore(more);
+    expect(toolbar.stripMore.find("finenotes-x-strip-menu-action")!.disabled).toBe(true);
+    toolbar.closeStripMore();
+
+    enabled = true;
+    toolbar.toggleStripMore(more);
+    const button = toolbar.stripMore.find("finenotes-x-strip-menu-action")!;
+    expect(button.disabled).toBe(false);
+    button.dispatch("click");
+    expect(run).toHaveBeenCalledWith(button);
+    expect(toolbar.stripMore).toBeNull();
+  });
+  it("uses the accessory item as the anchor and opens its caret only while active", () => {
+    const { host, toolbar } = make();
+    const bar = host.createEl("div");
+    let active = false;
+    const anchors: unknown[] = [];
+    toolbar.barEl = bar;
+    toolbar.practice = false;
+    toolbar.beyondWriting = [];
+    toolbar.callbacks = {
+      pluginItems: () => [
+        {
+          id: "ruler/button",
+          legacyToolbarId: "ruler",
+          label: "Ruler",
+          icon: "ruler",
+          hasOptions: true,
+          hideInPractice: true,
+        },
+      ],
+      pluginItemActive: () => active,
+      onPluginItem: () => anchors.push(toolbar.pluginActionAnchor),
+    };
+    toolbar.foldButton = (
+      _parent: unknown,
+      _rank: number,
+      _icon: string,
+      _label: string,
+      handler: (button: Element) => void,
+    ) => {
+      const button = Object.assign(bar.createEl("button"), { dataset: {} });
+      button.addEventListener("click", () => handler(button));
+      return button;
+    };
+    toolbar.buildPluginItems();
+    const button = toolbar.itemButtons.get("ruler") as Element;
+    const caret = button.find("finenotes-x-accessory-caret")!;
+    caret.dispatch("click");
+    expect(anchors).toEqual([]);
+    button.dispatch("click");
+    expect(anchors).toEqual([button]);
+    active = true;
+    caret.dispatch("click");
+    expect(anchors).toEqual([button, button]);
+    expect(toolbar.pluginActionAnchor).toBeNull();
+    expect(toolbar.beyondWriting).toContain(button);
+  });
+  it("uses a selectable plugin's toolbar slot as the existing selection tool", () => {
+    const { host, toolbar } = make();
+    const bar = host.createEl("div");
+    const run = vi.fn();
+    toolbar.barEl = bar;
+    toolbar.practice = false;
+    toolbar.beyondWriting = [];
+    toolbar.toolButtons = new Map();
+    toolbar.callbacks = {
+      pluginItems: () => [
+        {
+          id: "selection/button",
+          legacyToolbarId: "select",
+          label: "Select (V)",
+          icon: "lasso",
+          hasOptions: true,
+          selectable: true,
+          hideInPractice: true,
+        },
+      ],
+      onPluginItem: run,
+    };
+    toolbar.foldButton = (
+      _parent: unknown,
+      _rank: number,
+      _icon: string,
+      _label: string,
+      handler: (button: Element) => void,
+      tool: string,
+    ) => {
+      expect(tool).toBe("select");
+      const button = Object.assign(bar.createEl("button"), { dataset: {} });
+      button.addEventListener("click", () => handler(button));
+      return button;
+    };
+
+    toolbar.buildPluginItems();
+    const button = toolbar.itemButtons.get("select") as Element;
+    expect(toolbar.toolButtons.get("select")).toBe(button);
+    expect(button.hasClass("has-caret")).toBe(true);
+    expect(toolbar.beyondWriting).toContain(button);
+    button.dispatch("click");
+    expect(run).toHaveBeenCalledWith("selection/button");
+  });
+  it("keeps the laser tool's original caret-free toolbar appearance", () => {
+    const { host, toolbar } = make();
+    const bar = host.createEl("div");
+    const run = vi.fn();
+    toolbar.barEl = bar;
+    toolbar.practice = false;
+    toolbar.beyondWriting = [];
+    toolbar.toolButtons = new Map();
+    toolbar.callbacks = {
+      pluginItems: () => [
+        {
+          id: "laser/button",
+          legacyToolbarId: "laser",
+          label: "Laser pointer (L)",
+          icon: "pointer",
+          hasOptions: true,
+          selectable: true,
+          showCaret: false,
+        },
+      ],
+      onPluginItem: run,
+    };
+    toolbar.barButton = (
+      _parent: unknown,
+      _icon: string,
+      _label: string,
+      handler: (button: Element) => void,
+    ) => {
+      const button = Object.assign(bar.createEl("button"), { dataset: {} });
+      button.addEventListener("click", () => handler(button));
+      return button;
+    };
+    toolbar.buildPluginItems();
+    const button = toolbar.itemButtons.get("laser") as Element;
+    expect(toolbar.toolButtons.get("laser")).toBe(button);
+    expect(button.hasClass("has-caret")).toBe(false);
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    button.dispatch("click");
+    expect(run).toHaveBeenCalledWith("laser/button");
+  });
   it("anchors a plugin menu to its custom submenu item and restores the submenu", () => {
     const { host, toolbar } = make();
     const anchor = host.createEl("button");
@@ -184,6 +381,7 @@ describe("Intelligent Strip", () => {
       },
     ];
     toolbar.toggleCustomSubmenu({ key: "custom", name: "Custom" }, anchor);
+    expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
     const parent = toolbar.popover;
     const button = parent.find("finenotes-x-tool")!;
     button.dispatch("click");
@@ -209,11 +407,14 @@ describe("Intelligent Strip", () => {
       single: false,
       callbacks: {
         onPageAction,
+        pageActions: () => [],
         onPageMenu: (anchor: HTMLElement, entries: unknown[]) =>
           toolbar.openActionMenu(anchor, entries),
       },
     });
     sidebar.showMenu(0, more);
+    expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
+    expect(toolbar.expansion.activeAnchor).toBe(more);
     const menu = toolbar.popover;
     const addBefore = menu
       .findAll("finenotes-x-strip-menu-action")
@@ -233,7 +434,41 @@ describe("Intelligent Strip", () => {
       doc: { pages: [{ backdrop: { kind: "plain" }, bookmarked: true, title: "Title" }] },
       fixed: false,
       single: false,
-      callbacks: { onPageMenu: show },
+      callbacks: {
+        onPageMenu: show,
+        pageActions: () => [
+          {
+            id: "page-bookmarks/sidebar",
+            label: "Remove bookmark",
+            icon: "bookmark-minus",
+            run: vi.fn(),
+          },
+          {
+            id: "page-order/up",
+            section: "after-template",
+            label: "Move up",
+            icon: "arrow-up",
+            disabled: true,
+            run: vi.fn(),
+          },
+          {
+            id: "page-contents/remove",
+            section: "contents",
+            label: "Remove from contents",
+            icon: "list-x",
+            run: vi.fn(),
+          },
+          {
+            id: "page-structure/delete",
+            section: "destructive",
+            label: "Delete page",
+            icon: "trash-2",
+            warning: true,
+            disabled: true,
+            run: vi.fn(),
+          },
+        ],
+      },
     });
     sidebar.showMenu(0, new Element("button"));
     const entries = show.mock.calls[0][1] as Array<{ label?: string; disabled?: boolean }>;
@@ -261,6 +496,40 @@ describe("Intelligent Strip", () => {
     toolbar.setIntelligentVisible(false);
     expect(toolbar.optionsEl).toBe(root);
     expect(root.children).toEqual([button]);
+  });
+  it("keeps the parent menu open when a nested pen colour changes", () => {
+    const { root, toolbar } = make();
+    const button = root.createEl("button");
+    toolbar.state = { tool: "pen", color: "#000000", size: 1 };
+    toolbar.activeSavedPen = -1;
+    toolbar.favoriteHoldTimer = null;
+    toolbar.textTarget = null;
+    toolbar.callbacks = { onColorChange: vi.fn() };
+    toolbar.quickColors = () => [];
+    toolbar.reservedColors = () => [];
+    toolbar.keepPenInk = vi.fn();
+    toolbar.pillBox = () => null;
+    toolbar.stopPillMorph = vi.fn();
+    toolbar.morphPill = vi.fn();
+    toolbar.syncActive = vi.fn();
+    toolbar.colorSwatches = new Map();
+    toolbar.widthButtons = new Map();
+    toolbar.penTypeButtons = new Map();
+    toolbar.eraserSizeButtons = new Map();
+    toolbar.shapeButtons = new Map();
+    toolbar.buildPenOptions = () => toolbar.optionsEl.createEl("button", { text: "Pen options" });
+    toolbar.beginNestedExpansion(button);
+    toolbar.intelligentCollapsed = false;
+    toolbar.setPenColor("#ff0000");
+
+    expect(toolbar.state.color).toBe("#ff0000");
+    expect(toolbar.expansionParents).toHaveLength(1);
+    expect(root.contains(button)).toBe(true);
+    expect(toolbar.expansion.activeAnchor).toBe(button);
+    expect(toolbar.optionsEl.children.some((child: FakeEl) => child.text === "Pen options")).toBe(
+      true,
+    );
+    toolbar.closeAllExpansions();
   });
   it.each(["standalone toolbar", "page", "sidebar"])(
     "anchors an external menu to its invoking %s control",
@@ -290,6 +559,75 @@ describe("Intelligent Strip", () => {
     expect(toolbar.expansionParents).toHaveLength(0);
     expect(toolbar.popover).toBeNull();
   });
+  it("anchors SDK submenus to their own control and disposes each level", () => {
+    const { host, toolbar } = make();
+    const anchor = host.createEl("button");
+    const closed = vi.fn();
+    const childClosed = vi.fn();
+    toolbar.pluginActionAnchor = anchor;
+    const root = toolbar.openPluginPopover("example/menu", "Plugin", closed);
+    toolbar.pluginActionAnchor = null;
+    expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
+    expect(toolbar.optionsEl.hasClass("is-intelligent-strip")).toBe(false);
+    const childAnchor = root.createEl("button");
+    const child = toolbar.openPluginSubmenu("example/menu", childAnchor, "More", childClosed);
+
+    expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
+    expect(toolbar.optionsEl.hasClass("is-intelligent-strip")).toBe(false);
+    expect(root.attrs.role).toBe("dialog");
+    expect(root.attrs["aria-label"]).toBe("Plugin");
+    expect(child.attrs.role).toBe("dialog");
+    expect(child.attrs["aria-label"]).toBe("More");
+    expect(toolbar.expansion.activeAnchor).toBe(childAnchor);
+    toolbar.closePluginPopover("example/menu", root);
+    expect(childClosed).toHaveBeenCalledOnce();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(toolbar.popover).toBeNull();
+    expect(host.contains(child)).toBe(false);
+  });
+  it("toggles an SDK submenu without closing its parent", () => {
+    const { host, toolbar } = make();
+    const anchor = host.createEl("button");
+    const childClosed = vi.fn();
+    toolbar.pluginActionAnchor = anchor;
+    const root = toolbar.openPluginPopover("example/menu", "Plugin", vi.fn());
+    toolbar.pluginActionAnchor = null;
+    const childAnchor = root.createEl("button");
+    toolbar.openPluginSubmenu("example/menu", childAnchor, "More", childClosed);
+
+    expect(toolbar.openPluginSubmenu("example/menu", childAnchor, "More", vi.fn())).toBeNull();
+    expect(childClosed).toHaveBeenCalledOnce();
+    expect(toolbar.popover.contains(root)).toBe(true);
+    toolbar.closePluginPopover("example/menu", root);
+  });
+  it("returns keyboard focus to the invoking control when an SDK menu closes", () => {
+    const { host, toolbar } = make();
+    const anchor = Object.assign(host.createEl("button"), { focus: vi.fn() });
+    const closed = vi.fn();
+    toolbar.pluginActionAnchor = anchor;
+    toolbar.openPluginPopover("example/menu", "Plugin", closed);
+
+    toolbar.popover.find("finenotes-x-strip-back")!.dispatch("click", { detail: 0 });
+
+    expect(anchor.focus).toHaveBeenCalledOnce();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(toolbar.expansionParents).toHaveLength(0);
+  });
+  it("closes a plugin menu and its descendants when its root is activated again", () => {
+    const { host, toolbar } = make();
+    const anchor = host.createEl("button");
+    const closed = vi.fn();
+    const childClosed = vi.fn();
+    toolbar.pluginActionAnchor = anchor;
+    const root = toolbar.openPluginPopover("example/menu", "Plugin", closed);
+    toolbar.openPluginSubmenu("example/menu", root.createEl("button"), "More", childClosed);
+
+    expect(toolbar.openPluginPopover("example/menu", "Plugin", vi.fn())).toBeNull();
+    expect(childClosed).toHaveBeenCalledOnce();
+    expect(closed).toHaveBeenCalledOnce();
+    expect(toolbar.expansionParents).toHaveLength(0);
+    expect(toolbar.popover).toBeNull();
+  });
   it("offers Back for stickers opened from another menu", () => {
     const { root, toolbar } = make();
     const anchor = root.createEl("button");
@@ -300,6 +638,174 @@ describe("Intelligent Strip", () => {
     back.dispatch("click");
     expect(toolbar.optionsEl).toBe(root);
     expect(dispose).toHaveBeenCalledOnce();
+  });
+  it("keeps plugin filter switches open and updates their invoking control", () => {
+    const { host, toolbar } = make();
+    const anchor = host.createEl("button");
+    toolbar.pluginActionAnchor = anchor;
+    const body = toolbar.openPluginPopover("eraser/standard", "Eraser", vi.fn());
+    let value = "all";
+    const controls: Control[] = [
+      {
+        kind: "switch-menu",
+        id: "filter",
+        label: "Eraser erases",
+        heading: "What the eraser erases",
+        fallback: { id: "all", label: "All ink", icon: "layers" },
+        choices: [
+          {
+            id: "highlighter",
+            label: "Erase highlighter only",
+            currentLabel: "Highlighter only",
+            icon: "highlighter",
+          },
+          { id: "pen", label: "Erase pen only", currentLabel: "Pen only", icon: "pen-line" },
+        ],
+        read: () => value,
+        change: (next) => {
+          value = next;
+        },
+      },
+    ];
+    const render = (parent: HTMLElement, items: readonly Control[]): void => {
+      renderControls(parent, items, {
+        app: {} as never,
+        owner: {} as never,
+        guard: (callback) => callback,
+        openSubmenu: (button, title, children) => {
+          const nested = toolbar.openPluginSubmenu("eraser/standard", button, title, vi.fn());
+          if (nested) render(nested, children);
+        },
+      });
+    };
+    render(body, controls);
+    const button = body.find("finenotes-x-eraserfilter");
+    const label = button.find("finenotes-x-eraserfilter-label");
+    button.dispatch("click");
+    const popover = toolbar.popover;
+    const highlighter = popover.findAll("finenotes-x-switch-row")[0];
+    highlighter.dispatch("click");
+
+    expect(value).toBe("highlighter");
+    expect(toolbar.popover).toBe(popover);
+    expect(toolbar.expansion.activeAnchor).toBe(button);
+    expect(label.text).toBe("Highlighter only");
+    expect(button.attrs["aria-label"]).toBe("Eraser erases: Highlighter only");
+    expect(popover.findAll("finenotes-x-switch-row")[0].hasClass("is-on")).toBe(true);
+    popover.findAll("finenotes-x-switch-row")[1].dispatch("click");
+    expect(value).toBe("pen");
+    expect(label.text).toBe("Pen only");
+    expect(popover.findAll("finenotes-x-switch-row")[0].hasClass("is-on")).toBe(false);
+    expect(popover.findAll("finenotes-x-switch-row")[1].hasClass("is-on")).toBe(true);
+    popover.findAll("finenotes-x-switch-row")[1].dispatch("click");
+    expect(value).toBe("all");
+    toolbar.closePopover();
+  });
+  it("anchors the size slider to its control and keeps presets, preview and reset in sync", () => {
+    const { host, toolbar } = make();
+    const anchor = host.createEl("button");
+    toolbar.pluginActionAnchor = anchor;
+    const body = toolbar.openPluginPopover("eraser/standard", "Eraser", vi.fn());
+    let size = 24;
+    const controls: Control[] = [
+      {
+        kind: "size-picker",
+        id: "size",
+        label: "Eraser size",
+        read: () => ({
+          value: size,
+          quick: [10, 24, 48],
+          presets: [10, 24, 48],
+          stops: [10, 24, 48],
+          defaultValue: 24,
+          previewScale: 2,
+        }),
+        format: (value) => `${value} px`,
+        change: (value) => {
+          size = value;
+        },
+      },
+    ];
+    const render = (parent: HTMLElement, items: readonly Control[]): void => {
+      renderControls(parent, items, {
+        app: {} as never,
+        owner: {} as never,
+        guard: (callback) => callback,
+        close: () => toolbar.closePluginPopover("eraser/standard", parent),
+        openSubmenu: (button, title, children) => {
+          const nested = toolbar.openPluginSubmenu("eraser/standard", button, title, vi.fn());
+          if (nested) render(nested, children);
+        },
+      });
+    };
+    render(body, controls);
+    const button = body.find("finenotes-x-chevron");
+    button.dispatch("click");
+    expect(toolbar.expansion.activeAnchor).toBe(button);
+    const popover = toolbar.popover;
+    const range = popover.find("finenotes-x-width-range");
+    range.value = "2";
+    range.dispatch("input");
+    expect(size).toBe(48);
+    expect(popover.find("finenotes-x-width-readout").text).toBe("48 px");
+    expect(popover.find("finenotes-x-size-preview-eraser").style.width).toBe("96.0px");
+    expect(body.findAll("finenotes-x-erasersize")[2].hasClass("is-active")).toBe(true);
+    popover.find("finenotes-x-width-reset").dispatch("click");
+    expect(size).toBe(24);
+    popover.findAll("finenotes-x-erasersize")[0].dispatch("click");
+    expect(size).toBe(10);
+    expect(toolbar.popover).not.toBe(popover);
+  });
+  it("keeps text formatting open for multiple changes and restores its refreshed control", () => {
+    const { root, toolbar } = make();
+    const anchor = root.createEl("button");
+    const changes = vi.fn();
+    toolbar.state = { tool: "text" };
+    toolbar.textTarget = null;
+    toolbar.callbacks = { onTextStyle: changes };
+    toolbar.buildOptions = vi.fn(() => {
+      toolbar.optionsEl.empty();
+      toolbar.optionsEl.createEl("button", { text: "Format" });
+    });
+    toolbar.toggleTextPopover("format", anchor, (body: HTMLElement) =>
+      toolbar.renderTextFormat(body),
+    );
+    const popover = toolbar.popover;
+    popover.find("is-bold")!.dispatch("click");
+    popover.find("is-italic")!.dispatch("click");
+
+    expect(changes).toHaveBeenCalledTimes(2);
+    expect(toolbar.state.textStyle).toMatchObject({ bold: true, italic: true });
+    expect(toolbar.popover).toBe(popover);
+    expect(toolbar.buildOptions).not.toHaveBeenCalled();
+    const restored = toolbar.closePopover();
+    expect(toolbar.optionsEl).toBe(root);
+    expect(toolbar.buildOptions).toHaveBeenCalledWith(true);
+    expect(restored).toBe(root.children[0]);
+  });
+  it("restores keyboard focus to the refreshed text control on Escape", () => {
+    const { host, root, toolbar } = make();
+    const anchor = root.createEl("button");
+    const focus = vi.fn();
+    toolbar.state = { tool: "text" };
+    toolbar.textTarget = null;
+    toolbar.callbacks = {};
+    toolbar.disposers = [];
+    toolbar.buildOptions = vi.fn(() => {
+      toolbar.optionsEl.empty();
+      Object.assign(toolbar.optionsEl.createEl("button"), { focus });
+    });
+    toolbar.installDismiss();
+    toolbar.toggleTextPopover("format", anchor, (body: HTMLElement) =>
+      toolbar.renderTextFormat(body),
+    );
+    toolbar.popover.find("is-bold")!.dispatch("click");
+
+    toolbar.popover.dispatch("keydown", { key: "Escape" });
+
+    expect(toolbar.optionsEl).toBe(root);
+    expect(focus).toHaveBeenCalledOnce();
+    expect(host.contains(root)).toBe(true);
   });
   it("hides pen tools after the ruler options close", () => {
     const { root, toolbar } = make();

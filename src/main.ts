@@ -174,6 +174,12 @@ import type { TextStyle } from "./model/text-style";
 import { errorMessage } from "./util/errors";
 import { PluginHost, type PluginProblem } from "./plugin-host/host";
 import { CommandRegistry } from "./plugin-host/commands";
+import { documentProvider } from "./plugin-host/document";
+import { rulerProvider } from "./plugin-host/ruler";
+import { selectionProvider } from "./plugin-host/selection";
+import { nativeToolProvider } from "./plugin-host/native-tools";
+import { eraserProvider } from "./plugin-host/eraser";
+import { PageActionRegistry } from "./plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { LayerRegistry } from "./plugin-host/layers";
 import { pluginDataOf, storageProvider } from "./plugin-host/storage";
@@ -268,6 +274,12 @@ export default class GoodObsidianPlugin extends Plugin {
   readonly pluginLayers = new LayerRegistry();
   /** The open notebook views by the handle plugins know them by. */
   private readonly pluginViews = new Map<ViewHandle, InkView>();
+  readonly pluginPageActions = new PageActionRegistry(
+    (view, epoch, index) => this.pluginViews.get(view)?.pluginPageAt(view, epoch, index) ?? null,
+    (message) => new Notice(message),
+    (view, epoch, index, section) =>
+      this.pluginViews.get(view)?.pluginSectionAt(view, epoch, index, section) ?? null,
+  );
   private readonly openPluginOptions: ToolPorts["openOptions"] = (options) => {
     const view = this.pluginViews.get(options.view);
     if (view) return view.openPluginOptions(options);
@@ -597,6 +609,123 @@ export default class GoodObsidianPlugin extends Plugin {
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
         commands: this.pluginCommands.provider,
+        document: documentProvider({
+          currentPage: (view, epoch) =>
+            this.pluginViews.get(view)?.currentPluginPage(view, epoch) ?? null,
+          setPageBookmark: (view, epoch, page, bookmarked) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.setPluginPageBookmark(view, epoch, page, bookmarked)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          copyPageLink: (view, epoch, page) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.copyPluginPageLink(view, epoch, page)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          setPageTab: (view, epoch, page, tabbed) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.setPluginPageTab(view, epoch, page, tabbed)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          clearPage: (view, epoch, page) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.clearPluginPage(view, epoch, page)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          movePage: (view, epoch, page, direction) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.movePluginPage(view, epoch, page, direction)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          duplicatePage: (view, epoch, page) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.duplicatePluginPage(view, epoch, page)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          deletePage: (view, epoch, page) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.deletePluginPage(view, epoch, page)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          assertPageEditable: (view, epoch, page) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.assertPluginPageEditable(view, epoch, page)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          setPageTitle: (view, epoch, page, title) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.setPluginPageTitle(view, epoch, page, title)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+          setSectionTitle: (view, epoch, page, section, title) => {
+            const notebook = this.pluginViews.get(view);
+            return notebook
+              ? notebook.setPluginSectionTitle(view, epoch, page, section, title)
+              : { code: "InvalidInput", message: "The notebook view no longer exists." };
+          },
+        }),
+        ruler: rulerProvider({
+          read: (view) => this.pluginViews.get(view)?.readPluginRuler() ?? null,
+          setVisible: (view, visible) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No ruler in this view");
+            notebook.setPluginRulerVisible(visible);
+          },
+          configure: (view, settings) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No ruler in this view");
+            notebook.configurePluginRuler(settings);
+          },
+        }),
+        nativeTools: nativeToolProvider({
+          active: (view, tool) =>
+            this.pluginViews.get(view)?.isPluginNativeToolActive(tool) ?? null,
+          select: (view, tool) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No tools in this view");
+            notebook.selectPluginNativeTool(tool);
+          },
+          release: (view, tool) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No tools in this view");
+            notebook.releasePluginNativeTool(tool);
+          },
+        }),
+        selection: selectionProvider({
+          read: (view) => this.pluginViews.get(view)?.readPluginSelectionMode() ?? null,
+          setMode: (view, mode) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No selection tool in this view");
+            notebook.setPluginSelectionMode(mode);
+          },
+        }),
+        eraser: eraserProvider({
+          read: (view) => this.pluginViews.get(view)?.readPluginEraser() ?? null,
+          setMode: (view, mode) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No eraser in this view");
+            notebook.setPluginEraserMode(mode);
+          },
+          setSize: (view, size) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No eraser in this view");
+            notebook.setPluginEraserSize(size);
+          },
+          setFilter: (view, filter) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No eraser in this view");
+            notebook.setPluginEraserFilter(filter);
+          },
+        }),
         ui: uiProvider({
           toolbar: this.pluginToolbar,
           commands: this.pluginCommands,
@@ -604,6 +733,7 @@ export default class GoodObsidianPlugin extends Plugin {
           notice: (message) => new Notice(message),
           tools: this.pluginTools,
           openOptions: this.openPluginOptions,
+          pageActions: this.pluginPageActions,
         }),
         storage: storageProvider({
           read: (pluginId, key) => this.settings.pluginData?.[pluginId]?.[key],
@@ -733,9 +863,6 @@ export default class GoodObsidianPlugin extends Plugin {
       view.importPdf(true),
     );
     this.notebookCommand("search-notebook", "Search this notebook…", (view) => view.openSearch());
-    this.notebookCommand("copy-page-link", "Copy link to current page", (view) =>
-      view.copyPageLink(),
-    );
     this.notebookCommand("copy-highlighted-text", "Copy highlighted text on this page", (view) =>
       view.copyHighlightedText(),
     );

@@ -54,21 +54,63 @@ saved positions remain unchanged.
 The current presentation has these consumers, all requiring a parity
 comparison before its removal:
 
-| Consumer                  | Current presentation and behavior to retain                                                                                                    |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pen and highlighter       | Colour hue/swatches, held favourites, theme ink, pen types, widths, auto-shape, saved pens, stabilization and gestures.                        |
-| Eraser                    | Size presets and slider, erase filter and all existing eraser modes.                                                                           |
-| Shapes and tables         | Shapes and connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                                                 |
-| Selection                 | Lasso modes and selection options.                                                                                                             |
-| Laser                     | Informational explanation that the trail fades and is not saved.                                                                               |
-| Text                      | Presets, colour, size, font, formatting, alignment, spacing, lists, fill, border, pin and delete; preserve text-box focus and undo behavior.   |
-| Ruler                     | Ruler options and existing settings.                                                                                                           |
-| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested Back behavior.                                                    |
-| AI and math symbols       | Embedded menus, action availability and cleanup; math-symbol placement and practice actions. The calculator currently opens a separate window. |
-| Add page and cover        | Embedded template and cover pickers; these can originate from page/sidebar controls, not only toolbar buttons.                                 |
-| Stickers and sticky notes | Embedded pickers, insertion and sticker favourites.                                                                                            |
-| Image and PDF             | Embedded source menus and insertion callbacks.                                                                                                 |
-| Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                              |
+| Consumer                  | Current presentation and behavior to retain                                                                                                     |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pen and highlighter       | Colour hue/swatches, held favourites, theme ink, pen types, widths, auto-shape, saved pens, stabilization and gestures.                         |
+| Eraser                    | The bundled eraser plugin supplies all three modes, quick sizes, slider, reset, presets and erase filters; host retains editing and settings.   |
+| Shapes and tables         | Shapes and connectors, colour, fill/line/corners/arrowhead style, table dimensions and header.                                                  |
+| Selection                 | The bundled selection plugin supplies the four existing lasso mode cards; hit testing, selection operations and settings remain host-owned.     |
+| Laser                     | The bundled laser plugin supplies the informational note; the host retains the fading, unsaved trail and input.                                 |
+| Text                      | Presets, colour, size, font, formatting, alignment, spacing, lists, fill, border, pin and delete; preserve text-box focus and undo behavior.    |
+| Ruler                     | The bundled ruler plugin supplies type, theme, unit, snapping and hide controls; its host-owned instrument retains gestures and saved settings. |
+| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested Back behavior.                                                     |
+| AI and math symbols       | Embedded menus, action availability and cleanup; math-symbol placement and practice actions. The calculator currently opens a separate window.  |
+| Add page and cover        | Embedded template and cover pickers; these can originate from page/sidebar controls, not only toolbar buttons.                                  |
+| Stickers and sticky notes | Embedded pickers, insertion and sticker favourites.                                                                                             |
+| Image and PDF             | Embedded source menus and insertion callbacks.                                                                                                  |
+| Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                               |
+
+M4.5b remains incomplete: production pen, shape, text,
+and external picker definitions still live in the toolbar or view, not
+in plugins registered through the SDK. Their attached panels still depend on
+the Intelligent Strip markup and styling. In particular, the SDK does not yet
+provide production text-editing commands, the existing pen state
+operations, or the specialized controls needed to reproduce these menus.
+Replacing them with the reference plugins or generic controls would lose
+features. M4.5c cannot remove those dependencies until equivalent public
+contracts and feature-parity tests exist.
+
+The current-page bookmark entry in More and the sidebar's bookmark action and
+ribbon are provided by the `page-bookmarks` plugin through the public document
+service, with the saved toolbar ID retained. Sidebar actions resolve an opaque
+page identity when opened and refuse stale documents or changed page positions.
+The `page-links` plugin contributes both current-page and sidebar copy-link
+actions, including in protected notebooks. The `page-tabs` plugin contributes
+the sidebar's undoable add/remove tab action, and `page-clearing` contributes
+the existing clear-strokes action. Clearing targets the page object, even
+when stored page IDs repeat. `page-order` and `page-structure` contribute
+the existing move, duplicate and delete actions through undoable document
+operations. `page-contents` owns page-title and heading actions and uses the host's
+existing contents dialog, with view-bound cleanup; the Contents tab's entry controls
+open their actions at the invoking control. Heading handles identify the original
+heading object and are rechecked before editing. Other page actions remain in the
+existing implementation; this is not a
+migration of the whole page menu.
+
+The toolbar owns the pen/highlighter, shape/table,
+text, custom submenu and More implementations. The ruler plugin supplies its
+menu through the SDK; the host retains the existing instrument implementation.
+SDK menus mount on their own expansion surface rather than the persistent
+Intelligent Strip, but still share its detail markup and styling. The lasso mode
+cards and laser note are also plugin-defined; their gestures and actions remain in the host.
+The eraser plugin supplies its mode entries and size/filter menus through the
+public SDK; erasing, undo and persisted settings remain host-owned.
+The view owns the AI,
+math-symbol, add-page, cover, sticker, sticky-note and image/PDF integrations.
+The reference pen uses the SDK but is mounted through the same toolbar
+presentation. `floating-window.ts` also detects the legacy strip class to
+disable window dragging and resizing when embedded; removing that dependency
+requires preserving its embedded behavior.
 
 The toolbar also owns collapse/reopen on tool selection, keyboard-fit behavior,
 active/hover/disabled states, press feedback, dismissal on drawing, theme and

@@ -26,7 +26,7 @@ interface OpenDialog {
 }
 
 /** Fake Obsidian palette, dialogs and notices around the real registries. */
-function harness(definitions: PluginDefinition[]) {
+function harness(definitions: PluginDefinition[], closeDialogImmediately = false) {
   const palette = new Map<string, PaletteCommand>();
   const port: CommandPort = {
     add: (command) => {
@@ -43,6 +43,7 @@ function harness(definitions: PluginDefinition[]) {
     open: ({ title, controls, closed }) => {
       const dialog: OpenDialog = { title, controls, closed, disposed: false };
       dialogs.push(dialog);
+      if (closeDialogImmediately) closed();
       return { dispose: () => void (dialog.disposed = true) };
     },
   };
@@ -252,15 +253,18 @@ describe("toolbar items", () => {
 });
 
 describe("dialogs", () => {
-  async function withDialogPlugin() {
+  async function withDialogPlugin(closeDialogImmediately = false) {
     let context!: PluginContext;
     let view!: ViewContext;
-    const h = harness([
-      plugin("demo", (c) => {
-        context = c;
-        c.onView((v) => void (view = v));
-      }),
-    ]);
+    const h = harness(
+      [
+        plugin("demo", (c) => {
+          context = c;
+          c.onView((v) => void (view = v));
+        }),
+      ],
+      closeDialogImmediately,
+    );
     h.host.openView("v1", "doc-1");
     await h.host.start();
     return { h, ui: () => context.service("ui"), view: () => view };
@@ -288,6 +292,16 @@ describe("dialogs", () => {
     ui().openDialog(null, "Title", []);
     expect(h.host.liveResourceCount()).toBe(before + 1);
     h.dialogs[0]!.closed();
+    expect(h.host.liveResourceCount()).toBe(before);
+  });
+
+  it("does not retain a dialog closed while opening", async () => {
+    const { h, ui } = await withDialogPlugin(true);
+    const before = h.host.liveResourceCount();
+    const handle = ui().openDialog(null, "Title", []);
+    expect(h.dialogs[0]!.disposed).toBe(true);
+    expect(h.host.liveResourceCount()).toBe(before);
+    handle.dispose();
     expect(h.host.liveResourceCount()).toBe(before);
   });
 

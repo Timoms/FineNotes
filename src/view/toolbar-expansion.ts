@@ -1,3 +1,9 @@
+import { keyboardHeight } from "./keyboard";
+
+const KEYBOARD_WATCH_MS = 250;
+const TYPING_FIELD =
+  'textarea, input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="email"], input[type="tel"], input[type="password"]';
+
 /**
  * Mount one toolbar panel with the control that opened it. The control keeps
  * its identity and listeners while the wrapper participates in the layout.
@@ -7,7 +13,31 @@ export class ToolbarExpansion {
   private wrapper: HTMLElement | null = null;
   private observer: ResizeObserver | null = null;
   private contentObserver: MutationObserver | null = null;
+  private viewport: VisualViewport | null = null;
+  private keyboardWatch: number | null = null;
+  private keyboardFocused = false;
   private readonly onScroll = (): void => this.place();
+  private readonly onKeyboardTimer = (): void => {
+    this.place();
+    if (!this.keyboardFocused && keyboardHeight(this.panel.ownerDocument) === 0) {
+      this.stopKeyboardWatch();
+    }
+  };
+  private readonly onFocusIn = (event: FocusEvent): void => {
+    const target = event.target as HTMLElement | null;
+    const view = this.panel.ownerDocument.defaultView;
+    if (!view || !target?.matches(TYPING_FIELD)) return;
+    this.keyboardFocused = true;
+    if (this.keyboardWatch !== null) return;
+    this.keyboardWatch = view.setInterval(this.onKeyboardTimer, KEYBOARD_WATCH_MS);
+    this.place();
+  };
+  private readonly onFocusOut = (event: FocusEvent): void => {
+    const next = event.relatedTarget as HTMLElement | null;
+    if (next && this.panel.contains(next) && next.matches(TYPING_FIELD)) return;
+    this.keyboardFocused = false;
+    if (this.keyboardWatch !== null) this.onKeyboardTimer();
+  };
 
   constructor(
     private readonly host: HTMLElement,
@@ -52,6 +82,11 @@ export class ToolbarExpansion {
     this.anchor = anchor;
     this.wrapper = wrapper;
     this.host.addEventListener("scroll", this.onScroll, true);
+    this.viewport = view?.visualViewport ?? null;
+    this.viewport?.addEventListener("resize", this.onScroll);
+    this.viewport?.addEventListener("scroll", this.onScroll);
+    this.panel.addEventListener("focusin", this.onFocusIn);
+    this.panel.addEventListener("focusout", this.onFocusOut);
     anchor.setAttribute("aria-expanded", "true");
     this.place();
     if (typeof ResizeObserver === "function") {
@@ -76,6 +111,16 @@ export class ToolbarExpansion {
     const hostBounds = this.host.getBoundingClientRect();
     let { left, right, top, bottom } = hostBounds;
     const view = anchor.ownerDocument.defaultView;
+    const viewport = view?.visualViewport;
+    if (viewport) {
+      left = Math.max(left, viewport.offsetLeft);
+      right = Math.min(right, viewport.offsetLeft + viewport.width);
+      top = Math.max(top, viewport.offsetTop);
+      bottom = Math.min(bottom, viewport.offsetTop + viewport.height);
+    }
+    if (view && anchor.ownerDocument.body) {
+      bottom = Math.min(bottom, view.innerHeight - keyboardHeight(anchor.ownerDocument));
+    }
     for (
       let parent = wrapper.parentElement;
       parent && parent !== this.host;
@@ -119,6 +164,12 @@ export class ToolbarExpansion {
     this.wrapper = null;
     if (!anchor || !wrapper) return;
     this.host.removeEventListener("scroll", this.onScroll, true);
+    this.viewport?.removeEventListener("resize", this.onScroll);
+    this.viewport?.removeEventListener("scroll", this.onScroll);
+    this.viewport = null;
+    this.panel.removeEventListener("focusin", this.onFocusIn);
+    this.panel.removeEventListener("focusout", this.onFocusOut);
+    this.stopKeyboardWatch();
     this.observer?.disconnect();
     this.observer = null;
     this.contentObserver?.disconnect();
@@ -128,5 +179,12 @@ export class ToolbarExpansion {
     if (parent && anchor.parentElement === wrapper) parent.insertBefore(anchor, wrapper);
     this.host.append(this.panel);
     wrapper.remove();
+  }
+
+  private stopKeyboardWatch(): void {
+    if (this.keyboardWatch === null) return;
+    this.panel.ownerDocument.defaultView?.clearInterval(this.keyboardWatch);
+    this.keyboardWatch = null;
+    this.keyboardFocused = false;
   }
 }

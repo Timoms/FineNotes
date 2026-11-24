@@ -1,0 +1,210 @@
+import { describe, expect, it, vi } from "vitest";
+import { CommandRegistry } from "../../src/plugin-host/commands";
+import { PluginHost } from "../../src/plugin-host/host";
+import type { PluginSession } from "../../src/plugin-host/host";
+import { Scope } from "../../src/plugin-host/scope";
+import { selectionProvider } from "../../src/plugin-host/selection";
+import { nativeToolProvider } from "../../src/plugin-host/native-tools";
+import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
+import { selectionPlugin } from "../../src/plugins/selection";
+import type {
+  Control,
+  PluginDefinition,
+  SelectionMode,
+  SelectionService,
+  NativeToolService,
+  ViewContext,
+} from "../../src/sdk";
+
+describe("production selection plugin", () => {
+  it("selects the host tool and supplies all existing lasso modes", async () => {
+    let active = false;
+    let mode: SelectionMode = "freehand";
+    let controls: readonly Control[] = [];
+    const toolbar = new ToolbarRegistry();
+    const commands = new CommandRegistry({ add: () => {}, remove: () => {} }, () => "v");
+    const saveMode = vi.fn((_view: string, value: SelectionMode) => (mode = value));
+    const select = vi.fn(() => (active = true));
+    const release = vi.fn(() => (active = false));
+    const host = new PluginHost({
+      definitions: [selectionPlugin()],
+      services: {
+        selection: selectionProvider({
+          read: () => mode,
+          setMode: saveMode,
+        }),
+        nativeTools: nativeToolProvider({
+          active: () => active,
+          select,
+          release,
+        }),
+        ui: uiProvider({
+          toolbar,
+          commands,
+          dialogs: { open: () => ({ dispose: () => {} }) },
+          notice: () => {},
+          openOptions: (options) => {
+            controls = options.controls;
+            return { dispose: () => {} };
+          },
+        }),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    await host.start();
+    host.openView("v", "document");
+    const button = toolbar.get("selection/button")!;
+    expect(button.legacyToolbarId).toBe("select");
+    expect(button.hideInPractice).toBe(true);
+    button.run("v");
+    expect(select).toHaveBeenCalledOnce();
+    expect(active).toBe(true);
+    expect(controls).toHaveLength(0);
+    button.run("v");
+    const cards = controls[0];
+    if (cards?.kind !== "choice-cards") throw new Error("Missing lasso mode cards");
+    expect(cards.choices.map((choice) => choice.id)).toEqual([
+      "rect",
+      "freehand",
+      "lines",
+      "single",
+    ]);
+    expect(cards.read()).toBe("freehand");
+    cards.change("lines");
+    expect(saveMode).toHaveBeenCalledWith("v", "lines");
+    expect(cards.read()).toBe("lines");
+    host.changeViewDocument("v", "other");
+    expect(active).toBe(true);
+    expect(release).not.toHaveBeenCalled();
+    await host.disable("selection");
+    expect(toolbar.get("selection/button")).toBeUndefined();
+    expect(release).toHaveBeenCalledWith("v", "select");
+    expect(active).toBe(false);
+    await host.dispose();
+  });
+
+  it("rejects invalid modes and stale views before changing the host", async () => {
+    let service!: SelectionService;
+    let view!: ViewContext;
+    const setMode = vi.fn();
+    const plugin: PluginDefinition = {
+      manifest: {
+        id: "demo",
+        name: "Demo",
+        version: "1.0.0",
+        api: "^0.1.0",
+        capabilities: ["selection"],
+      },
+      create: () => ({
+        activate: (context) => {
+          service = context.service("selection");
+          context.onView((next) => {
+            view = next;
+          });
+        },
+      }),
+    };
+    const host = new PluginHost({
+      definitions: [plugin],
+      services: {
+        selection: selectionProvider({
+          read: () => "freehand",
+          setMode,
+        }),
+      },
+      report: () => {},
+    });
+    await host.start();
+    host.openView("v", "first");
+    // @ts-expect-error Runtime callers can still pass a value outside the public union.
+    expect(() => service.setMode(view, "invalid")).toThrow(
+      expect.objectContaining({ code: "InvalidInput" }),
+    );
+    const old = view;
+    host.changeViewDocument("v", "second");
+    expect(() => service.setMode(old, "rect")).toThrow(
+      expect.objectContaining({ code: "StaleContext" }),
+    );
+    expect(setMode).not.toHaveBeenCalled();
+    await host.dispose();
+  });
+
+  it("does not allow another plugin to take ownership of an active selection tool", async () => {
+    const services: NativeToolService[] = [];
+    const views: ViewContext[] = [];
+    const definitions: PluginDefinition[] = ["first", "second"].map((id) => ({
+      manifest: { id, name: id, version: "1.0.0", api: "^0.1.0", capabilities: ["nativeTools"] },
+      create: () => ({
+        activate: (context) => {
+          services.push(context.service("nativeTools"));
+          context.onView((view) => {
+            views.push(view);
+          });
+        },
+      }),
+    }));
+    const release = vi.fn();
+    const host = new PluginHost({
+      definitions,
+      services: {
+        nativeTools: nativeToolProvider({
+          active: () => true,
+          select: () => {},
+          release,
+        }),
+      },
+      report: () => {},
+    });
+    await host.start();
+    host.openView("v", "document");
+    services[0]!.own(views[0]!, "select");
+    expect(() => services[1]!.own(views[1]!, "select")).toThrow(
+      expect.objectContaining({ code: "DuplicateContribution" }),
+    );
+    await host.disable("second");
+    expect(release).not.toHaveBeenCalled();
+    await host.disable("first");
+    expect(release).toHaveBeenCalledOnce();
+    await host.dispose();
+  });
+
+  it("does not retain ownership or release a tool when acquiring its lifetime fails", () => {
+    const live = new Scope("second");
+    const ended = new Scope("first");
+    ended.dispose();
+    const view: ViewContext = {
+      id: "v",
+      document: "document",
+      documentEpoch: 1,
+      resources: live.asResources(),
+    };
+    const session = (id: string, viewResources: PluginSession["viewResources"]): PluginSession => ({
+      pluginId: id,
+      resources: live.asResources(),
+      contribute: (install) => install(),
+      guard: (callback) => callback,
+      isCurrent: () => true,
+      viewResources,
+      viewContext: () => view,
+    });
+    const release = vi.fn();
+    const provider = nativeToolProvider({ active: () => true, select: () => {}, release });
+    const unavailable = provider(
+      session("first", () => {
+        throw new Error("view lifetime unavailable");
+      }),
+    );
+    expect(() => unavailable.own(view, "select")).toThrow("view lifetime unavailable");
+    const expired = provider(session("first", () => ended.asResources()));
+    expect(() => expired.own(view, "select")).toThrow(
+      expect.objectContaining({ code: "StaleContext" }),
+    );
+    expect(release).not.toHaveBeenCalled();
+    const second = provider(session("second", () => live.asResources()));
+    expect(() => second.own(view, "select")).not.toThrow();
+    live.dispose();
+    expect(release).toHaveBeenCalledOnce();
+  });
+});

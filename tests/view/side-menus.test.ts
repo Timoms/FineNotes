@@ -65,26 +65,56 @@ describe("right-hand toolbar panels", () => {
     expect(toolbar.closePopover).toHaveBeenCalledOnce();
     expect(toolbar.closeStripMore).toHaveBeenCalledOnce();
   });
-  it("selects each eraser mode and keeps its options tucked until tapped again", () => {
-    const callbacks = { onEraserChange: vi.fn(), onToolChange: vi.fn() };
-    const toolbar = Object.assign(Object.create(Toolbar.prototype), {
-      state: { tool: "pen" },
-      callbacks,
-      buildOptions: vi.fn(),
-      syncActive: vi.fn(),
-    });
-    for (const mode of ["standard", "stroke", "ruled"]) {
-      toolbar.activateEraser(mode);
-      expect(toolbar.state.tool).toBe("eraser");
-      expect(toolbar.state.eraserMode).toBe(mode);
-      expect(toolbar.optionsVisible).toBe(false);
-      expect(callbacks.onToolChange).toHaveBeenLastCalledWith("eraser");
-    }
-    expect(toolbar.buildOptions).toHaveBeenCalledTimes(3);
-  });
 });
 
 describe("custom submenu actions", () => {
+  it("runs a migrated action from its existing layout id and unregisters it", () => {
+    const run = vi.fn();
+    const button = { dataset: {}, remove: vi.fn() };
+    let invoke: ((anchor: HTMLElement) => void) | undefined;
+    let items = [
+      {
+        id: "page-bookmarks/button",
+        legacyToolbarId: "bookmark-page",
+        icon: "bookmark",
+        label: "Toggle page bookmark",
+      },
+    ];
+    const toolbar = Object.assign(Object.create(Toolbar.prototype), {
+      barEl: {},
+      callbacks: { pluginItems: () => items, onPluginItem: run },
+      itemButtons: new Map(),
+      toolButtons: new Map(),
+      foldable: [{ button }],
+      beyondWriting: [],
+      foldButton: vi.fn(
+        (
+          _parent: unknown,
+          _rank: number,
+          _icon: string,
+          _label: string,
+          handler: typeof invoke,
+        ) => {
+          invoke = handler;
+          return button;
+        },
+      ),
+      setToolbarItems: vi.fn(),
+      syncActive: vi.fn(),
+    });
+    toolbar.buildPluginItems();
+    expect(toolbar.itemButtons.get("bookmark-page")).toBe(button);
+    const anchor = {} as HTMLElement;
+    invoke!(anchor);
+    expect(run).toHaveBeenCalledWith("page-bookmarks/button");
+    expect(toolbar.pluginActionAnchor).toBeNull();
+    items = [];
+    toolbar.refreshPluginItems();
+    expect(button.remove).toHaveBeenCalledOnce();
+    expect(toolbar.itemButtons.has("bookmark-page")).toBe(false);
+    expect(toolbar.foldable).toHaveLength(0);
+  });
+
   it("runs a stored action from its own submenu button and toggles the submenu closed", () => {
     interface MenuNode {
       click?: () => void;
@@ -142,8 +172,11 @@ describe("custom submenu actions", () => {
     expect(run).toHaveBeenCalledWith(nodes[0]);
     expect(source.click).not.toHaveBeenCalled();
     toolbar.popoverKind = "submenu-sub";
+    toolbar.popoverTrigger = anchor;
     toolbar.toggleCustomSubmenu(choice, anchor);
     expect(toolbar.openPopover).toHaveBeenCalledTimes(1);
     expect(toolbar.closePopover).toHaveBeenCalledTimes(2);
+    toolbar.toggleCustomSubmenu(choice, make());
+    expect(toolbar.openPopover).toHaveBeenCalledTimes(2);
   });
 });

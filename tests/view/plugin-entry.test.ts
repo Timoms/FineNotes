@@ -646,7 +646,6 @@ describe("notebook commands", () => {
   const simple: [string, string][] = [
     ["scan-document", "scanDocument"],
     ["search-notebook", "openSearch"],
-    ["copy-page-link", "copyPageLink"],
     ["export-pdf", "exportPdf"],
     ["toggle-text-layer", "toggleTextPanel"],
     ["fit-reset-view", "resetView"],
@@ -665,6 +664,33 @@ describe("notebook commands", () => {
     expect(spy).not.toHaveBeenCalled();
     run(id);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the page-link command and invokes the plugin for the active notebook", async () => {
+    await load();
+    expect(offered("copy-page-link")).toBe(false);
+    app.workspace.active = new MarkdownView();
+    expect(offered("copy-page-link")).toBe(false);
+    const copy = vi.fn(() => null);
+    const view = inkView({
+      currentPluginPage: () => ({
+        id: "page-1",
+        bookmarked: false,
+        canBookmark: true,
+        index: 0,
+        count: 2,
+        canReorder: true,
+        canDuplicate: true,
+        tabbed: false,
+        canTab: true,
+      }),
+      copyPluginPageLink: copy,
+    });
+    view.pluginView = plugin.openPluginView(view);
+    app.workspace.active = view;
+    expect(offered("copy-page-link")).toBe(true);
+    run("copy-page-link");
+    expect(copy).toHaveBeenCalledWith(view.pluginView, expect.any(Number), "page-1");
   });
 
   it("convert-to-notebook is offered only on a single page", async () => {

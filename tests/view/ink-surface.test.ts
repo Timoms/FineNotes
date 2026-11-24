@@ -257,6 +257,7 @@ interface KeyScene {
   rowFits?: boolean;
   /** Cmd/Ctrl + the key is taken by the clipboard. */
   clipboardTakes?: boolean;
+  unavailableTools?: string[];
 }
 
 interface Pressed {
@@ -284,7 +285,11 @@ function press(
     direction: scene.row ? "horizontal" : "vertical",
     scroller: { bounds: { minX: 0, minY: 0, maxX: 0, maxY: scene.rowFits ? 0 : 400 } },
     actionBar: { isMenuOpen: scene.menuOpen === true, closeMenu: record("closeMenu") },
-    callbacks: { onChange: () => {}, onToolChange: record("onToolChange") },
+    callbacks: {
+      onChange: () => {},
+      onToolChange: record("onToolChange"),
+      isToolAvailable: (tool: string) => !scene.unavailableTools?.includes(tool),
+    },
     editingTextView: () => (scene.editingText ? {} : null),
     clipboardKey: (event: KeyboardEvent) => {
       calls.push(`clipboard(${event.key})`);
@@ -370,6 +375,20 @@ describe("handleKeyDown", () => {
         calls: [`setTool(${tool})`, `onToolChange(${tool})`],
       });
     }
+  });
+
+  it("does not claim shortcuts for disabled plugin-owned tools", () => {
+    for (const [key, tool] of [
+      ["e", "eraser"],
+      ["v", "select"],
+      ["l", "laser"],
+    ] as const) {
+      expect(press(key, {}, { unavailableTools: [tool] })).toEqual(PASSED);
+    }
+    expect(press("p", {}, { unavailableTools: ["select"] })).toEqual({
+      ...TAKEN_QUIETLY,
+      calls: ["setTool(pen)", "onToolChange(pen)"],
+    });
   });
 
   it("ignores tool letters with Alt, and offers them to the clipboard with Cmd", () => {

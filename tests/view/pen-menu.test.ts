@@ -48,6 +48,7 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
       optionsTool: tool,
       optionsVisible: true,
       tuckedTools: new Set(),
+      expansionParents: [],
       callbacks: {
         onColorChange: (c: string) => calls.push(`color(${c})`),
         onSizeChange: (s: number) => calls.push(`size(${s})`),

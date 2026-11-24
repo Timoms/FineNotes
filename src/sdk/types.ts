@@ -17,6 +17,8 @@ export type PluginId = string;
 export type ContributionId = string;
 /** Host-minted handle of an open notebook. Not a vault path. */
 export type DocumentHandle = string;
+/** A page identity, valid only within the current document generation. */
+export type PageHandle = string;
 /** Host-minted handle of one notebook view (tab). */
 export type ViewHandle = string;
 
@@ -58,6 +60,7 @@ export type ErrorCode =
   | "DuplicateContribution"
   | "DependencyUnavailable"
   | "InvalidInput"
+  | "ReadOnly"
   | "StaleContext"
   | "Cancelled"
   | "Unsupported";
@@ -126,6 +129,10 @@ export type Control =
       id: string;
       label: string;
       run: () => void | Promise<void>;
+      /** An icon-only action, when supplied. */
+      icon?: string;
+      /** Close its toolbar menu after invoking it. */
+      closeOnRun?: boolean;
     }
   | {
       kind: "number";
@@ -152,12 +159,66 @@ export type Control =
       change: (value: string) => void | Promise<void>;
     }
   | {
+      kind: "choice-cards";
+      id: string;
+      label: string;
+      choices: readonly {
+        id: string;
+        label: string;
+        graphic: "ruler" | "triangle" | "protractor" | `selection-${SelectionMode}`;
+      }[];
+      /** Show text below each graphic in a grid of cards. */
+      showLabels?: boolean;
+      read: () => string;
+      change: (value: string) => void | Promise<void>;
+    }
+  | {
+      /** Quick numeric choices with an item-attached slider and live preview. */
+      kind: "size-picker";
+      id: string;
+      label: string;
+      presentation?: "quick" | "detail";
+      read: () => {
+        value: number;
+        quick: readonly number[];
+        presets: readonly number[];
+        stops: readonly number[];
+        defaultValue: number;
+        previewScale: number;
+      };
+      format: (value: number) => string;
+      change: (value: number) => void | Promise<void>;
+    }
+  | {
+      /** A menu of mutually exclusive switches, with an all-off value. */
+      kind: "switch-menu";
+      id: string;
+      label: string;
+      heading: string;
+      hint?: string;
+      presentation?: "button" | "list";
+      fallback: { id: string; label: string; icon: string };
+      choices: readonly { id: string; label: string; currentLabel: string; icon: string }[];
+      read: () => string;
+      change: (value: string) => void | Promise<void>;
+    }
+  | {
+      kind: "note";
+      id: string;
+      text: string;
+      icon?: string;
+      tone?: "muted" | "danger";
+    }
+  | {
       kind: "select";
       id: string;
       label: string;
       choices: readonly { id: string; label: string }[];
       read: () => string;
       change: (value: string) => void | Promise<void>;
+      /** Compact toolbar row instead of an Obsidian settings row. */
+      compact?: boolean;
+      ariaLabel?: string;
     }
   | {
       /** Read-only text, rendered as Obsidian markdown. */
@@ -165,7 +226,14 @@ export type Control =
       id: string;
       markdown: string;
     }
-  | { kind: "group"; id: string; label: string; children: readonly Control[] };
+  | { kind: "group"; id: string; label: string; children: readonly Control[] }
+  | {
+      /** An item-attached submenu, rendered and dismissed by the host. */
+      kind: "submenu";
+      id: string;
+      label: string;
+      children: readonly Control[];
+    };
 
 /**
  * An action the user can place in the menu strip, a submenu or More via
@@ -175,22 +243,96 @@ export interface ToolbarContribution {
   /** Namespaced id; also the id saved in the user's toolbar layout. */
   id: ContributionId;
   label: string;
+  /** Accessible title for its options, when different from the button label. */
+  optionsTitle?: string;
   /** A Lucide icon name. */
   icon: string;
+  /** Existing layout id reserved for this built-in contribution. */
+  legacyToolbarId?: string;
+  /** Hide the item in the restricted practice-page toolbar. */
+  hideInPractice?: boolean;
+  /** Omit the visual caret while retaining keyboard and accessibility behavior. */
+  showCaret?: boolean;
   /**
    * What a tap does: run one of the plugin's own commands with the notebook
-   * view it was tapped in, pick one of its drawing tools (a second tap on
-   * the tool in hand opens the tool's options), or show plugin-owned controls.
+   * view it was tapped in, run a view-specific action, pick a drawing tool
+   * (a second tap opens its options), or show plugin-owned controls.
    */
   action:
     | { command: ContributionId }
     | { tool: ContributionId }
-    | { menu: (view: ViewContext) => readonly Control[] };
+    | { run: (view: ViewContext) => void | Promise<void> }
+    | { menu: (view: ViewContext) => readonly Control[] }
+    | {
+        accessory: {
+          active: (view: ViewContext) => boolean;
+          activate: (view: ViewContext) => void;
+          options: (view: ViewContext) => readonly Control[];
+        };
+      }
+    | {
+        selectable: {
+          active: (view: ViewContext) => boolean;
+          activate: (view: ViewContext) => void;
+          options: (view: ViewContext) => readonly Control[];
+        };
+      };
+}
+
+/** An action on a page selected in the sidebar. */
+export interface PageActionContribution {
+  id: ContributionId;
+  /** One action may also be invoked by the page thumbnail's ribbon. */
+  slot?: "page-ribbon" | "contents-title" | "contents-remove";
+  /** Position relative to the sidebar's page-detail actions. */
+  section?:
+    | "primary"
+    | "contents"
+    | "after-contents"
+    | "after-details"
+    | "after-add"
+    | "after-template"
+    | "destructive";
+  /** Offer the action in the restricted practice-page menu. */
+  showInPractice?: boolean;
+  describe(
+    view: ViewContext,
+    page: PageSnapshot,
+  ): {
+    label: string;
+    icon: string;
+    warning?: boolean;
+    disabled?: boolean;
+    contentsLabel?: string;
+  } | null;
+  run(view: ViewContext, page: PageSnapshot): void | Promise<void>;
+}
+
+/** An action on a heading within a page's contents. */
+export interface SectionActionContribution {
+  id: ContributionId;
+  label: string;
+  icon: string;
+  run(view: ViewContext, page: PageSnapshot, section: SectionSnapshot): void | Promise<void>;
 }
 
 export interface UiService {
   /** Throws `DuplicateContribution` for a taken id. */
   toolbar(item: ToolbarContribution): Disposable;
+  /** Contribute an action to the sidebar's page menu. */
+  pageAction(item: PageActionContribution): Disposable;
+  /** Contribute an action to a contents heading's menu. */
+  sectionAction(item: SectionActionContribution): Disposable;
+  /** Prompt for a page or section title with the host's contents dialog. */
+  promptContentsTitle(
+    view: ViewContext,
+    options: {
+      index: number;
+      current?: string;
+      section?: boolean;
+      submit: (title: string) => void;
+    },
+  ): Disposable;
   /**
    * Show a host dialog. With a view, it closes when that view goes away;
    * without one, it closes when the plugin stops. Dispose to close it early.
@@ -255,6 +397,118 @@ export interface ToolService {
   select(view: ViewContext, id: ContributionId): void;
   /** The tool's settings changed: apply them in every view where it is still in hand. */
   refresh(id: ContributionId): void;
+}
+
+export interface PageSnapshot {
+  readonly id: PageHandle;
+  readonly index: number;
+  readonly count: number;
+  readonly canReorder: boolean;
+  readonly canDuplicate: boolean;
+  readonly bookmarked: boolean;
+  readonly title?: string;
+  /** Whether this page offers bookmark operations, independent of read-only state. */
+  readonly canBookmark: boolean;
+  readonly tabbed: boolean;
+  readonly canTab: boolean;
+}
+
+/** A view-scoped handle and title for a heading in a page. */
+export interface SectionSnapshot {
+  readonly id: string;
+  readonly title: string;
+}
+
+export interface DocumentService {
+  /** The current page, or null if none is available. */
+  currentPage(view: ViewContext): PageSnapshot | null;
+  /** Set a bookmark as one undoable edit; throws when the page cannot be edited. */
+  setPageBookmark(view: ViewContext, page: PageHandle, bookmarked: boolean): void;
+  /** Add or remove a page tab as one undoable edit. */
+  setPageTab(view: ViewContext, page: PageHandle, tabbed: boolean): void;
+  /** Clear the page's strokes as one undoable edit. */
+  clearPage(view: ViewContext, page: PageHandle): void;
+  /** Move a page one place as one undoable edit. */
+  movePage(view: ViewContext, page: PageHandle, direction: "up" | "down"): void;
+  /** Duplicate a page after itself as one undoable edit. */
+  duplicatePage(view: ViewContext, page: PageHandle): void;
+  /** Delete a page as one undoable edit, leaving at least one page. */
+  deletePage(view: ViewContext, page: PageHandle): void;
+  /** Check that the page can be edited before opening an editing dialog. */
+  assertPageEditable(view: ViewContext, page: PageHandle): void;
+  /** Set or remove a page title as one undoable edit. */
+  setPageTitle(view: ViewContext, page: PageHandle, title: string | null): void;
+  /** Rename or remove a heading as one undoable edit. */
+  setSectionTitle(view: ViewContext, page: PageHandle, section: string, title: string | null): void;
+  /** Copy a link to this page, including its current position. */
+  copyPageLink(view: ViewContext, page: PageHandle): void;
+}
+
+export type SelectionMode = "freehand" | "rect" | "lines" | "single";
+
+/** A host tool whose interaction and rendering remain in FineNotes. */
+export type NativeTool = "select" | "laser" | "eraser";
+
+export interface NativeToolService {
+  /** Own this tool in the view until the plugin stops or the view closes. */
+  own(view: ViewContext, tool: NativeTool): void;
+  active(view: ViewContext, tool: NativeTool): boolean;
+  select(view: ViewContext, tool: NativeTool): void;
+}
+
+/** Persistent options for the host-owned selection tool. */
+export interface SelectionService {
+  mode(view: ViewContext): SelectionMode;
+  setMode(view: ViewContext, mode: SelectionMode): void;
+}
+
+export type EraserMode = "standard" | "stroke" | "ruled";
+export type EraserFilter = "all" | "highlighter" | "pen";
+
+/** Persistent eraser options, expressed in page pixels. */
+export interface EraserSnapshot {
+  mode: EraserMode;
+  size: number;
+  filter: EraserFilter;
+  quickSizes: readonly number[];
+  presets: readonly number[];
+  stops: readonly number[];
+  defaultSize: number;
+  previewScale: number;
+}
+
+export interface EraserService {
+  read(view: ViewContext): EraserSnapshot;
+  setMode(view: ViewContext, mode: EraserMode): void;
+  setSize(view: ViewContext, size: number): void;
+  setFilter(view: ViewContext, filter: EraserFilter): void;
+  formatSize(size: number): string;
+}
+
+export type RulerKind = "ruler" | "triangle" | "protractor";
+export type RulerTheme = "clear" | "light" | "dark" | "school";
+export type RulerUnit = "cm" | "inch";
+export type RulerDegreeSnap = "off" | 5 | 15 | 30 | 45;
+
+/** Appearance and calibration of the host's drawing instrument. */
+export interface RulerSettings {
+  kind: RulerKind;
+  theme: RulerTheme;
+  unit: RulerUnit;
+  degreeSnap: RulerDegreeSnap;
+  scale: number;
+}
+
+export interface RulerSnapshot {
+  readonly visible: boolean;
+  readonly settings: RulerSettings;
+}
+
+/** Access to the host-owned, stylus-aware drawing instrument. */
+export interface RulerService {
+  read(view: ViewContext): RulerSnapshot;
+  setVisible(view: ViewContext, visible: boolean): void;
+  configure(view: ViewContext, settings: RulerSettings): void;
 }
 
 /**
@@ -355,6 +609,11 @@ export interface ServiceMap {
   ui: UiService;
   storage: StorageService;
   tools: ToolService;
+  document: DocumentService;
+  ruler: RulerService;
+  nativeTools: NativeToolService;
+  selection: SelectionService;
+  eraser: EraserService;
   overlays: OverlayService;
   decorations: DecorationService;
 }

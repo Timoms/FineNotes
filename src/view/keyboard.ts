@@ -5,8 +5,10 @@
  * the keyboard off `visualViewport` — on Obsidian's iPad app it does not
  * shrink for the keyboard (ledger: "Obsidian's iPad keyboard cap").
  */
-export function keyboardHeight(): number {
-  const raw = getComputedStyle(document.body).getPropertyValue("--keyboard-height");
+export function keyboardHeight(doc?: Document): number {
+  const body = doc?.body ?? document.body;
+  const style = doc?.defaultView ? doc.defaultView.getComputedStyle(body) : getComputedStyle(body);
+  const raw = style.getPropertyValue("--keyboard-height");
   const px = parseFloat(raw);
   return Number.isFinite(px) && px > 0 ? px : 0;
 }

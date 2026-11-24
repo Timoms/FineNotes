@@ -86,6 +86,7 @@ describe("the toolbar keeps a width per pen type", () => {
     const t: Fake = Object.assign(Object.create(Toolbar.prototype), {
       state: { tool: "pen", penType: "fountain", color: "#1a1a1a", size: 2 },
       callbacks,
+      expansionParents: [],
       buildOptions: vi.fn(),
       syncActive: vi.fn(),
     });

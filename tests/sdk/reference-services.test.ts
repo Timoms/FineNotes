@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
+import type { PageSection } from "../../src/model/document";
 import { CommandRegistry, type CommandPort } from "../../src/plugin-host/commands";
+import { documentProvider, type DocumentPorts } from "../../src/plugin-host/document";
 import { PluginHost, type PluginProblem } from "../../src/plugin-host/host";
+import { PageActionRegistry } from "../../src/plugin-host/page-actions";
 import { cleanPrimitives, LayerRegistry, MAX_PRIMITIVES } from "../../src/plugin-host/layers";
 import { MAX_VALUE_BYTES, pluginDataOf, storageProvider } from "../../src/plugin-host/storage";
 import { checkSettings, ToolRegistry, type ToolPorts } from "../../src/plugin-host/tools";
 import { ToolbarRegistry, uiProvider, type DialogPort } from "../../src/plugin-host/ui";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "../../src/plugins";
+import { pageBookmarksPlugin } from "../../src/plugins/page-bookmarks";
+import { pageLinksPlugin } from "../../src/plugins/page-links";
+import { pageTabsPlugin } from "../../src/plugins/page-tabs";
+import { pageClearingPlugin } from "../../src/plugins/page-clearing";
+import { pageOrderPlugin } from "../../src/plugins/page-order";
+import { pageStructurePlugin } from "../../src/plugins/page-structure";
+import { pageContentsPlugin } from "../../src/plugins/page-contents";
 import {
   DEFAULT_PRESETS,
   decodePresets,
@@ -32,8 +42,10 @@ import {
   type Capability,
   type Control,
   type DrawingSettings,
+  type DocumentService,
   type JsonValue,
   type PageInfo,
+  type PageSnapshot,
   type PluginContext,
   type PluginDefinition,
   type ValueStore,
@@ -57,6 +69,7 @@ interface OpenOptions {
 function harness(
   definitions: PluginDefinition[],
   saved: Record<string, Record<string, JsonValue>> = {},
+  closeOptionsImmediately = false,
 ) {
   const data = saved;
   const writes: { pluginId: string; key: string; value: JsonValue }[] = [];
@@ -69,15 +82,52 @@ function harness(
   const commands = new CommandRegistry(port, () => activeView);
   const toolbar = new ToolbarRegistry();
   const dialogs: { title: string; controls: readonly Control[]; disposed: boolean }[] = [];
+  const contentsPrompts: {
+    index: number;
+    current?: string;
+    section?: boolean;
+    submit: (title: string) => void;
+    closed: () => void;
+    disposed: boolean;
+  }[] = [];
   const dialogPort: DialogPort = {
     open: ({ title, controls }) => {
       const dialog = { title, controls, disposed: false };
       dialogs.push(dialog);
       return { dispose: () => void (dialog.disposed = true) };
     },
+    openContentsTitle: ({ index, current, section, submit, closed }) => {
+      const prompt = { index, current, section, submit, closed, disposed: false };
+      contentsPrompts.push(prompt);
+      return {
+        dispose: () => {
+          prompt.disposed = true;
+          closed();
+        },
+      };
+    },
   };
   /** The pen each view writes with, as InkView would hold it. */
   const pens = new Map<string, DrawingSettings>();
+  const pages = new Map<string, PageSnapshot>();
+  const sections = new Map<string, PageSection>();
+  const sectionEdits: { page: string; section: string; title: string | null }[] = [];
+  const bookmarkFailures = new Map<
+    string,
+    NonNullable<ReturnType<DocumentPorts["setPageBookmark"]>>
+  >();
+  const notices: string[] = [];
+  const copiedLinks: { view: string; page: string }[] = [];
+  const clearedPages: { view: string; page: string }[] = [];
+  const structureEdits: { view: string; page: string; operation: string }[] = [];
+  const pageActions = new PageActionRegistry(
+    (view, _epoch, index) => (index === 0 ? (pages.get(view) ?? null) : null),
+    (message) => notices.push(message),
+    (view, epoch, index, section) =>
+      index === 0 && sections.get(view) === section
+        ? { id: `${view}/${epoch}/${section.id}`, title: section.title }
+        : null,
+  );
   const options: OpenOptions[] = [];
   const toolPorts: ToolPorts = {
     applyPen: (view, settings) => void pens.set(view, settings),
@@ -85,6 +135,7 @@ function harness(
     openOptions: ({ view, title, controls, closed }) => {
       const open: OpenOptions = { view, title, controls, closed, disposed: false };
       options.push(open);
+      if (closeOptionsImmediately) closed();
       return { dispose: () => void (open.disposed = true) };
     },
   };
@@ -95,13 +146,97 @@ function harness(
     definitions,
     services: {
       commands: commands.provider,
+      document: documentProvider({
+        currentPage: (view) => pages.get(view) ?? null,
+        setPageBookmark: (view, _epoch, id, bookmarked) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure) return failure;
+          const page = pages.get(view);
+          if (!page || page.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          pages.set(view, { ...page, bookmarked });
+          return null;
+        },
+        copyPageLink: (view, _epoch, id) => {
+          if (pages.get(view)?.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          copiedLinks.push({ view, page: id });
+          return null;
+        },
+        setPageTab: (view, _epoch, id, tabbed) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure) return failure;
+          const page = pages.get(view);
+          if (!page || page.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          pages.set(view, { ...page, tabbed });
+          return null;
+        },
+        clearPage: (view, _epoch, id) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure?.code === "ReadOnly" || failure?.code === "InvalidInput")
+            return { code: failure.code, message: failure.message };
+          if (pages.get(view)?.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          clearedPages.push({ view, page: id });
+          return null;
+        },
+        movePage: (view, _epoch, id, direction) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure) return failure;
+          const page = pages.get(view);
+          if (!page || page.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          pages.set(view, { ...page, index: page.index + (direction === "up" ? -1 : 1) });
+          return null;
+        },
+        duplicatePage: (view, _epoch, id) => {
+          if (pages.get(view)?.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          structureEdits.push({ view, page: id, operation: "duplicate" });
+          return null;
+        },
+        deletePage: (view, _epoch, id) => {
+          if (pages.get(view)?.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          structureEdits.push({ view, page: id, operation: "delete" });
+          return null;
+        },
+        assertPageEditable: (view, _epoch, id) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure?.code === "ReadOnly" || failure?.code === "InvalidInput")
+            return { code: failure.code, message: failure.message };
+          if (pages.get(view)?.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          return null;
+        },
+        setPageTitle: (view, _epoch, id, title) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure?.code === "ReadOnly" || failure?.code === "InvalidInput")
+            return { code: failure.code, message: failure.message };
+          const page = pages.get(view);
+          if (!page || page.id !== id) return { code: "InvalidInput", message: "Missing page" };
+          const next = { ...page };
+          if (title === null) delete next.title;
+          else next.title = title;
+          pages.set(view, next);
+          return null;
+        },
+        setSectionTitle: (view, epoch, page, section, title) => {
+          const failure = bookmarkFailures.get(view);
+          if (failure?.code === "ReadOnly" || failure?.code === "InvalidInput")
+            return { code: failure.code, message: failure.message };
+          const heading = sections.get(view);
+          if (
+            pages.get(view)?.id !== page ||
+            !heading ||
+            section !== `${view}/${epoch}/${heading.id}`
+          )
+            return { code: "InvalidInput", message: "Missing section" };
+          sectionEdits.push({ page, section, title });
+          return null;
+        },
+      }),
       ui: uiProvider({
         toolbar,
         commands,
         dialogs: dialogPort,
-        notice: () => {},
+        notice: (message) => notices.push(message),
         tools,
         openOptions: toolPorts.openOptions,
+        pageActions,
       }),
       storage: storageProvider({
         read: (pluginId, key) => data[pluginId]?.[key],
@@ -124,7 +259,17 @@ function harness(
     palette,
     toolbar,
     dialogs,
+    contentsPrompts,
     pens,
+    pages,
+    sections,
+    sectionEdits,
+    pageActions,
+    bookmarkFailures,
+    notices,
+    copiedLinks,
+    clearedPages,
+    structureEdits,
     options,
     tools,
     layers,
@@ -152,7 +297,652 @@ const PAGE: PageInfo = { index: 0, count: 3, widthMm: 210, heightMm: 297 };
 /** Wait for `set`'s write and listeners (they run after a resolved promise). */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+describe("production page bookmark action", () => {
+  it("only lets the owning built-in claim its saved toolbar id", async () => {
+    const h = harness([
+      plugin("demo", ["ui"], (context) => {
+        context.service("ui").toolbar({
+          id: "demo/menu",
+          legacyToolbarId: "bookmark-page",
+          label: "Not bookmarks",
+          icon: "bookmark",
+          action: { menu: () => [] },
+        });
+      }),
+    ]);
+    await h.host.start();
+    expect(h.host.status("demo")?.state).toBe("failed");
+    expect(errorCode(h.problems[0]?.error)).toBe("PermissionDenied");
+    expect(h.toolbar.items()).toHaveLength(0);
+  });
+
+  it("rejects stale views and invalid page handles before editing", async () => {
+    let api: DocumentService | undefined;
+    let bound: ViewContext | undefined;
+    const h = harness([
+      plugin("demo", ["document"], (context) => {
+        api = context.service("document");
+        context.onView((view) => {
+          bound = view;
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    const view = bound!;
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    expect(api!.currentPage(view)).toEqual(h.pages.get("v1"));
+    expect(() => api!.setPageBookmark(view, "", true)).toThrowError(
+      expect.objectContaining({ code: "InvalidInput" }),
+    );
+    h.host.changeViewDocument("v1", "other");
+    expect(() => api!.setPageBookmark(view, "page-1", true)).toThrowError(
+      expect.objectContaining({ code: "StaleContext" }),
+    );
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+  });
+
+  it("uses the saved toolbar id and makes bookmark requests through the document service", async () => {
+    const h = harness([pageBookmarksPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    const button = h.toolbar.get("page-bookmarks/button");
+    expect(button?.legacyToolbarId).toBe("bookmark-page");
+    button?.run("v1");
+    expect(h.pages.get("v1")?.bookmarked).toBe(true);
+    button?.run("v1");
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: false,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    button?.run("v1");
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+    await h.host.disable("page-bookmarks");
+    expect(h.toolbar.get("page-bookmarks/button")).toBeUndefined();
+  });
+
+  it("reports a read-only document without disabling the feature", async () => {
+    const h = harness([pageBookmarksPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    h.bookmarkFailures.set("v1", { code: "ReadOnly", message: "Notebook is read-only" });
+    h.toolbar.get("page-bookmarks/button")?.run("v1");
+    expect(h.notices).toEqual(["Notebook is read-only"]);
+    expect(h.host.status("page-bookmarks")?.state).toBe("active");
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+  });
+
+  it("uses the current state for sidebar actions and revokes them on disable", async () => {
+    const h = harness([pageBookmarksPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    const action = h.pageActions.items("v1", 0)[0]!;
+    expect(action).toMatchObject({ slot: "page-ribbon", label: "Bookmark page" });
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: true,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    action.run();
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+    await h.host.disable("page-bookmarks");
+    expect(h.pageActions.items("v1", 0)).toEqual([]);
+    action.run();
+    expect(h.notices.at(-1)).toContain("no longer available");
+  });
+
+  it("does not apply an open sidebar action to a different page or document", async () => {
+    const h = harness([pageBookmarksPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    const moved = h.pageActions.items("v1", 0)[0]!;
+    h.pages.set("v1", {
+      id: "page-2",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    moved.run();
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+    expect(h.notices.at(-1)).toContain("page has moved");
+    const stale = h.pageActions.items("v1", 0)[0]!;
+    h.host.changeViewDocument("v1", "other");
+    stale.run();
+    expect(h.pages.get("v1")?.bookmarked).toBe(false);
+    expect(h.notices.at(-1)).toContain("no longer available");
+  });
+
+  it("reports read-only sidebar edits without disabling the feature", async () => {
+    const h = harness([pageBookmarksPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    h.bookmarkFailures.set("v1", { code: "ReadOnly", message: "Notebook is read-only" });
+    h.pageActions.items("v1", 0)[0]!.run();
+    expect(h.notices).toEqual(["Notebook is read-only"]);
+    expect(h.host.status("page-bookmarks")?.state).toBe("active");
+  });
+
+  it("isolates failing page action callbacks and removes their contributions", async () => {
+    const h = harness([
+      plugin("bad-page-action", ["ui"], (context) => {
+        context.service("ui").pageAction({
+          id: "bad-page-action/item",
+          describe: () => ({ label: "Broken", icon: "star" }),
+          run: () => {
+            throw new Error("Page action failed");
+          },
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    h.pageActions.items("v1", 0)[0]!.run();
+    await settle();
+    expect(h.problems.some((problem) => problem.phase === "callback")).toBe(true);
+    expect(h.host.status("bad-page-action")?.state).toBe("failed");
+    expect(h.pageActions.items("v1", 0)).toEqual([]);
+  });
+
+  it("rejects a second owner of the page ribbon slot without replacing the first", async () => {
+    const h = harness([
+      pageBookmarksPlugin(),
+      plugin("other", ["ui"], (context) => {
+        context.service("ui").pageAction({
+          id: "other/item",
+          slot: "page-ribbon",
+          describe: () => ({ label: "Other", icon: "star" }),
+          run: () => {},
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    expect(h.host.status("other")?.state).toBe("failed");
+    expect(errorCode(h.problems.find((problem) => problem.pluginId === "other")?.error)).toBe(
+      "DuplicateContribution",
+    );
+    expect(h.pageActions.items("v1", 0).map((item) => item.id)).toEqual(["page-bookmarks/sidebar"]);
+  });
+});
+
+describe("production page link action", () => {
+  it("copies the current page or the selected sidebar page through the document service", async () => {
+    const h = harness([pageLinksPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    const button = h.toolbar.get("page-links/button");
+    expect(button?.legacyToolbarId).toBe("copy-page-link");
+    button?.run("v1");
+    const item = h.pageActions.items("v1", 0)[0]!;
+    expect(item).toMatchObject({ label: "Copy link to page", section: "after-details" });
+    item.run();
+    h.setActiveView("v1");
+    expect(h.run("copy-page-link")).toBe(true);
+    expect(h.copiedLinks).toEqual([
+      { view: "v1", page: "page-1" },
+      { view: "v1", page: "page-1" },
+      { view: "v1", page: "page-1" },
+    ]);
+    await h.host.disable("page-links");
+    expect(h.toolbar.get("page-links/button")).toBeUndefined();
+    expect(h.pageActions.items("v1", 0)).toEqual([]);
+    expect(h.palette.has("copy-page-link")).toBe(false);
+  });
+});
+
+describe("production page tab action", () => {
+  it("adds and removes a tab and hides the action when tabs are unavailable", async () => {
+    const h = harness([pageTabsPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    const item = h.pageActions.items("v1", 0)[0]!;
+    expect(item).toMatchObject({ label: "Add page tab", section: "after-contents" });
+    item.run();
+    expect(h.pages.get("v1")?.tabbed).toBe(true);
+    expect(h.pageActions.items("v1", 0)[0]?.label).toBe("Remove page tab");
+    item.run();
+    expect(h.pages.get("v1")?.tabbed).toBe(false);
+    h.pages.set("v1", { ...h.pages.get("v1")!, canTab: false });
+    expect(h.pageActions.items("v1", 0)).toEqual([]);
+    await h.host.disable("page-tabs");
+    expect(h.pageActions.items("v1", 0)).toEqual([]);
+  });
+
+  describe("production clear page action", () => {
+    it("clears the current or selected page through the document service", async () => {
+      const h = harness([pageClearingPlugin()]);
+      await h.host.start();
+      h.host.openView("v1", "doc");
+      h.pages.set("v1", {
+        id: "page-1",
+        bookmarked: false,
+        canBookmark: true,
+        index: 0,
+        count: 2,
+        canReorder: true,
+        canDuplicate: true,
+        tabbed: false,
+        canTab: true,
+      });
+      const button = h.toolbar.get("page-clearing/button");
+      expect(button?.legacyToolbarId).toBe("clear-page");
+      button?.run("v1");
+      const action = h.pageActions.items("v1", 0)[0]!;
+      expect(action).toMatchObject({
+        label: "Clear page",
+        section: "destructive",
+        warning: true,
+        showInPractice: true,
+      });
+      action.run();
+      expect(h.clearedPages).toEqual([
+        { view: "v1", page: "page-1" },
+        { view: "v1", page: "page-1" },
+      ]);
+      h.bookmarkFailures.set("v1", { code: "ReadOnly", message: "Notebook is read-only" });
+      action.run();
+      expect(h.notices).toEqual(["Notebook is read-only"]);
+      await h.host.disable("page-clearing");
+      expect(h.pageActions.items("v1", 0)).toEqual([]);
+      expect(h.toolbar.get("page-clearing/button")).toBeUndefined();
+    });
+  });
+
+  describe("production page order actions", () => {
+    it("disables boundary moves, moves the page, and revokes contributions on disable", async () => {
+      const h = harness([pageOrderPlugin()]);
+      await h.host.start();
+      h.host.openView("v1", "doc");
+      h.pages.set("v1", {
+        id: "page-1",
+        index: 0,
+        count: 2,
+        canReorder: true,
+        canDuplicate: true,
+        bookmarked: false,
+        canBookmark: true,
+        tabbed: false,
+        canTab: true,
+      });
+      const [up, down] = h.pageActions.items("v1", 0);
+      expect(up).toMatchObject({ label: "Move up", disabled: true });
+      expect(down).toMatchObject({ label: "Move down", disabled: false });
+      up!.run();
+      expect(h.pages.get("v1")?.index).toBe(0);
+      down!.run();
+      expect(h.pages.get("v1")?.index).toBe(1);
+      expect(h.pageActions.items("v1", 0)[1]?.disabled).toBe(true);
+      await h.host.disable("page-order");
+      expect(h.pageActions.items("v1", 0)).toEqual([]);
+    });
+  });
+
+  describe("production page structure actions", () => {
+    it("uses document operations and refuses deleting the last page", async () => {
+      const h = harness([pageStructurePlugin()]);
+      await h.host.start();
+      h.host.openView("v1", "doc");
+      h.pages.set("v1", {
+        id: "page-1",
+        index: 0,
+        count: 2,
+        canReorder: true,
+        canDuplicate: true,
+        bookmarked: false,
+        canBookmark: true,
+        tabbed: false,
+        canTab: true,
+      });
+      const [duplicate, remove] = h.pageActions.items("v1", 0);
+      expect(duplicate).toMatchObject({ label: "Duplicate page", section: "after-add" });
+      expect(remove).toMatchObject({ label: "Delete page", section: "destructive", warning: true });
+      duplicate!.run();
+      remove!.run();
+      expect(h.structureEdits).toEqual([
+        { view: "v1", page: "page-1", operation: "duplicate" },
+        { view: "v1", page: "page-1", operation: "delete" },
+      ]);
+      h.pages.set("v1", { ...h.pages.get("v1")!, count: 1, canDuplicate: false });
+      expect(h.pageActions.items("v1", 0)).toHaveLength(1);
+      expect(h.pageActions.items("v1", 0)[0]?.disabled).toBe(true);
+      remove!.run();
+      expect(h.structureEdits).toHaveLength(2);
+      expect(h.toolbar.get("page-structure/duplicate-button")?.legacyToolbarId).toBe(
+        "duplicate-page",
+      );
+      expect(h.toolbar.get("page-structure/delete-button")?.legacyToolbarId).toBe("delete-page");
+      await h.host.disable("page-structure");
+      expect(h.pageActions.items("v1", 0)).toEqual([]);
+    });
+  });
+
+  describe("production contents actions", () => {
+    it("registers section actions, prompts for a title, and rejects stale actions", async () => {
+      const h = harness([pageContentsPlugin()]);
+      await h.host.start();
+      h.host.openView("v1", "doc1");
+      h.pages.set("v1", {
+        id: "page-1",
+        index: 0,
+        count: 1,
+        canReorder: false,
+        canDuplicate: false,
+        bookmarked: false,
+        canBookmark: true,
+        tabbed: false,
+        canTab: false,
+      });
+      const section = { id: "s1", title: "Heading", x: 10, y: 20 };
+      h.sections.set("v1", section);
+      const [rename, remove] = h.pageActions.sectionItems("v1", 0, section);
+      expect([rename?.label, remove?.label]).toEqual(["Rename", "Remove from contents"]);
+      rename!.run();
+      const prompt = h.contentsPrompts[0]!;
+      expect(prompt).toMatchObject({ current: "Heading", section: true });
+      prompt.submit("New heading");
+      remove!.run();
+      expect(h.sectionEdits).toEqual([
+        { page: "page-1", section: "v1/0/s1", title: "New heading" },
+        { page: "page-1", section: "v1/0/s1", title: null },
+      ]);
+      h.sections.set("v1", { ...section });
+      remove!.run();
+      expect(h.sectionEdits).toHaveLength(2);
+      expect(h.notices.at(-1)).toMatch(/no longer available/);
+      await h.host.disable("page-contents");
+      expect(h.pageActions.sectionItems("v1", 0, section)).toEqual([]);
+      expect(prompt.disposed).toBe(true);
+      prompt.submit("After disable");
+      expect(h.sectionEdits).toHaveLength(2);
+    });
+
+    it("adds, renames and removes a page title through a host dialog", async () => {
+      const h = harness([pageContentsPlugin()]);
+      let changes = 0;
+      const unsubscribe = h.pageActions.subscribe(() => changes++);
+      await h.host.start();
+      expect(changes).toBe(4);
+      h.host.openView("v1", "doc");
+      h.pages.set("v1", {
+        id: "page-1",
+        index: 0,
+        count: 2,
+        canReorder: true,
+        canDuplicate: true,
+        bookmarked: false,
+        canBookmark: true,
+        tabbed: false,
+        canTab: true,
+      });
+      const title = h.pageActions.items("v1", 0)[0]!;
+      expect(title).toMatchObject({ label: "Add to contents", slot: "contents-title" });
+      title.run();
+      const prompt = h.contentsPrompts[0]!;
+      expect(prompt).toMatchObject({ index: 0, current: undefined });
+      prompt.closed();
+      prompt.submit("Chapter");
+      expect(h.pages.get("v1")?.title).toBe("Chapter");
+      expect(prompt.disposed).toBe(true);
+      const actions = h.pageActions.items("v1", 0);
+      expect(actions.map((item) => item.label)).toEqual([
+        "Rename in contents",
+        "Remove from contents",
+      ]);
+      actions[1]!.run();
+      expect(h.pages.get("v1")?.title).toBeUndefined();
+      expect(h.toolbar.get("page-contents/button")?.legacyToolbarId).toBe("page-title");
+      await h.host.disable("page-contents");
+      expect(changes).toBe(8);
+      unsubscribe();
+    });
+
+    it("refuses read-only prompts and closes open prompts when the document changes", async () => {
+      const h = harness([pageContentsPlugin()]);
+      await h.host.start();
+      h.host.openView("v1", "doc");
+      h.pages.set("v1", {
+        id: "page-1",
+        index: 0,
+        count: 2,
+        canReorder: true,
+        canDuplicate: true,
+        bookmarked: false,
+        canBookmark: true,
+        tabbed: false,
+        canTab: true,
+      });
+      h.bookmarkFailures.set("v1", { code: "ReadOnly", message: "Notebook is read-only" });
+      h.pageActions.items("v1", 0)[0]!.run();
+      expect(h.contentsPrompts).toHaveLength(0);
+      expect(h.notices).toEqual(["Notebook is read-only"]);
+      h.bookmarkFailures.delete("v1");
+      h.pageActions.items("v1", 0)[0]!.run();
+      const prompt = h.contentsPrompts[0]!;
+      h.host.changeViewDocument("v1", "other");
+      expect(prompt.disposed).toBe(true);
+      prompt.submit("Wrong document");
+      expect(h.pages.get("v1")?.title).toBeUndefined();
+      expect(h.notices.at(-1)).toContain("no longer available");
+    });
+  });
+
+  it("reports read-only documents without disabling the plugin", async () => {
+    const h = harness([pageTabsPlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.pages.set("v1", {
+      id: "page-1",
+      bookmarked: false,
+      canBookmark: true,
+      index: 0,
+      count: 2,
+      canReorder: true,
+      canDuplicate: true,
+      tabbed: false,
+      canTab: true,
+    });
+    h.bookmarkFailures.set("v1", { code: "ReadOnly", message: "Notebook is read-only" });
+    h.pageActions.items("v1", 0)[0]!.run();
+    expect(h.notices).toEqual(["Notebook is read-only"]);
+    expect(h.host.status("page-tabs")?.state).toBe("active");
+  });
+});
+
 describe("plugin toolbar menus", () => {
+  it("isolates a throwing view-specific toolbar action", async () => {
+    const calls: string[] = [];
+    const h = harness([
+      plugin("demo", ["ui"], (context) => {
+        context.service("ui").toolbar({
+          id: "demo/action",
+          label: "Action",
+          icon: "star",
+          action: {
+            run: (view) => {
+              calls.push(view.id);
+              throw new Error("action failed");
+            },
+          },
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    const item = h.toolbar.get("demo/action");
+    item?.run(null);
+    expect(calls).toEqual([]);
+    item?.run("v1");
+    await settle();
+    expect(calls).toEqual(["v1"]);
+    expect(h.host.status("demo")?.state).toBe("failed");
+    expect(h.problems).toHaveLength(1);
+  });
+
+  it("does not retain an options handle closed while opening", async () => {
+    const h = harness(
+      [
+        plugin("demo", ["ui"], (context) => {
+          context.service("ui").toolbar({
+            id: "demo/menu",
+            label: "Options",
+            icon: "settings",
+            action: { menu: () => [] },
+          });
+        }),
+      ],
+      {},
+      true,
+    );
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    h.toolbar.get("demo/menu")?.run("v1");
+    const before = h.host.liveResourceCount();
+    h.toolbar.get("demo/menu")?.run("v1");
+    expect(h.options[0]?.disposed).toBe(true);
+    expect(h.options[1]?.disposed).toBe(true);
+    expect(h.host.liveResourceCount()).toBe(before);
+  });
+
+  it("does not retain a tool-options handle closed while opening", async () => {
+    const h = harness([referencePenPlugin()], {}, true);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    const item = h.toolbar.get("reference-pen/button");
+    item?.run("v1");
+    const before = h.host.liveResourceCount();
+    item?.run("v1");
+    expect(h.options[0]?.disposed).toBe(true);
+    expect(h.host.liveResourceCount()).toBe(before);
+  });
+
   it("opens plugin controls in the selected view and closes them when the view changes", async () => {
     const h = harness([
       plugin("demo", ["ui"], (context) => {
@@ -212,44 +1002,47 @@ describe("plugin toolbar menus", () => {
     expect(h.problems).toHaveLength(1);
   });
 
-  it("rejects invalid nested controls before opening a menu", async () => {
-    const h = harness([
-      plugin("demo", ["ui"], (context) => {
-        context.service("ui").toolbar({
-          id: "demo/menu",
-          label: "Options",
-          icon: "settings",
-          action: {
-            menu: () => [
-              {
-                kind: "group",
-                id: "group",
-                label: "Group",
-                children: [
-                  {
-                    kind: "number",
-                    id: "bad",
-                    label: "Invalid",
-                    min: 2,
-                    max: 1,
-                    step: 1,
-                    read: () => 1,
-                    change: () => {},
-                  },
-                ],
-              },
-            ],
-          },
-        });
-      }),
-    ]);
-    await h.host.start();
-    h.host.openView("v1", "doc");
-    h.toolbar.get("demo/menu")?.run("v1");
-    await settle();
-    expect(h.options).toHaveLength(0);
-    expect(errorCode(h.problems[0]?.error)).toBe("InvalidInput");
-  });
+  it.each(["group", "submenu"] as const)(
+    "rejects invalid controls nested in a %s before opening a menu",
+    async (kind) => {
+      const h = harness([
+        plugin("demo", ["ui"], (context) => {
+          context.service("ui").toolbar({
+            id: "demo/menu",
+            label: "Options",
+            icon: "settings",
+            action: {
+              menu: () => [
+                {
+                  kind,
+                  id: "group",
+                  label: "Group",
+                  children: [
+                    {
+                      kind: "number",
+                      id: "bad",
+                      label: "Invalid",
+                      min: 2,
+                      max: 1,
+                      step: 1,
+                      read: () => 1,
+                      change: () => {},
+                    },
+                  ],
+                },
+              ],
+            },
+          });
+        }),
+      ]);
+      await h.host.start();
+      h.host.openView("v1", "doc");
+      h.toolbar.get("demo/menu")?.run("v1");
+      await settle();
+      expect(h.options).toHaveLength(0);
+      expect(errorCode(h.problems[0]?.error)).toBe("InvalidInput");
+    },
+  );
 });
 
 describe("storage service", () => {
@@ -697,7 +1490,21 @@ describe("reference plugins", () => {
     const ids = bundledPlugins({ releaseNotes: () => "" }).map(
       (definition) => definition.manifest.id,
     );
-    expect(ids).toEqual(["changelog", ...REFERENCE_PLUGIN_IDS]);
+    expect(ids).toEqual([
+      "changelog",
+      "page-bookmarks",
+      "page-links",
+      "page-contents",
+      "page-tabs",
+      "page-clearing",
+      "page-order",
+      "page-structure",
+      "ruler",
+      "selection",
+      "laser",
+      "eraser",
+      ...REFERENCE_PLUGIN_IDS,
+    ]);
   });
 
   describe("pen", () => {
@@ -728,8 +1535,11 @@ describe("reference plugins", () => {
       expect(h.pens.get("v1")).toEqual(settingsOf(DEFAULT_PRESETS));
       h.toolbar.get("reference-pen/button")?.run("v1");
       const controls = h.options[0]!.controls;
-      expect(controls.map((control) => control.id)).toEqual(["preset", "pen", "color", "width"]);
-      const width = controls.find((control) => control.id === "width");
+      expect(controls.map((control) => control.id)).toEqual(["preset", "preset-options"]);
+      const options = controls.find((control) => control.id === "preset-options");
+      if (options?.kind !== "submenu") throw new Error("no preset options");
+      expect(options.children.map((control) => control.id)).toEqual(["pen", "color", "width"]);
+      const width = options.children.find((control) => control.id === "width");
       if (width?.kind !== "number") throw new Error("no width control");
       width.change(1.2);
       await settle();

@@ -71,6 +71,12 @@ const GLYPH_MAX_R = 12;
  */
 export function eraserGlyphRadius(size: number): number {
   const s = clampEraserSize(size);
-  const k = Math.log(s / ERASER_MIN_SIZE) / Math.log(ERASER_MAX_SIZE / ERASER_MIN_SIZE);
+  return sizeGlyphRadius(s, ERASER_MIN_SIZE, ERASER_MAX_SIZE);
+}
+
+/** Radius of a circular size marker, using its control's positive limits. */
+export function sizeGlyphRadius(size: number, min: number, max: number): number {
+  const clamped = Math.min(max, Math.max(min, size));
+  const k = max > min ? Math.log(clamped / min) / Math.log(max / min) : 0;
   return GLYPH_MIN_R + (GLYPH_MAX_R - GLYPH_MIN_R) * k;
 }

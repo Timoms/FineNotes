@@ -635,6 +635,8 @@ export interface InkSurfaceCallbacks {
   onEditGraph?: (pageId: string, graph: GraphElement) => void;
   /** A key press switched tools; the host's toolbar should show the new one. */
   onToolChange?: (tool: ActiveTool) => void;
+  /** Whether a plugin-owned toolbar tool is available for explicit selection. */
+  isToolAvailable?: (tool: ActiveTool) => boolean;
   /** A completed ruler pinch changed its size; keep the toolbar and saved settings in sync. */
   onRulerSettingsChange?: (settings: RulerSettings) => void;
   /** A key (1 to 8) asked for saved pen `index` (FineNotes#25); the host applies it. */
@@ -2806,6 +2808,10 @@ export class InkSurface {
     return this.ruler.visible;
   }
 
+  get rulerVisible(): boolean {
+    return this.ruler.visible;
+  }
+
   setRulerSettings(settings: RulerSettings): void {
     this.ruler.setSettings(settings);
   }
@@ -2978,6 +2984,12 @@ export class InkSurface {
       rowFitsPane: () => this.direction === "horizontal" && this.scroller.bounds.maxY <= 1,
     });
     if (!outcome) return false;
+    if (
+      typeof outcome.action === "object" &&
+      "tool" in outcome.action &&
+      this.callbacks.isToolAvailable?.(outcome.action.tool) === false
+    )
+      return false;
     if (outcome.preventDefault) event.preventDefault();
     this.runKeyAction(outcome.action);
     return true;
@@ -11934,8 +11946,8 @@ export class InkSurface {
       this.completeToolUse("text");
       return;
     }
-    const back =
-      this.toolBeforeText && this.toolBeforeText !== "text" ? this.toolBeforeText : "pen";
+    let back = this.toolBeforeText && this.toolBeforeText !== "text" ? this.toolBeforeText : "pen";
+    if (this.callbacks.isToolAvailable?.(back) === false) back = "pen";
     this.setTool(back);
     this.callbacks.onToolChange?.(back);
   }
@@ -12169,7 +12181,7 @@ export class InkSurface {
   clearStrokes(): boolean {
     const page = this.pageAt(this.pageIndex);
     if (!page || page.strokes.length === 0) return false;
-    this.history.push(this.doc, new ClearPage(page.id));
+    this.history.push(this.doc, new ClearPage(page));
     this.renderer?.invalidatePage(page.id);
     this.strokeIndex.clearPage(page.id);
     this.clearSelection();

@@ -1,0 +1,120 @@
+import type { EraserFilter, EraserMode, PluginDefinition } from "../../sdk";
+
+const MODES: readonly {
+  mode: EraserMode;
+  id: string;
+  alias: string;
+  label: string;
+  icon: string;
+}[] = [
+  {
+    mode: "standard",
+    id: "eraser/standard",
+    alias: "eraser",
+    label: "Standard eraser",
+    icon: "eraser",
+  },
+  {
+    mode: "stroke",
+    id: "eraser/stroke",
+    alias: "eraser-stroke",
+    label: "Whole stroke eraser",
+    icon: "delete",
+  },
+  {
+    mode: "ruled",
+    id: "eraser/ruled",
+    alias: "eraser-line",
+    label: "Line eraser",
+    icon: "list-minus",
+  },
+];
+
+const FILTERS: readonly EraserFilter[] = ["all", "highlighter", "pen"];
+
+/** Eraser options; hit testing, stroke edits and undo remain host-owned. */
+export function eraserPlugin(): PluginDefinition {
+  return {
+    manifest: {
+      id: "eraser",
+      name: "Eraser",
+      version: "1.0.0",
+      api: "^0.1.0",
+      capabilities: ["nativeTools", "eraser", "ui"],
+    },
+    create: () => ({
+      activate: (context) => {
+        const eraser = context.service("eraser");
+        const tools = context.service("nativeTools");
+        context.onView((view) => tools.own(view, "eraser"));
+        for (const spec of MODES) {
+          context.service("ui").toolbar({
+            id: spec.id,
+            legacyToolbarId: spec.alias,
+            label: spec.label,
+            optionsTitle: "Eraser tools",
+            icon: spec.icon,
+            action: {
+              selectable: {
+                active: (view) =>
+                  tools.active(view, "eraser") && eraser.read(view).mode === spec.mode,
+                activate: (view) => {
+                  eraser.setMode(view, spec.mode);
+                  tools.select(view, "eraser");
+                },
+                options: (view) => [
+                  {
+                    kind: "size-picker",
+                    id: "size",
+                    label: "Eraser size",
+                    read: () => {
+                      const state = eraser.read(view);
+                      return {
+                        value: state.size,
+                        quick: state.quickSizes,
+                        presets: state.presets,
+                        stops: state.stops,
+                        defaultValue: state.defaultSize,
+                        previewScale: state.previewScale,
+                      };
+                    },
+                    format: (value) => eraser.formatSize(value),
+                    change: (value) => eraser.setSize(view, value),
+                  },
+                  {
+                    kind: "switch-menu",
+                    id: "filter",
+                    label: "Eraser erases",
+                    heading: "What the eraser erases",
+                    hint: "Pictures and text boxes are never erased.",
+                    fallback: { id: "all", label: "All ink", icon: "layers" },
+                    choices: [
+                      {
+                        id: "highlighter",
+                        label: "Erase highlighter only",
+                        currentLabel: "Highlighter only",
+                        icon: "highlighter",
+                      },
+                      {
+                        id: "pen",
+                        label: "Erase pen only",
+                        currentLabel: "Pen only",
+                        icon: "pen-line",
+                      },
+                    ],
+                    read: () => eraser.read(view).filter,
+                    change: (value) => {
+                      const filter = FILTERS.find((candidate) => candidate === value);
+                      if (!filter) throw new Error(`Unknown eraser filter "${value}"`);
+                      eraser.setFilter(view, filter);
+                    },
+                  },
+                ],
+              },
+            },
+          });
+        }
+      },
+    }),
+  };
+}

@@ -1,0 +1,57 @@
+import type { PluginDefinition, SelectionMode } from "../../sdk";
+
+const MODES: readonly SelectionMode[] = ["rect", "freehand", "lines", "single"];
+
+/** Selection options; hit testing, transforms and undo remain host-owned. */
+export function selectionPlugin(): PluginDefinition {
+  return {
+    manifest: {
+      id: "selection",
+      name: "Selection",
+      version: "1.0.0",
+      api: "^0.1.0",
+      capabilities: ["nativeTools", "selection", "ui"],
+    },
+    create: () => ({
+      activate: (context) => {
+        const selection = context.service("selection");
+        const tools = context.service("nativeTools");
+        context.onView((view) => tools.own(view, "select"));
+        context.service("ui").toolbar({
+          id: "selection/button",
+          legacyToolbarId: "select",
+          label: "Select (V)",
+          optionsTitle: "Lasso tool",
+          icon: "lasso",
+          hideInPractice: true,
+          action: {
+            selectable: {
+              active: (view) => tools.active(view, "select"),
+              activate: (view) => tools.select(view, "select"),
+              options: (view) => [
+                {
+                  kind: "choice-cards",
+                  id: "mode",
+                  label: "Lasso type",
+                  showLabels: true,
+                  choices: [
+                    { id: "rect", label: "Rectangular", graphic: "selection-rect" },
+                    { id: "freehand", label: "Freehand", graphic: "selection-freehand" },
+                    { id: "lines", label: "By line", graphic: "selection-lines" },
+                    { id: "single", label: "Select", graphic: "selection-single" },
+                  ],
+                  read: () => selection.mode(view),
+                  change: (value) => {
+                    const mode = MODES.find((candidate) => candidate === value);
+                    if (!mode) throw new Error(`Unknown selection mode "${value}"`);
+                    selection.setMode(view, mode);
+                  },
+                },
+              ],
+            },
+          },
+        });
+      },
+    }),
+  };
+}

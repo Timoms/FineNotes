@@ -361,18 +361,31 @@ export class CompositeCommand implements Command {
 export class ClearPage implements Command {
   readonly label = "Clear page";
   private removed: Stroke[] = [];
+  readonly pageId: string;
+  private readonly page: Page | null;
 
-  constructor(readonly pageId: string) {}
+  constructor(page: string | Page) {
+    this.pageId = typeof page === "string" ? page : page.id;
+    this.page = typeof page === "string" ? null : page;
+  }
+
+  private resolve(doc: InkDocument): Page | null {
+    return this.page
+      ? doc.pages.includes(this.page)
+        ? this.page
+        : null
+      : pageById(doc, this.pageId);
+  }
 
   apply(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = this.resolve(doc);
     if (!page) return;
     this.removed = page.strokes;
     page.strokes = [];
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = this.resolve(doc);
     if (page) page.strokes = this.removed;
   }
 }

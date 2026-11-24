@@ -2,6 +2,8 @@ import type { Pt } from "../ink/shape-geometry";
 import { PAGE_PX_PER_MM } from "../model/units";
 import { triangleMarkings, TRIANGLE_WIDTH_MM, TRIANGLE_HEIGHT_MM } from "./triangle-markings";
 import { protractorGeometry, protractorMarkings } from "./protractor-markings";
+import type { RulerDegreeSnap, RulerKind, RulerSettings, RulerUnit } from "../sdk";
+export type { RulerDegreeSnap, RulerKind, RulerSettings, RulerTheme, RulerUnit } from "../sdk";
 
 export interface RulerLine {
   kind?: "line";
@@ -16,22 +18,6 @@ export interface RulerArc {
 }
 
 export type RulerGuide = RulerLine | RulerArc;
-
-export type RulerTheme = "clear" | "light" | "dark" | "school";
-export type RulerUnit = "cm" | "inch";
-export type RulerKind = "ruler" | "triangle" | "protractor";
-export type RulerDegreeSnap = "off" | 5 | 15 | 30 | 45;
-
-export interface RulerSettings {
-  theme: RulerTheme;
-  unit: RulerUnit;
-  /** A straight ruler, geometry triangle or semicircular protractor. */
-  kind: RulerKind;
-  /** Rotation grid in degrees; cardinal directions receive a stronger magnet. */
-  degreeSnap: RulerDegreeSnap;
-  /** Uniform tool size; markings remain calibrated to the page. */
-  scale: number;
-}
 
 export const DEFAULT_RULER_SETTINGS: RulerSettings = {
   theme: "clear",
