@@ -1,14 +1,9 @@
-import { parseHexColor } from "../model/colors";
 import { PluginHostError } from "../sdk/errors";
 import type {
   AssistanceService,
   AssistanceSnapshot,
-  CoverChoices,
-  InsertPosition,
   MenuRow,
-  PageHandle,
   PickerService,
-  TemplateChoices,
   ViewContext,
   ViewHandle,
 } from "../sdk";
@@ -16,9 +11,6 @@ import type { PluginSession } from "./host";
 
 export interface PickerPorts {
   ready(view: ViewHandle): boolean;
-  templates(view: ViewHandle, epoch: number, page: PageHandle): TemplateChoices;
-  cover(view: ViewHandle, epoch: number, page: PageHandle): CoverChoices;
-  changeTemplate(view: ViewHandle, epoch: number, page: PageHandle): void;
   imageSources(view: ViewHandle, pdf: boolean): readonly MenuRow[];
   insertImage(view: ViewHandle, pdf: boolean, source: string): void;
   symbols: readonly { label: string; symbols: readonly string[] }[];
@@ -46,58 +38,7 @@ export function pickerProvider(ports: PickerPorts): (session: PluginSession) => 
           "No editable notebook in this view",
         );
     };
-    const position = (value: InsertPosition): void => {
-      if (!["before", "after", "last"].includes(value)) invalid("Invalid page insertion position");
-    };
     return {
-      changeTemplate: (view, page) => {
-        check(view);
-        ports.changeTemplate(view.id, view.documentEpoch, page);
-      },
-      templates: (view, page) => {
-        check(view);
-        const picker = ports.templates(view.id, view.documentEpoch, page);
-        return {
-          choices: picker.choices.map((choice) => ({ ...choice })),
-          add: (id, at) => {
-            check(view);
-            position(at);
-            if (!picker.choices.some((choice) => choice.id === id)) invalid("Unknown template");
-            picker.add(id, at);
-          },
-          more: (at) => {
-            check(view);
-            position(at);
-            picker.more(at);
-          },
-        };
-      },
-      cover: (view, page) => {
-        check(view);
-        const picker = ports.cover(view.id, view.documentEpoch, page);
-        return {
-          read: () => {
-            check(view);
-            const state = picker.read();
-            return {
-              ...state,
-              choices: state.choices.map((choice) => ({ ...choice })),
-              colors: state.colors.map((color) => ({ ...color })),
-            };
-          },
-          change: (id, color) => {
-            check(view);
-            const state = picker.read();
-            if (
-              !state.choices.some((choice) => choice.id === id) ||
-              typeof color !== "string" ||
-              !parseHexColor(color)
-            )
-              invalid("Invalid cover choice");
-            picker.change(id, color);
-          },
-        };
-      },
       imageSources: (view, pdf) => {
         check(view);
         if (typeof pdf !== "boolean") invalid("Invalid image source");

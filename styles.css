@@ -4269,8 +4269,8 @@ input[type="range"].finenotes-x-player-scrubber:active::-webkit-slider-thumb {
   line-height: 1.25;
 }
 
-/* The full picker. */
-.modal.finenotes-x-templates-modal {
+/* A wide plugin dialog, such as the page templates plugin's full picker. */
+.modal.finenotes-x-plugin-dialog.is-wide {
   width: min(720px, 94vw);
   max-width: none;
 }

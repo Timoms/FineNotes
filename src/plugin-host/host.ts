@@ -134,6 +134,7 @@ const KNOWN_CAPABILITIES: Record<Capability, true> = {
   decorations: true,
   content: true,
   preferences: true,
+  templates: true,
 };
 
 interface ViewBinder {

@@ -9,3 +9,4 @@ export { SDK_VERSION, satisfiesRange } from "./version";
 export { isContributionIdOf, checkContributionId } from "./ids";
 export type * from "./pickers";
 export type * from "./content";
+export type * from "./templates";

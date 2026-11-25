@@ -21,6 +21,7 @@ interface PaletteCommand {
 interface OpenDialog {
   title: string;
   controls: readonly Control[];
+  width?: "normal" | "wide";
   closed: () => void;
   disposed: boolean;
 }
@@ -40,8 +41,8 @@ function harness(definitions: PluginDefinition[], closeDialogImmediately = false
   const toolbar = new ToolbarRegistry();
   const dialogs: OpenDialog[] = [];
   const dialogPort: DialogPort = {
-    open: ({ title, controls, closed }) => {
-      const dialog: OpenDialog = { title, controls, closed, disposed: false };
+    open: ({ title, controls, width, closed }) => {
+      const dialog: OpenDialog = { title, controls, width, closed, disposed: false };
       dialogs.push(dialog);
       if (closeDialogImmediately) closed();
       return { dispose: () => void (dialog.disposed = true) };
@@ -328,6 +329,17 @@ describe("dialogs", () => {
       ]),
     ).toThrow(expect.objectContaining({ code: "InvalidInput" }));
     expect(h.dialogs).toHaveLength(0);
+  });
+
+  it("opens a wide dialog on request and refuses an unknown width", async () => {
+    const { h, ui } = await withDialogPlugin();
+    ui().openDialog(null, "Title", []);
+    ui().openDialog(null, "Wide", [], { width: "wide" });
+    expect(h.dialogs.map((dialog) => dialog.width)).toEqual(["normal", "wide"]);
+    expect(() => ui().openDialog(null, "Huge", [], { width: "huge" as never })).toThrow(
+      expect.objectContaining({ code: "InvalidInput" }),
+    );
+    expect(h.dialogs).toHaveLength(2);
   });
 
   it("forwards notices", async () => {

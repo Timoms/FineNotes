@@ -446,6 +446,12 @@ export interface HostMount {
   readonly overlay: HTMLElement;
   /** Draw the Lucide icon `name` into `el`. */
   icon(el: HTMLElement, name: string): void;
+  /**
+   * Draw FineNotes' colour mixer into `el`, starting at `initial` (`#rrggbb`).
+   * `use` gets the colour, lowercase, only when the user confirms it with
+   * the mixer's +, so dragging never picks a colour half way.
+   */
+  colorMixer(el: HTMLElement, initial: string, use: (color: string) => void): void;
   /** Close the panel, as picking a choice does. */
   close(): void;
   /**
@@ -607,11 +613,22 @@ export interface UiService {
    * Show a host dialog. With a view, it closes when that view goes away;
    * without one, it closes when the plugin stops. Dispose to close it early.
    */
-  openDialog(view: ViewContext | null, title: string, controls: readonly Control[]): Disposable;
+  openDialog(
+    view: ViewContext | null,
+    title: string,
+    controls: readonly Control[],
+    options?: DialogOptions,
+  ): Disposable;
   /** A short, transient message. */
   notice(message: string): void;
   /** Fill a radial pen-menu slot reserved for this plugin; `PermissionDenied` otherwise. */
   companionPalette(palette: CompanionPaletteContribution): Disposable;
+}
+
+/** How a host dialog is shown. */
+export interface DialogOptions {
+  /** `"wide"` for a browser of large previews; the default suits a few rows of settings. */
+  width?: "normal" | "wide";
 }
 
 /** One saved value of a plugin. Survives restarts and syncs with the vault's settings. */
@@ -1074,6 +1091,7 @@ export interface ServiceMap {
   decorations: DecorationService;
   content: ContentService;
   preferences: PreferenceService;
+  templates: TemplateService;
 }
 
 export type Capability = keyof ServiceMap;
@@ -1112,3 +1130,4 @@ export interface PluginDefinition {
 }
 import type { AssistanceService, MenuRow, PickerService, PreviewChoice } from "./pickers";
 import type { ContentService, PreferenceService } from "./content";
+import type { TemplateService } from "./templates";

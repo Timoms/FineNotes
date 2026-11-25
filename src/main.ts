@@ -189,6 +189,9 @@ import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { CompanionPaletteRegistry } from "./plugin-host/companion";
 import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugin-host/content";
 import { preferenceProvider } from "./plugin-host/preferences";
+import { templateProvider } from "./plugin-host/templates";
+import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
+import { mountPaperControls, templateCatalogue } from "./ui/template-widgets";
 import { listLibraryFolder } from "./ui/content-library";
 import { LayerRegistry } from "./plugin-host/layers";
 import { pluginDataOf, storageProvider } from "./plugin-host/storage";
@@ -629,11 +632,6 @@ export default class GoodObsidianPlugin extends Plugin {
       services: {
         pickers: pickerProvider({
           ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
-          templates: (view, epoch, page) =>
-            requireView(view).pluginTemplateChoices(view, epoch, page),
-          cover: (view, epoch, page) => requireView(view).pluginCoverChoices(view, epoch, page),
-          changeTemplate: (view, epoch, page) =>
-            requireView(view).changePluginTemplate(view, epoch, page),
           imageSources: (view, pdf) => requireView(view).pluginImageSources(pdf),
           insertImage: (view, pdf, id) => requireView(view).insertPluginImage(pdf, id),
           symbols: MATH_SYMBOL_GROUPS,
@@ -825,6 +823,36 @@ export default class GoodObsidianPlugin extends Plugin {
             requireView(view).insertPluginLibraryImage(path, placement, current),
           selection: this.pluginSelectionSaves,
         }),
+        templates: templateProvider({
+          ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
+          catalogue: templateCatalogue(),
+          rulings: TEMPLATE_SECTIONS.flatMap((section) =>
+            section.templates.map((template) => template.ruling),
+          ),
+          sizeIds: PAGE_SIZES.map((size) => size.id),
+          recent: (view, epoch, page) => requireView(view).pluginRecentTemplates(view, epoch, page),
+          start: (view, epoch, page, target) =>
+            requireView(view).pluginTemplateStart(view, epoch, page, target),
+          paperControls: (_view, element, options) => mountPaperControls(element, options),
+          browser: (view, epoch, page, element, options) =>
+            requireView(view).pluginTemplateBrowser(view, epoch, page, element, options),
+          apply: (view, epoch, page, target, choice) =>
+            requireView(view).applyPluginTemplate(view, epoch, page, target, choice),
+          cover: (view, epoch, page) => requireView(view).pluginCoverChoices(view, epoch, page),
+          savePage: (view, epoch, page) =>
+            requireView(view).savePluginPageTemplate(view, epoch, page),
+          saveNotebook: async (view) => requireView(view).saveAsTemplate(),
+          openGallery: async () => {
+            await this.openTemplateGallery();
+          },
+          share: () => this.openShareTemplate(),
+          newNotebookFromTemplate: () =>
+            new TemplateFileSuggestModal(this.app, (file) =>
+              this.openImportNotebook("", [
+                { name: file.name, read: () => this.app.vault.readBinary(file) },
+              ]),
+            ).open(),
+        }),
         preferences: preferenceProvider({
           read: (key) => this.settings[key],
           write: async (key, value) => {
@@ -964,33 +992,6 @@ export default class GoodObsidianPlugin extends Plugin {
       view.copyHighlightedText(),
     );
     this.notebookCommand("export-pdf", "Export as PDF…", (view) => view.exportPdf());
-    this.notebookCommand("save-as-template", "Save notebook as template…", (view) =>
-      view.saveAsTemplate(),
-    );
-    this.notebookCommand("save-page-as-template", "Save page as template", (view) => {
-      const shown = view.currentPageInk();
-      if (shown) void view.savePageAsTemplate(shown.number - 1);
-    });
-    this.addCommand({
-      id: "new-from-template",
-      name: "New notebook from template…",
-      callback: () =>
-        new TemplateFileSuggestModal(this.app, (file) =>
-          this.openImportNotebook("", [
-            { name: file.name, read: () => this.app.vault.readBinary(file) },
-          ]),
-        ).open(),
-    });
-    this.addCommand({
-      id: "template-gallery",
-      name: "Browse template gallery…",
-      callback: () => void this.openTemplateGallery(),
-    });
-    this.addCommand({
-      id: "share-template",
-      name: "Share a template with the community…",
-      callback: () => void this.openShareTemplate(),
-    });
 
     this.addCommand({
       id: "toggle-canvas-markdown-view",

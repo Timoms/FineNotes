@@ -26,6 +26,7 @@ import {
   renderTextMenuTrigger,
 } from "./plugin-text-controls";
 import { renderPickerControl } from "./plugin-picker-controls";
+import { renderColorMixer } from "../view/color-picker";
 
 type ChoiceGraphic = Extract<Control, { kind: "choice-cards" }>["choices"][number]["graphic"];
 
@@ -61,6 +62,7 @@ export class PluginDialogModal extends Modal {
     private readonly controls: readonly Control[],
     private readonly guard: GuardedCall,
     private readonly closed: () => void,
+    private readonly width: "normal" | "wide" = "normal",
   ) {
     super(app);
   }
@@ -68,6 +70,7 @@ export class PluginDialogModal extends Modal {
   override onOpen(): void {
     this.titleEl.setText(this.title);
     this.modalEl.addClass("finenotes-x-dialog", "finenotes-x-plugin-dialog");
+    if (this.width === "wide") this.modalEl.addClass("is-wide");
     renderControls(this.contentEl, this.controls, {
       app: this.app,
       owner: this.owner,
@@ -87,8 +90,8 @@ export class PluginDialogModal extends Modal {
 /** Opens {@link PluginDialogModal}s for the plugin host. */
 export function obsidianDialogs(app: App, owner: Component): DialogPort {
   return {
-    open: ({ title, controls, guard, closed }): Disposable => {
-      const modal = new PluginDialogModal(app, owner, title, controls, guard, closed);
+    open: ({ title, controls, width, guard, closed }): Disposable => {
+      const modal = new PluginDialogModal(app, owner, title, controls, guard, closed, width);
       modal.open();
       return { dispose: () => modal.close() };
     },
@@ -125,6 +128,8 @@ function renderMount(
     element,
     overlay: context.overlayHost ?? parent,
     icon: (el, name) => setIcon(el, name),
+    colorMixer: (el, initial, use) =>
+      renderColorMixer(el, initial, (color) => context.guard(use)(color.toLowerCase())),
     close: () => context.close?.(),
     onClose: (cleanup) => {
       if (!context.cleanup) throw new Error("This panel cannot run cleanups");

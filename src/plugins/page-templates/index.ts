@@ -2,18 +2,22 @@ import type {
   Control,
   InsertPosition,
   PageHandle,
-  PickerService,
   PluginDefinition,
+  TemplateService,
+  UiService,
   ViewContext,
 } from "../../sdk";
+import { openTemplatePicker } from "./template-picker";
 
-function templates(
-  pickers: PickerService,
+/** The "Add page" menu: where to insert, the recent templates, and the full picker. */
+function addPageOptions(
+  ui: UiService,
+  templates: TemplateService,
   view: ViewContext,
   page: PageHandle,
   initial: InsertPosition,
 ): readonly Control[] {
-  const picker = pickers.templates(view, page);
+  const recent = templates.recent(view, page);
   let position = initial;
   return [
     {
@@ -42,8 +46,8 @@ function templates(
       kind: "preview-choices",
       id: "templates",
       label: "Recent templates",
-      read: () => ({ choices: picker.choices }),
-      change: (id) => picker.add(id, position),
+      read: () => ({ choices: recent.choices }),
+      change: (id) => recent.add(id, position),
       closeOnChange: true,
     },
     {
@@ -53,17 +57,17 @@ function templates(
       icon: "layout-template",
       presentation: "link",
       closeOnRun: true,
-      run: () => picker.more(position),
+      run: () => openTemplatePicker(ui, templates, view, page, { mode: "add", position }),
     },
   ];
 }
 
 function coverOptions(
-  pickers: PickerService,
+  templates: TemplateService,
   view: ViewContext,
   page: PageHandle,
 ): readonly Control[] {
-  const picker = pickers.cover(view, page);
+  const picker = templates.cover(view, page);
   return [
     {
       kind: "preview-choices",
@@ -90,13 +94,16 @@ export function pageTemplatesPlugin(): PluginDefinition {
       name: "Page templates",
       version: "1.0.0",
       api: "^0.1.0",
-      capabilities: ["ui", "document", "pickers"],
+      capabilities: ["ui", "document", "templates", "commands", "preferences"],
     },
     create: () => ({
       activate: (context) => {
         const ui = context.service("ui");
-        const pickers = context.service("pickers");
+        const templates = context.service("templates");
         const document = context.service("document");
+        const commands = context.service("commands");
+        const changeTemplate = (view: ViewContext, page: PageHandle): void =>
+          openTemplatePicker(ui, templates, view, page, { mode: "change" });
         ui.toolbar({
           id: "page-templates/button",
           legacyToolbarId: "add-page",
@@ -108,7 +115,7 @@ export function pageTemplatesPlugin(): PluginDefinition {
             menu: (view) => {
               const page = document.currentPage(view);
               if (!page) throw new Error("No current page");
-              return templates(pickers, view, page.id, "after");
+              return addPageOptions(ui, templates, view, page.id, "after");
             },
           },
         });
@@ -127,9 +134,9 @@ export function pageTemplatesPlugin(): PluginDefinition {
                   view,
                   "page-templates/change",
                   "Change cover",
-                  coverOptions(pickers, view, page.id),
+                  coverOptions(templates, view, page.id),
                 );
-              else pickers.changeTemplate(view, page.id);
+              else changeTemplate(view, page.id);
             },
           },
         });
@@ -144,28 +151,77 @@ export function pageTemplatesPlugin(): PluginDefinition {
                     icon: position === "before" ? "file-plus" : "file-plus-2",
                   }
                 : null,
-            menu: (view, page) => templates(pickers, view, page.id, position),
+            menu: (view, page) => addPageOptions(ui, templates, view, page.id, position),
           });
         }
         ui.pageAction({
           id: "page-templates/add-last",
           slot: "add-page",
           describe: (_view, page) => (page.canAdd ? { label: "Add page", icon: "plus" } : null),
-          menu: (view, page) => templates(pickers, view, page.id, "last"),
+          menu: (view, page) => addPageOptions(ui, templates, view, page.id, "last"),
         });
         ui.pageAction({
           id: "page-templates/cover",
           section: "template",
           describe: (_view, page) =>
             page.canChangeCover ? { label: "Change cover", icon: "palette" } : null,
-          menu: (view, page) => coverOptions(pickers, view, page.id),
+          menu: (view, page) => coverOptions(templates, view, page.id),
         });
         ui.pageAction({
           id: "page-templates/change-template",
           section: "template",
           describe: (_view, page) =>
             page.canChangeTemplate ? { label: "Change template", icon: "layout-template" } : null,
-          run: (view, page) => pickers.changeTemplate(view, page.id),
+          run: (view, page) => changeTemplate(view, page.id),
+        });
+
+        const saveCurrentPage = async (view: ViewContext): Promise<void> => {
+          const page = document.currentPage(view);
+          if (page) await templates.savePage(view, page.id);
+        };
+        ui.toolbar({
+          id: "page-templates/save-page-button",
+          legacyToolbarId: "save-template",
+          label: "Save page as template",
+          icon: "file-plus",
+          hideInPractice: true,
+          action: { run: saveCurrentPage },
+        });
+
+        // Offered, as before, only while a notebook is open with a page shown.
+        const notebookOpen = (view: ViewContext | null): boolean =>
+          view !== null && document.currentPage(view) !== null;
+        commands.register({
+          id: "page-templates/save-notebook",
+          legacyObsidianId: "save-as-template",
+          label: "Save notebook as template…",
+          available: notebookOpen,
+          run: (view) => (view ? templates.saveNotebook(view) : undefined),
+        });
+        commands.register({
+          id: "page-templates/save-page",
+          legacyObsidianId: "save-page-as-template",
+          label: "Save page as template",
+          available: notebookOpen,
+          run: (view) => (view ? saveCurrentPage(view) : undefined),
+        });
+        commands.register({
+          id: "page-templates/new-notebook",
+          legacyObsidianId: "new-from-template",
+          label: "New notebook from template…",
+          run: () => templates.newNotebookFromTemplate(),
+        });
+        commands.register({
+          id: "page-templates/gallery",
+          legacyObsidianId: "template-gallery",
+          label: "Browse template gallery…",
+          run: () => templates.openGallery(),
+        });
+        commands.register({
+          id: "page-templates/share",
+          legacyObsidianId: "share-template",
+          label: "Share a template with the community…",
+          run: () => templates.share(),
         });
       },
     }),

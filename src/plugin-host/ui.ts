@@ -57,6 +57,7 @@ export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> 
   "math-symbols": "insertion/math-symbols",
   "add-page": "page-templates/button",
   "page-template": "page-templates/change",
+  "save-template": "page-templates/save-page-button",
   "bookmark-page": "page-bookmarks/button",
   "copy-page-link": "page-links/button",
   "clear-page": "page-clearing/button",
@@ -123,6 +124,8 @@ export interface DialogPort {
   open(dialog: {
     title: string;
     controls: readonly Control[];
+    /** Omitted means `"normal"`. */
+    width?: "normal" | "wide";
     /** Wraps every plugin callback the dialog calls. */
     guard: GuardedCall;
     /** The user (or anything else) closed it. */
@@ -210,17 +213,22 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
       else handle = view.resources.add(dialog);
       return handle ?? { dispose: () => {} };
     },
-    openDialog: (view, title, controls) => {
+    openDialog: (view, title, controls, options = {}) => {
       if (view && !session.isCurrent(view)) {
         throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
       }
       checkControls(session, controls);
+      const width = options.width ?? "normal";
+      if (width !== "normal" && width !== "wide") {
+        throw new PluginHostError("InvalidInput", session.pluginId, "Unknown dialog width");
+      }
       const owner = view?.resources ?? session.resources;
       let handle: Disposable | null = null;
       let closed = false;
       const dialog = ports.dialogs.open({
         title,
         controls,
+        width,
         guard: session.guard,
         // Closed by the user: stop owning it.
         closed: () => {

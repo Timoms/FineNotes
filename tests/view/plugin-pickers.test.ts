@@ -45,7 +45,7 @@ describe("production picker host editing", () => {
     const { view, history, surface } = setup(doc);
     const snapshot = view.pluginPageAt("v", 1, 1)!;
     const beforeRead = JSON.stringify(doc);
-    const picker = view.pluginTemplateChoices("v", 1, snapshot.id);
+    const picker = view.pluginRecentTemplates("v", 1, snapshot.id);
     expect(JSON.stringify(doc)).toBe(beforeRead);
     const recent =
       picker.choices.find((choice) => choice.description?.includes("Custom")) ??

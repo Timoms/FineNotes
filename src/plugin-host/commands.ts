@@ -28,6 +28,11 @@ import type { PluginSession } from "./host";
 export const RESERVED_COMMAND_ALIASES: Readonly<Record<string, ContributionId>> = {
   "view-changelog": "changelog/show",
   "copy-page-link": "page-links/copy",
+  "save-as-template": "page-templates/save-notebook",
+  "save-page-as-template": "page-templates/save-page",
+  "new-from-template": "page-templates/new-notebook",
+  "template-gallery": "page-templates/gallery",
+  "share-template": "page-templates/share",
 };
 
 /** The slice of Obsidian's plugin API the registry needs. */

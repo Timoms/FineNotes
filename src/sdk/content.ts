@@ -105,6 +105,10 @@ export interface PreferenceMap {
   stickerFolder: string;
   /** Favourite sticker ids, in order: `builtin:<id>` or `file:<vault path>`. */
   stickerFavorites: readonly string[];
+  /** The vault folder of My templates and saved notebook templates. Read only. */
+  templateFolder: string;
+  /** The template gallery index's address; empty is FineNotes' own gallery. Read only. */
+  templateGalleryUrl: string;
 }
 
 export type PreferenceKey = keyof PreferenceMap;

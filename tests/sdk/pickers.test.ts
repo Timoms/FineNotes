@@ -6,13 +6,11 @@ import {
   type PickerPorts,
 } from "../../src/plugin-host/pickers";
 import { CommandRegistry } from "../../src/plugin-host/commands";
-import { documentProvider } from "../../src/plugin-host/document";
 import { PageActionRegistry } from "../../src/plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import type { ToolPorts } from "../../src/plugin-host/tools";
 import { insertionPlugin } from "../../src/plugins/insertion";
 import { assistancePlugin } from "../../src/plugins/assistance";
-import { pageTemplatesPlugin } from "../../src/plugins/page-templates";
 import type { AssistanceService, Control, PickerService, ViewContext } from "../../src/sdk";
 
 async function setup() {
@@ -24,48 +22,9 @@ async function setup() {
     return { dispose };
   };
   const notice = vi.fn();
-  const page = {
-    id: "page",
-    index: 0,
-    count: 2,
-    canAdd: true,
-    canChangeTemplate: true,
-    canChangeCover: false,
-    canReorder: true,
-    canDuplicate: true,
-    bookmarked: false,
-    canBookmark: true,
-    tabbed: false,
-    canTab: true,
-  };
-  const actions = new PageActionRegistry(
-    (_view, _epoch, index) => (index === page.index ? page : null),
-    notice,
-    undefined,
-    openOptions,
-  );
-  const add = vi.fn(),
-    more = vi.fn();
-  let coverColor = "#123456",
-    coverDesign = "cover-gradient";
-  const preview = (id: string) => ({ id, label: id, image: "data:image/png;base64,AAAA" });
-  const coverChange = vi.fn((id: string, color: string) => {
-    coverDesign = id;
-    coverColor = color;
-  });
+  const actions = new PageActionRegistry(() => null, notice, undefined, openOptions);
   const ports: PickerPorts = {
     ready: () => true,
-    templates: vi.fn(() => ({ choices: [preview("current"), preview("recent")], add, more })),
-    cover: vi.fn(() => ({
-      read: () => ({
-        choices: [preview("cover-gradient"), preview("cover-orb")],
-        selected: coverDesign,
-        color: coverColor,
-        colors: [{ label: "Blue", color: "#123456" }],
-      }),
-      change: coverChange,
-    })),
-    changeTemplate: vi.fn(),
     imageSources: (_view, pdf) =>
       pdf
         ? [
@@ -108,7 +67,6 @@ async function setup() {
     definitions: [
       insertionPlugin(),
       assistancePlugin(),
-      pageTemplatesPlugin(),
       {
         manifest: {
           id: "probe",
@@ -137,19 +95,6 @@ async function setup() {
         openOptions,
         pageActions: actions,
       }),
-      document: documentProvider({
-        currentPage: () => page,
-        setPageBookmark: () => null,
-        copyPageLink: () => null,
-        setPageTab: () => null,
-        clearPage: () => null,
-        movePage: () => null,
-        duplicatePage: () => null,
-        deletePage: () => null,
-        assertPageEditable: () => null,
-        setPageTitle: () => null,
-        setSectionTitle: () => null,
-      }),
       pickers: pickerProvider(ports),
       assistance: assistanceProvider(ai),
     },
@@ -160,17 +105,11 @@ async function setup() {
   return {
     host,
     toolbar,
-    actions,
     opened,
     ports,
     ai,
-    page,
-    add,
-    more,
     dispose,
     report,
-    notice,
-    coverChange,
     get view() {
       return view;
     },
@@ -245,51 +184,6 @@ describe("production picker plugins", () => {
     await s.host.dispose();
   });
 
-  it("owns toolbar/sidebar template and cover controls, preserving insertion positions and actual invokers", async () => {
-    const s = await setup();
-    s.toolbar.get("page-templates/button")!.run("v");
-    const menu = s.opened.at(-1)!.controls;
-    control(menu, "option-choices").change("last");
-    control(menu, "preview-choices").change("recent");
-    expect(s.add).toHaveBeenCalledWith("recent", "last");
-    await control(menu, "action").run();
-    expect(s.more).toHaveBeenCalledWith("last");
-    const anchor = {} as HTMLElement;
-    s.actions
-      .items("v", 0)
-      .find((action) => action.id === "page-templates/add-before")!
-      .run(anchor);
-    expect(s.opened.at(-1)!.invoker).toBe(anchor);
-    control(s.opened.at(-1)!.controls, "preview-choices").change("current");
-    expect(s.add).toHaveBeenLastCalledWith("current", "before");
-    s.actions
-      .items("v", 0)
-      .find((action) => action.slot === "add-page")!
-      .run(anchor);
-    expect(control(s.opened.at(-1)!.controls, "option-choices").read()).toEqual(["last"]);
-    s.page.canChangeCover = true;
-    s.page.canChangeTemplate = false;
-    s.actions
-      .items("v", 0)
-      .find((action) => action.id === "page-templates/cover")!
-      .run(anchor);
-    const cover = s.opened.at(-1)!.controls;
-    control(cover, "preview-choices").change("cover-orb");
-    control(cover, "swatches").change("#abcdef");
-    expect(s.coverChange).toHaveBeenLastCalledWith("cover-orb", "#abcdef");
-    s.toolbar.get("page-templates/change")!.run("v");
-    expect(s.opened.at(-1)!.title).toBe("Change cover");
-    const oldAction = s.actions
-      .items("v", 0)
-      .find((action) => action.id === "page-templates/add-before")!;
-    const count = s.opened.length;
-    s.page.index = 1;
-    oldAction.run(anchor);
-    expect(s.opened).toHaveLength(count);
-    expect(s.notice).toHaveBeenCalledWith(expect.stringContaining("page has moved"));
-    await s.host.dispose();
-  });
-
   it("rejects invalid and stale operations without editing or exposing mutable host snapshots", async () => {
     const s = await setup();
     expect(() => s.pickers.placeSymbol(s.view, "not-a-symbol", null)).toThrow(
@@ -298,15 +192,8 @@ describe("production picker plugins", () => {
     expect(() => s.pickers.insertImage(s.view, true, "scan")).toThrow(
       expect.objectContaining({ code: "InvalidInput" }),
     );
-    const template = s.pickers.templates(s.view, "page");
-    expect(() => template.add("unknown", "after")).toThrow(
-      expect.objectContaining({ code: "InvalidInput" }),
-    );
     const old = s.view;
     s.host.changeViewDocument("v", "another");
-    expect(() => template.add("current", "after")).toThrow(
-      expect.objectContaining({ code: "StaleContext" }),
-    );
     expect(() => s.pickers.symbols(old)).toThrow(expect.objectContaining({ code: "StaleContext" }));
     expect(() => s.assistance.run(old, "ask")).toThrow(
       expect.objectContaining({ code: "StaleContext" }),

@@ -1,38 +1,25 @@
 /**
- * Choosing a page template, after GoodNotes:
+ * The parts of choosing a page template, after GoodNotes, drawn by the host:
+ * {@link PaperControls} (size, colour, orientation), {@link TemplateGrid}
+ * (every template, previewed with the real painter) and
+ * {@link MyTemplatesSection} (the papers a user imported).
  *
- * {@link TemplatePickerModal} — the full picker: page size, paper colour and
- * orientation, every template in sections, Cancel / Apply. It serves both
- * "add a page" and "change this page's template". It only reports a choice;
- * the host turns it into an undoable command.
- *
- * The picker's parts — {@link PaperControls} (size, colour, orientation) and
- * {@link TemplateGrid} (every template, previewed with the real painter) —
- * are exported for the "New notebook" dialog, which asks the same questions.
+ * The "New notebook" dialog uses them directly. The full picker that adds a
+ * page or changes a page's template belongs to the built-in `page-templates`
+ * plugin, which gets these parts through the `templates` capability
+ * (`ui/template-widgets.ts`).
  */
 
-import {
-  PAPER_SWATCHES,
-  type PaperStyle,
-  RULE_SWATCHES,
-  SPACING_STEPS,
-  paperStyleOf,
-  styledBackdrop,
-} from "../canvas/paper-style";
-import { type App, Menu, Modal, setIcon } from "obsidian";
-import { renderColorMixer } from "./color-picker";
+import { type PaperStyle, styledBackdrop } from "../canvas/paper-style";
+import { Menu, setIcon } from "obsidian";
 import { LIGHT_PAPER, drawSynthetic } from "../canvas/backdrop";
 import type { PageGeometry, Ruling, SyntheticBackdrop } from "../model/document";
 import type { PaperEntry } from "../model/paper-library";
-import {
-  PAGE_SIZES,
-  PAPER_COLORS,
-  type PaperColorId,
-  TEMPLATE_SECTIONS,
-  paperColorOf,
-  sizeGeometry,
-  sizeOf,
-} from "../model/templates";
+import { PAGE_SIZES, PAPER_COLORS, type PaperColorId, TEMPLATE_SECTIONS } from "../model/templates";
+import { KEEP_SIZE } from "../plugin-host/templates";
+
+/** How wide a template preview card is drawn, in CSS px. */
+const PREVIEW_WIDTH = 96;
 
 /** Paint a template preview into `canvas`, `cssWidth` CSS px wide. */
 export function paintTemplatePreview(
@@ -56,9 +43,6 @@ export function paintTemplatePreview(
 }
 
 // --- Picker parts -------------------------------------------------------------
-
-/** Size-select value meaning "leave the page the size it is". */
-export const KEEP_SIZE = "keep";
 
 export interface PaperControlsState {
   /** A {@link PAGE_SIZES} id, or {@link KEEP_SIZE}. */
@@ -251,13 +235,7 @@ export class TemplateGrid {
   }
 }
 
-// --- The full picker --------------------------------------------------------
-
-export interface TemplateChoice {
-  backdrop: SyntheticBackdrop;
-  /** The chosen page size, or null to keep the page's current one. */
-  geometry: PageGeometry | null;
-}
+// --- My templates ----------------------------------------------------------
 
 /**
  * "My templates" (`model/paper-library.ts`): the papers a user imported, a
@@ -513,280 +491,5 @@ export class MyTemplatesSection {
       card.root.toggleClass("is-selected", on);
       card.root.setAttribute("aria-pressed", String(on));
     }
-  }
-}
-
-export interface TemplatePickerOptions {
-  mode: "add" | "change";
-  /** My templates, when the host has a library. */
-  papers?: PaperLibraryHost;
-  /** A paper from My templates was applied (instead of `onApply`). */
-  onApplyPaper?: (entry: PaperEntry) => void;
-  /** Preselected template (the reference page's). */
-  initial: SyntheticBackdrop;
-  /** The reference page's geometry: preselects size and orientation. */
-  geometry: PageGeometry;
-  onApply: (choice: TemplateChoice) => void;
-}
-
-const PREVIEW_WIDTH = 96;
-
-export class TemplatePickerModal extends Modal {
-  private ruling: Ruling;
-  private color: PaperColorId;
-  private style: PaperStyle;
-  private styleEl: HTMLElement | null = null;
-  /** Which row's custom colour mixer is open under it, if any. */
-  private mixing: "paper" | "rule" | null = null;
-  private sizeId: string;
-  private landscape: boolean;
-  private grid: TemplateGrid | null = null;
-  /** The paper from My templates chosen, if one is (it wins over the ruling). */
-  private paper: PaperEntry | null = null;
-  private papers: MyTemplatesSection | null = null;
-
-  constructor(
-    app: App,
-    private readonly options: TemplatePickerOptions,
-  ) {
-    super(app);
-    this.ruling = options.initial.kind;
-    this.color = paperColorOf(options.initial);
-    this.style = paperStyleOf(options.initial);
-    const size = sizeOf(options.geometry);
-    this.sizeId = size?.sizeId ?? KEEP_SIZE;
-    this.landscape = size?.landscape ?? options.geometry.width > options.geometry.height;
-  }
-
-  override onOpen(): void {
-    this.modalEl.addClass("finenotes-x-templates-modal", "finenotes-x-dialog");
-    this.titleEl.setText(this.options.mode === "add" ? "Paper" : "Change template");
-    const { contentEl } = this;
-    contentEl.empty();
-    contentEl.addClass("finenotes-x-templates");
-
-    // A change keeps the page's size unless the user picks another one.
-    const keepSize = this.sizeId === KEEP_SIZE || this.options.mode === "change";
-    if (this.options.mode === "change") this.sizeId = KEEP_SIZE;
-    new PaperControls(contentEl.createDiv({ cls: "finenotes-x-templates-controls" }), {
-      keepSize,
-      sizeId: this.sizeId,
-      color: this.color,
-      landscape: this.landscape,
-      onChange: (state) => {
-        this.sizeId = state.sizeId;
-        // A paper colour picked in the list replaces a custom one.
-        if (state.color !== this.color) delete this.style.paper;
-        this.color = state.color;
-        this.landscape = state.landscape;
-        this.renderStyle();
-        this.repaint();
-      },
-    });
-    this.styleEl = contentEl.createDiv({ cls: "finenotes-x-paper-style" });
-    this.renderStyle();
-
-    this.grid = new TemplateGrid(contentEl, {
-      selected: this.ruling,
-      onSelect: (ruling) => {
-        this.ruling = ruling;
-        this.choosePaper(null);
-      },
-      onActivate: (ruling) => {
-        this.ruling = ruling;
-        this.apply();
-      },
-    });
-    // My templates first, in the same scrolling list as the built-in papers.
-    if (this.options.papers) {
-      this.papers = new MyTemplatesSection(createDiv(), {
-        host: this.options.papers,
-        onChoose: (entry) => this.choosePaper(entry),
-        onActivate: (entry) => {
-          this.choosePaper(entry);
-          this.apply();
-        },
-        onRemoved: (path) => {
-          if (this.paper?.path === path) this.choosePaper(null);
-        },
-      });
-      this.grid.el.prepend(this.papers.el);
-    }
-
-    const footer = contentEl.createDiv({ cls: "finenotes-x-templates-footer" });
-    const cancel = footer.createEl("button", { text: "Cancel" });
-    cancel.addEventListener("click", () => this.close());
-    const apply = footer.createEl("button", { cls: "mod-cta", text: "Apply" });
-    apply.addEventListener("click", () => this.apply());
-
-    this.repaint();
-    // Bring the preselected template into view.
-    window.requestAnimationFrame(() => this.grid?.reveal());
-  }
-
-  override onClose(): void {
-    this.grid = null;
-    this.papers?.dispose();
-    this.papers = null;
-    this.styleEl = null;
-    this.contentEl.empty();
-  }
-
-  /** The geometry previews are drawn at, and the one Apply will use. */
-  private geometry(): PageGeometry {
-    return this.sizeId === KEEP_SIZE
-      ? this.options.geometry
-      : sizeGeometry(this.sizeId, this.landscape);
-  }
-
-  private repaint(): void {
-    this.grid?.repaint(this.color, this.geometry(), this.style);
-  }
-
-  /**
-   * Paper colour, line colour and spacing: rows of swatches and steps under
-   * the size and orientation, each choice repainting the previews at once.
-   */
-  private renderStyle(): void {
-    const el = this.styleEl;
-    if (!el) return;
-    el.empty();
-    const set = (patch: PaperStyle): void => {
-      this.mixing = null;
-      this.style = { ...this.style, ...patch };
-      for (const key of Object.keys(this.style) as Array<keyof PaperStyle>) {
-        if (this.style[key] === undefined) delete this.style[key];
-      }
-      this.renderStyle();
-      this.repaint();
-    };
-    const shownPaper = (
-      this.style.paper ??
-      styledBackdrop("blank", this.color).paperColor ??
-      "#ffffff"
-    ).toLowerCase();
-
-    const paperRow = el.createDiv({ cls: "finenotes-x-paper-style-row" });
-    paperRow.createSpan({ cls: "finenotes-x-paper-style-label", text: "Paper" });
-    for (const swatch of PAPER_SWATCHES) {
-      this.swatch(paperRow, swatch.label, swatch.color, swatch.color === shownPaper, () =>
-        set({ paper: swatch.color }),
-      );
-    }
-    const paperCustom = !PAPER_SWATCHES.some((s) => s.color === shownPaper);
-    this.customSwatch(paperRow, "paper", "Any paper colour", paperCustom ? shownPaper : null);
-    this.mixer(el, "paper", shownPaper, (paper) => set({ paper }));
-
-    const ruleRow = el.createDiv({ cls: "finenotes-x-paper-style-row" });
-    ruleRow.createSpan({ cls: "finenotes-x-paper-style-label", text: "Lines" });
-    for (const swatch of RULE_SWATCHES) {
-      const on = (swatch.color ?? undefined) === this.style.rule;
-      const button = this.swatch(ruleRow, swatch.label, swatch.color ?? shownPaper, on, () =>
-        set({ rule: swatch.color ?? undefined }),
-      );
-      if (swatch.color === null) button.addClass("is-default");
-    }
-    const rule = this.style.rule;
-    const ruleCustom = rule !== undefined && !RULE_SWATCHES.some((s) => s.color === rule);
-    this.customSwatch(ruleRow, "rule", "Any line colour", ruleCustom ? rule : null);
-    this.mixer(el, "rule", rule ?? "#9aa0ab", (color) => set({ rule: color }));
-
-    const spacingRow = el.createDiv({ cls: "finenotes-x-paper-style-row" });
-    spacingRow.createSpan({ cls: "finenotes-x-paper-style-label", text: "Spacing" });
-    const steps = spacingRow.createDiv({ cls: "finenotes-x-segmented" });
-    for (const step of SPACING_STEPS) {
-      const on = (this.style.spacing ?? 1) === step.k;
-      const button = steps.createEl("button", { cls: "clickable-icon", text: step.label });
-      button.toggleClass("is-active", on);
-      button.setAttribute("aria-pressed", String(on));
-      button.addEventListener("click", () => set({ spacing: step.k === 1 ? undefined : step.k }));
-    }
-  }
-
-  /**
-   * The last swatch of a row: any colour. A ring of every hue, holding the
-   * colour when it is one of no preset; a tap opens the mixer under the row.
-   */
-  private customSwatch(
-    row: HTMLElement,
-    which: "paper" | "rule",
-    label: string,
-    color: string | null,
-  ): void {
-    const open = this.mixing === which;
-    const button = row.createEl("button", {
-      cls: "finenotes-x-paper-swatch is-custom clickable-icon",
-      attr: { "aria-label": label, title: label, "aria-expanded": String(open) },
-    });
-    const disc = button.createSpan({ cls: "finenotes-x-paper-swatch-disc" });
-    if (color)
-      disc.createSpan({ cls: "finenotes-x-paper-swatch-own" }).setCssStyles({ background: color });
-    button.toggleClass("is-active", color !== null || open);
-    button.addEventListener("click", () => {
-      this.mixing = open ? null : which;
-      this.renderStyle();
-    });
-  }
-
-  /**
-   * The custom colour mixer under the rows, for `which` when it is open. The
-   * mixer reports only when its + is tapped, so dragging across the square
-   * or the hue never picks a colour half way, and nothing here redraws the
-   * mixer while a finger is on it.
-   */
-  private mixer(
-    el: HTMLElement,
-    which: "paper" | "rule",
-    initial: string,
-    use: (color: string) => void,
-  ): void {
-    if (this.mixing !== which) return;
-    const panel = el.createDiv({ cls: "finenotes-x-paper-style-mixer" });
-    renderColorMixer(panel, initial, (color) => use(color.toLowerCase()));
-  }
-
-  private swatch(
-    row: HTMLElement,
-    label: string,
-    color: string,
-    on: boolean,
-    pick: () => void,
-  ): HTMLButtonElement {
-    const button = row.createEl("button", {
-      cls: "finenotes-x-paper-swatch clickable-icon",
-      attr: { "aria-label": label, title: label, "aria-pressed": String(on) },
-    });
-    button
-      .createSpan({ cls: "finenotes-x-paper-swatch-disc" })
-      .setCssStyles({ backgroundColor: color });
-    button.toggleClass("is-active", on);
-    button.addEventListener("click", pick);
-    return button;
-  }
-
-  /** Repaint the previews of `path`'s pages: one of its PDF pages has rendered. */
-  paperReady(path: string): void {
-    this.papers?.paperReady(path);
-  }
-
-  private choosePaper(entry: PaperEntry | null): void {
-    this.paper = entry;
-    this.grid?.setDimmed(entry !== null);
-    this.papers?.select(entry);
-  }
-
-  private apply(): void {
-    const paper = this.paper;
-    if (paper && this.options.onApplyPaper) {
-      this.close();
-      this.options.onApplyPaper(paper);
-      return;
-    }
-    const choice: TemplateChoice = {
-      backdrop: styledBackdrop(this.ruling, this.color, this.style),
-      geometry: this.sizeId === KEEP_SIZE ? null : sizeGeometry(this.sizeId, this.landscape),
-    };
-    this.close();
-    this.options.onApply(choice);
   }
 }

@@ -234,6 +234,122 @@ passed, 9 skipped. Typecheck, lint, lint:review, format:check and
 `git diff --check` passed. No production build, deploy or device journey was
 run for this group; touch/stylus hold and sticky drag still need a manual check.
 
+### M5 Group 2 — Templates
+
+The template catalogue and library UI now lives in the built-in plugin
+`src/plugins/page-templates/` (id `page-templates`, capabilities `ui`,
+`document`, `templates`, `commands`, `preferences`). It grew out of the
+existing page templates plugin, so contribution ids and legacy aliases stay as
+they were.
+
+**Inventory.**
+
+- "Add page" menu (toolbar legacy id `add-page`, sidebar "Add page
+  before/after", the sidebar's last-page "Add page" slot): Before / After /
+  Last page choice, recent templates at the current page's size (the
+  notebook's paper first, then device-local recents in
+  `goodobsidian:recent-templates`), "More from templates…".
+- Full picker ("Paper" to add, "Change template" to change): page size
+  (with "Current size"), paper colour and orientation; Paper / Lines / Spacing
+  rows with swatches, a custom swatch and the colour mixer; My templates
+  (vault papers, generator, import, gallery, share, remove) above every
+  built-in template in sections, previewed with the real painter; selected
+  card revealed on open; double tap applies; Cancel / Apply. Adding next to a
+  cover preselects the notebook's paper; PDF backdrops start as blank.
+- Change template / cover (toolbar legacy id `page-template`, sidebar
+  "Change template" and "Change cover"): covers get designs and colours.
+- "Save page as template" (strip/toolbar legacy id `save-template` and
+  command), "Save notebook as template…", "New notebook from template…",
+  "Browse template gallery…", "Share a template with the community…".
+- Settings `templateFolder` and `templateGalleryUrl` in the unchanged settings
+  tab. Undo: one step per added page or changed template, as before.
+
+**Public API used.** `ui.toolbar`, `ui.pageAction`, `ui.openToolbarMenu`,
+`ui.openDialog(view, title, controls, {width: "wide"})` with a `mount`
+control, `HostMount.colorMixer`; `document.currentPage`; the new `templates`
+capability (`src/sdk/templates.ts`); `commands.register` with reserved
+`legacyObsidianId`s; `preferences.get` (read only). The plugin imports nothing
+but `src/sdk`.
+
+**Design.** The plugin owns the picker's layout, state and flow (style rows,
+custom-colour swatches, selection, Apply/Cancel, double tap). Previews of
+paper need the host renderer (`canvas/paper-style`, `canvas/backdrop`, which
+are not pure) and My templates needs the vault, so the host draws two widgets
+into elements the plugin supplies: `templates.paperControls` (size, colour,
+orientation) and `templates.browser` (My templates plus every built-in card).
+They reuse the parts the New notebook dialog is built from
+(`src/view/template-picker.ts`, adapted by `src/ui/template-widgets.ts`), so
+the two dialogs cannot drift. The alternative — a "paint this backdrop into my
+canvas" service — would have duplicated the grid, the section list and My
+templates in the plugin while Core still needed them for New notebook. Choices
+come back as plain data (`TemplatePaper`, `TemplateSize`, opaque frozen
+`LibraryPaper`) that the host validates and turns into one undoable edit. Recent
+templates stay host-side: they are device-local raw backdrops only the host
+can paint or validate.
+
+**Parity mapping.**
+
+| Old                                                                                                                  | New                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TemplatePickerModal` (`src/view/template-picker.ts`)                                                                | `src/plugins/page-templates/template-picker.ts` in a wide plugin dialog; same classes and behaviour                                         |
+| `PaperControls`, `TemplateGrid`, `MyTemplatesSection`                                                                | Unchanged in Core, lent through `templates.paperControls` / `templates.browser`                                                             |
+| `renderColorMixer` in the picker                                                                                     | `HostMount.colorMixer(el, initial, use)`                                                                                                    |
+| `pickers.templates` (`choices`, `add`, `more`)                                                                       | `templates.recent` (`choices`, `add`); "More…" opens the plugin picker after `templates.start`                                              |
+| `pickers.changeTemplate`, `InkView` `openTemplatePicker`                                                             | Plugin picker in `{mode: "change"}`; `templates.start` / `apply` (`InkView.applyPluginTemplate`)                                            |
+| `pickers.cover`                                                                                                      | `templates.cover` (same `CoverChoices`)                                                                                                     |
+| Core commands `save-as-template`, `save-page-as-template`, `new-from-template`, `template-gallery`, `share-template` | `page-templates/save-notebook`, `/save-page`, `/new-notebook`, `/gallery`, `/share` with the same Obsidian ids (`RESERVED_COMMAND_ALIASES`) |
+| Strip action `save-template` (`InkView.runStripAction`)                                                              | `page-templates/save-page-button` (`RESERVED_TOOLBAR_ALIASES["save-template"]`)                                                             |
+| Dead `"change-template"` sidebar `PageAction` and `InkView` case                                                     | Removed; the plugin page action `page-templates/change-template` was already the only route                                                 |
+| `.modal.finenotes-x-templates-modal`                                                                                 | `.modal.finenotes-x-plugin-dialog.is-wide`                                                                                                  |
+
+Deliberate differences: the picker resolves its page by handle when Apply is
+pressed instead of by the index captured on open (the modal blocks other
+edits, so the page is the same). The palette shows the template commands only
+while the plugin runs; with it disabled the commands, toolbar items and
+sidebar actions disappear and pages keep their templates.
+
+**Tests.** `tests/sdk/templates.test.ts` (new) ports the toolbar/sidebar test
+from `tests/sdk/pickers.test.ts` (positions, recent add with position, add-before
+invoker, add-last default, cover designs and colours, "Change cover", "page has
+moved" refusal, unknown recent template, stale view) and covers the full picker
+(controls, style rows, colour replacement, spacing, size change, built-in and
+library apply, double tap, removed library file, Cancel), change mode from the
+toolbar and the sidebar, the commands' Obsidian ids, the save-template toolbar
+item, disable/enable closing the dialog and releasing the browser, provider
+validation (paper, colour, style, size, target, forged library papers, frozen
+copies, guarded callbacks, Unsupported/Stale) and the preference reservations.
+`tests/ui/template-widgets.test.ts` covers the browser adapter;
+`tests/ui/plugin-dialog.test.ts` the colour mixer mount and the wide dialog;
+`tests/sdk/commands-and-ui.test.ts` the dialog width check;
+`tests/view/plugin-pickers.test.ts` keeps the recents/undo and cover undo tests
+against `InkView.pluginRecentTemplates`.
+
+**Remaining Core dependencies (host-controlled backends).**
+
+- Previews and widgets (`view/template-picker.ts`, `ui/template-widgets.ts`):
+  the paper painter and PDF thumbnails are renderer internals, and New
+  notebook uses the same widgets.
+- My templates (`view/paper-library-host.ts` `VaultPaperLibrary`,
+  `view/paper-generator.ts`), gallery fetch/install and share
+  (`main.ts` `openTemplateGallery`, `openShareTemplate`, `view/template-ui.ts`),
+  `.finetemplate` packages (`import/template-package.ts`): vault and network
+  access stay out of plugins.
+- Page edits, recents and undo (`InkView` `addTemplatePage`, `applyPaper`,
+  `SetPageTemplate`, `rememberTemplate`), cover editing (`view/cover-picker.ts`,
+  shared with New notebook), `model/templates.ts` (document/renderer
+  infrastructure used by about a dozen Core files).
+- Settings storage and the settings tab rows.
+
+**Rollback.** No stored data changed: settings keys and shapes, the recents
+key, command ids, toolbar legacy ids and the notebook format are identical, so
+reverting this group's change restores the Core picker without migration.
+
+M5 Group 2 evidence: `npm test` 350 files passed, 1 skipped; 5,908 tests
+passed, 9 skipped. Typecheck, lint, lint:review, format:check and
+`git diff --check` passed. No production build, deploy or device journey was
+run for this group; the picker on iPad (wide dialog, colour mixer drag) still
+needs a manual check.
+
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.
 Internal APIs, settings and toolbar layouts may change; preserving them is not

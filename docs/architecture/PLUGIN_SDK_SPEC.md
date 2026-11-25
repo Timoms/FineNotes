@@ -195,9 +195,10 @@ Text menus intentionally attach to their invoking item/control, replacing the
 old detached pill presentation. The toolbar still supplies shared anchoring,
 viewport/keyboard fitting, dismissal and focus restoration.
 
-The `pickers` capability supplies current/recent template choices and opaque
-page targets, cover design/colour choices, image/PDF sources and symbol
-insertion/practice/pop-out.
+The `pickers` capability supplies image/PDF sources and symbol
+insertion/practice/pop-out. M5 Group 2 moved the template members
+(`templates`, `cover`, `changeTemplate` and their types) to the `templates`
+capability below.
 Host-produced previews preserve the complete private backdrop, including
 custom paper properties, without exposing editable notebook objects to plugins.
 Every edit rechecks the current view/document and host protection rules. File
@@ -247,6 +248,69 @@ for floating parts, `icon(el, name)`, `close()`, `onClose(cleanup)`,
 `guard(fn)` and `refresh()`. Cleanups run when the toolbar menu, dialog or
 plugin closes, and every handler wrapped in `guard` stops the plugin on error.
 This is the only place the SDK uses DOM types.
+
+`HostMount.colorMixer(el, initial, use)` draws the host colour mixer (the
+same one as the ink colour picker) into a plugin element; `use(color)` gets a
+lowercase `#rrggbb` through the plugin guard. `ui.openDialog(view, title,
+controls, {width?: "normal" | "wide"})` opens a wide dialog for library-sized
+panels; any other width is `InvalidInput`.
+
+The `templates` capability (`src/sdk/templates.ts`, reserved in practice for
+the page templates plugin) is the plugin side of the template catalogue and
+paper library. Data is plain and validated: `TemplatePaper {ruling,
+color, style: {paper?, rule?, spacing?}}`, `TemplateSize {sizeId, landscape}`
+(`sizeId: "keep"` keeps the page's size), `TemplateTarget` (`{mode: "add",
+position: "before" | "after" | "last"}` or `{mode: "change"}`) and opaque, frozen
+`LibraryPaper`s that only the host can resolve.
+
+```ts
+interface TemplateService {
+  catalogue(): TemplateCatalogue; // paper colours, swatches, spacing steps
+  recent(view: ViewContext, page: PageHandle): RecentTemplates; // {choices, add(id, position)}
+  start(view: ViewContext, page: PageHandle, target: TemplateTarget): TemplateStart | null;
+  paperControls(view: ViewContext, el: HTMLElement, options: PaperControlsOptions): void;
+  browser(
+    view: ViewContext,
+    page: PageHandle,
+    el: HTMLElement,
+    options: TemplateBrowserOptions,
+  ): TemplateBrowser;
+  apply(
+    view: ViewContext,
+    page: PageHandle,
+    target: TemplateTarget,
+    choice: TemplateChoice,
+  ): Promise<void>;
+  cover(view: ViewContext, page: PageHandle): CoverChoices;
+  savePage(view: ViewContext, page: PageHandle): Promise<void>;
+  saveNotebook(view: ViewContext): Promise<void>;
+  openGallery(): Promise<void>;
+  share(): Promise<void>;
+  newNotebookFromTemplate(): void;
+}
+```
+
+`start` returns the picker's starting paper, style and size (`null` for a PDF
+or cover page that cannot change). `paperControls` and `browser` draw
+host-rendered widgets (size/colour/orientation; My templates plus every
+built-in card with the real paper painter) into a plugin element, because
+previews need the renderer and My templates needs the vault; both are shared
+with the New notebook dialog. The browser's `repaint(paper, size)`, `show(selection)`
+and `reveal()` steer it; its `onSelect`, `onActivate` and `onRemoved`
+callbacks run through the plugin guard; it is released when disposed, when the
+view closes or when the plugin stops. `apply` rechecks the view, document,
+page and protection and makes one undoable edit (adding a page also remembers
+it in the device-local recents). The save, gallery, share and new-notebook
+entries open the existing host dialogs. Unknown targets, colours, rulings,
+spacings, sizes, recent ids and forged library papers are `InvalidInput`;
+stale views are `StaleContext`.
+
+The preferences table reserves `templateFolder` and `templateGalleryUrl` for
+the page templates plugin (read-only; edited in the settings tab). The
+reserved command aliases map `save-as-template`, `save-page-as-template`,
+`new-from-template`, `template-gallery` and `share-template` to the plugin's
+`save-notebook`, `save-page`, `new-notebook`, `gallery` and `share` commands;
+the toolbar alias `save-template` maps to `page-templates/save-page-button`.
 
 Pure-library allow-list: bundled plugins may import only `src/sdk`, their own
 folder, and pure modules shared with Core that are listed in
@@ -502,7 +566,12 @@ export interface UiService {
       destructive?: boolean;
     },
   ): Disposable;
-  openDialog(view: ViewContext, title: string, controls: readonly Control[]): Disposable;
+  openDialog(
+    view: ViewContext,
+    title: string,
+    controls: readonly Control[],
+    options?: { width?: "normal" | "wide" },
+  ): Disposable;
   openPanel(view: ViewContext, title: string, controls: readonly Control[]): Disposable;
   confirm(view: ViewContext, message: string): Promise<boolean>;
   notice(message: string): void;

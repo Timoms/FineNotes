@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeEl, MarkdownRenderer, Setting } from "../fakes/obsidian";
+import { FakeEl, MarkdownRenderer, Modal, Setting } from "../fakes/obsidian";
 import type { GuardedCall } from "../../src/plugin-host/ui";
 import type { Control } from "../../src/sdk";
 
@@ -286,6 +286,48 @@ describe("plugin dialog controls", () => {
     ]);
     expect(parent.children[0]?.tag).toBe("details");
     expect(parent.children[0]?.children[0]?.text).toBe("More options");
+  });
+
+  it("lends a mount the host's colour mixer, reporting the colour lower-case through the guard", () => {
+    const used: string[] = [];
+    let panel: FakeEl | null = null;
+    render([
+      {
+        kind: "mount",
+        id: "picker",
+        render: (mount) => {
+          panel = mount.element.createDiv() as unknown as FakeEl;
+          mount.colorMixer(panel as unknown as HTMLElement, "#AABBCC", (color) => {
+            used.push(color);
+            throw new Error("plugin bug");
+          });
+        },
+      },
+    ]);
+    expect(panel!.hasClass("finenotes-x-color-mixer")).toBe(true);
+    panel!.find("finenotes-x-color-use")!.dispatch("click");
+    expect(used).toEqual(["#aabbcc"]);
+    expect(failures).toHaveLength(1);
+  });
+
+  it("opens a wide modal on request", () => {
+    const before = Modal.made.length;
+    obsidianDialogs({} as never, {} as never).open({
+      title: "Paper",
+      controls: [],
+      width: "wide",
+      guard,
+      closed: () => {},
+    });
+    obsidianDialogs({} as never, {} as never).open({
+      title: "Plain",
+      controls: [],
+      guard,
+      closed: () => {},
+    });
+    const [wide, plain] = Modal.made.slice(before);
+    expect(wide!.modalEl.hasClass("is-wide")).toBe(true);
+    expect(plain!.modalEl.hasClass("is-wide")).toBe(false);
   });
 
   it("opens a titled modal whose handle closes it and reports the close", () => {

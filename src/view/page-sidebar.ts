@@ -96,8 +96,7 @@ import { rangeOf } from "./page-drag-model";
 import type { ToolbarMenuEntry } from "./toolbar";
 import type { PageActionItem } from "../plugin-host/page-actions";
 
-export type PageAction =
-  "add-before" | "add-after" | "change-template" | "change-cover" | "convert-to-notebook";
+export type PageAction = "add-before" | "add-after" | "change-cover" | "convert-to-notebook";
 
 /** What the overview's selection bar does to the selected pages. */
 export type SelectionAction =

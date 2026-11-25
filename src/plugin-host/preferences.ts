@@ -25,6 +25,8 @@ interface Reservation<K extends PreferenceKey> {
 const stringList = (stored: unknown): string[] =>
   Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : [];
 
+const storedString = (stored: unknown): string => (typeof stored === "string" ? stored : "");
+
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
   stickerFolder: {
@@ -41,6 +43,19 @@ export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<
       Array.isArray(value) &&
       value.length <= 10000 &&
       value.every((item) => typeof item === "string" && item.length <= 4096),
+  },
+  // The template backends read these themselves; the plugin may only look.
+  templateFolder: {
+    plugin: "page-templates",
+    writable: false,
+    decode: storedString,
+    accepts: () => false,
+  },
+  templateGalleryUrl: {
+    plugin: "page-templates",
+    writable: false,
+    decode: storedString,
+    accepts: () => false,
   },
 };
 

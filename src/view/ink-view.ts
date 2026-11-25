@@ -18,7 +18,13 @@
 
 import { SetFurniture, furnitureText } from "../model/furniture";
 import { SetPageTab, nextTabColor } from "../model/page-tabs";
-import type { AssistanceSnapshot, CoverChoices, TemplateChoices } from "../sdk";
+import type {
+  AssistanceSnapshot,
+  CoverChoices,
+  RecentTemplates,
+  TemplateStart,
+  TemplateTarget,
+} from "../sdk";
 import { type HostPlacement, libraryFolderOf } from "../plugin-host/content";
 import type { QuickPalette, QuickPaletteSlot } from "./floating-pen-menu";
 import { readShapeToolStyle } from "../model/shape-style";
@@ -275,16 +281,26 @@ import type { SpellingFix } from "./spelling-row";
 import type { WordPopover } from "./word-popover";
 import { nextDeviceStep } from "../recognition/device-reading";
 import type { LinkableNote } from "../search/link-choices";
-import { type PageGeometry, type SyntheticBackdrop, isCoverRuling } from "../model/document";
+import {
+  type PageGeometry,
+  type Ruling,
+  type SyntheticBackdrop,
+  isCoverRuling,
+} from "../model/document";
 import {
   COVER_COLORS,
   COVER_SECTIONS,
+  type PaperColorId,
+  paperColorOf,
   paperLabel,
   paperTemplateFor,
   parseRecent,
   popoverTemplates,
   pushRecent,
+  sizeGeometry,
+  sizeOf,
 } from "../model/templates";
+import { paperStyleOf, styledBackdrop } from "../canvas/paper-style";
 import { SetSingle, changeCover } from "../model/notebook-commands";
 import { resolveAttachmentFolder } from "../model/attachment-folders";
 import { relinkDocument } from "../model/moved-files";
@@ -320,7 +336,14 @@ import { ContentsTitleModal } from "./contents-title-modal";
 import { TaskModal } from "./task-modal";
 import { sanitizeTextStyle, textStyleOf } from "../model/text-style";
 import { DEFAULT_SHAPE_COLOR, parseHexColor, recentColorsOf } from "../model/colors";
-import { paintTemplatePreview, TemplatePickerModal } from "./template-picker";
+import { paintTemplatePreview } from "./template-picker";
+import { type TemplateBrowserWidget, mountTemplateBrowser } from "../ui/template-widgets";
+import {
+  type HostTemplateBrowser,
+  type HostTemplateBrowserOptions,
+  type HostTemplateChoice,
+  KEEP_SIZE,
+} from "../plugin-host/templates";
 import { type PaperTheme, paperTheme } from "../canvas/backdrop";
 import { lassoFilterOf, lassoModeOf } from "../canvas/lasso";
 import { eraserFilterOf } from "../ink/stroke-eraser";
@@ -3614,7 +3637,7 @@ export class InkView extends TextFileView {
       this.surface?.pdfPageReady(path, page, area);
       if (!area?.region) this.sidebar?.invalidatePdfPage(path, page);
       // My templates' previews in an open template picker.
-      if (!area?.region) this.templatePicker?.paperReady(path);
+      if (!area?.region) for (const browser of this.templateBrowsers) browser.paperReady(path);
     };
     this.backdrops.setDeviceScale(this.surface.deviceScale);
     this.surface.setImagePainter(this.images);
@@ -4809,9 +4832,6 @@ export class InkView extends TextFileView {
     const page = doc.pages[index];
     if (!page) return;
     switch (action) {
-      case "change-template":
-        this.openTemplatePicker("change", index, "after");
-        return;
       case "convert-to-notebook":
         this.convertToNotebook();
         return;
@@ -5089,9 +5109,6 @@ export class InkView extends TextFileView {
     if (!surface || !this.stripActionEnabled(id)) return;
     const index = surface.currentPage;
     switch (id) {
-      case "save-template":
-        void this.savePageAsTemplate(index);
-        break;
       case "dark-pages":
         void this.plugin.setPageAppearance(surface.paperTheme.night ? "light" : "dark");
         break;
@@ -5191,12 +5208,6 @@ export class InkView extends TextFileView {
     return this.surface !== null && this.file !== null;
   }
 
-  changePluginTemplate(view: string, epoch: number, id: string): void {
-    const index = this.pluginPageIndex(view, epoch, id);
-    if (index < 0) throw new Error("The template target page is no longer available");
-    this.openTemplatePicker("change", index, "after");
-  }
-
   private pluginPreview(
     backdrop: SyntheticBackdrop,
     geometry: PageGeometry,
@@ -5207,7 +5218,8 @@ export class InkView extends TextFileView {
     return canvas.toDataURL();
   }
 
-  pluginTemplateChoices(view: string, epoch: number, id: string): TemplateChoices {
+  /** The `templates` capability's recent templates for page `id`: its paper first, then the recents. */
+  pluginRecentTemplates(view: string, epoch: number, id: string): RecentTemplates {
     const doc = this.doc;
     const index = this.pluginPageIndex(view, epoch, id);
     const page = doc.pages[index];
@@ -5230,37 +5242,109 @@ export class InkView extends TextFileView {
         if (!card || String(Number(choice)) !== choice) throw new Error("Unknown template");
         this.addTemplatePage(card.backdrop, page.geometry, position, resolve());
       },
-      more: (position) => this.openTemplatePicker("add", resolve(), position),
     };
   }
 
-  /** The full template picker, to add a page or to change page `ref`'s template. */
-  private openTemplatePicker(mode: "add" | "change", ref: number, position: InsertPosition): void {
-    if (this.isProtected() || this.refusePractice()) return;
-    if (mode === "add" && this.refuseSinglePage()) return;
+  /** The template target page `id`, or a throw when it has gone. */
+  private pluginTemplatePage(view: string, epoch: number, id: string): number {
+    const index = this.pluginPageIndex(view, epoch, id);
+    if (index < 0) throw new Error("The template target page is no longer available");
+    return index;
+  }
+
+  /**
+   * Where the full template picker starts for page `id`: the paper, size
+   * and orientation of the page (adding next to a cover preselects the
+   * notebook's paper, never the cover). Null, after telling the user, when
+   * the notebook cannot take it.
+   */
+  pluginTemplateStart(
+    view: string,
+    epoch: number,
+    id: string,
+    target: TemplateTarget,
+  ): TemplateStart | null {
+    const index = this.pluginTemplatePage(view, epoch, id);
+    if (this.isProtected() || this.refusePractice()) return null;
+    if (target.mode === "add" && this.refuseSinglePage()) return null;
+    const page = this.doc.pages[index];
+    if (!page) return null;
+    const reference =
+      target.mode === "add" ? paperTemplateFor(this.doc.pages, index) : page.backdrop;
+    const initial: SyntheticBackdrop = reference.kind === "pdf" ? { kind: "blank" } : reference;
+    const size = sizeOf(page.geometry);
+    const sizeId = size?.sizeId ?? KEEP_SIZE;
+    return {
+      paper: { ruling: initial.kind, color: paperColorOf(initial), style: paperStyleOf(initial) },
+      // A change keeps the page's size unless the user picks another one.
+      size: {
+        sizeId: target.mode === "change" ? KEEP_SIZE : sizeId,
+        landscape: size?.landscape ?? page.geometry.width > page.geometry.height,
+      },
+      keepSize: sizeId === KEEP_SIZE || target.mode === "change",
+    };
+  }
+
+  /** The template browser of the full picker, for page `id`. */
+  pluginTemplateBrowser(
+    view: string,
+    epoch: number,
+    id: string,
+    element: HTMLElement,
+    options: HostTemplateBrowserOptions,
+  ): HostTemplateBrowser {
+    const page = this.doc.pages[this.pluginTemplatePage(view, epoch, id)];
+    if (!page) throw new Error("The template target page is no longer available");
+    const browser = mountTemplateBrowser(element, this.paperLibrary(), page.geometry, options);
+    this.templateBrowsers.add(browser);
+    return {
+      ...browser,
+      dispose: () => {
+        this.templateBrowsers.delete(browser);
+        browser.dispose();
+      },
+    };
+  }
+
+  /**
+   * Apply the full picker's choice to page `id`: a new page next to it, or
+   * its template changed. One undo step either way.
+   */
+  async applyPluginTemplate(
+    view: string,
+    epoch: number,
+    id: string,
+    target: TemplateTarget,
+    choice: HostTemplateChoice,
+  ): Promise<void> {
+    const ref = this.pluginTemplatePage(view, epoch, id);
+    const position = target.mode === "add" ? target.position : "after";
+    if (choice.kind === "library") {
+      await this.applyPaper(choice.entry as PaperEntry, target.mode, position, ref);
+      return;
+    }
     const page = this.doc.pages[ref];
     if (!page) return;
-    // Adding next to a cover preselects the notebook's paper, never the cover.
-    const reference = mode === "add" ? paperTemplateFor(this.doc.pages, ref) : page.backdrop;
-    const picker = new TemplatePickerModal(this.app, {
-      mode,
-      initial: reference.kind === "pdf" ? { kind: "blank" } : reference,
-      geometry: page.geometry,
-      papers: this.paperLibrary(),
-      onApplyPaper: (entry) => void this.applyPaper(entry, mode, position, ref),
-      onApply: ({ backdrop, geometry }) => {
-        if (mode === "add") {
-          this.addTemplatePage(backdrop, geometry ?? page.geometry, position, ref);
-          return;
-        }
-        if (!this.surface || this.isProtected()) return;
-        this.surface.applyCommand(new SetPageTemplate(page, backdrop, geometry ?? undefined));
-        this.rememberTemplate(backdrop);
-        this.requestSave();
-      },
-    });
-    this.templatePicker = picker;
-    picker.open();
+    const { paper, size } = choice;
+    const backdrop = styledBackdrop(
+      paper.ruling as Ruling,
+      paper.color as PaperColorId,
+      paper.style,
+    );
+    const geometry = size.sizeId === KEEP_SIZE ? null : sizeGeometry(size.sizeId, size.landscape);
+    if (target.mode === "add") {
+      this.addTemplatePage(backdrop, geometry ?? page.geometry, position, ref);
+      return;
+    }
+    if (!this.surface || this.isProtected()) return;
+    this.surface.applyCommand(new SetPageTemplate(page, backdrop, geometry ?? undefined));
+    this.rememberTemplate(backdrop);
+    this.requestSave();
+  }
+
+  /** "Save page as template" for page `id`. */
+  async savePluginPageTemplate(view: string, epoch: number, id: string): Promise<void> {
+    await this.savePageAsTemplate(this.pluginTemplatePage(view, epoch, id));
   }
 
   /**
@@ -5285,8 +5369,8 @@ export class InkView extends TextFileView {
     }
   }
 
-  /** The template picker open now, for its previews to follow PDF pages as they render. */
-  private templatePicker: TemplatePickerModal | null = null;
+  /** The template browsers open now, for their previews to follow PDF pages as they render. */
+  private readonly templateBrowsers = new Set<TemplateBrowserWidget>();
 
   /** My templates (`model/paper-library.ts`), drawn by the thumbnails' painter. */
   private paperLibrary(): VaultPaperLibrary | undefined {
