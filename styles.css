@@ -5191,9 +5191,25 @@ button.finenotes-x-import-help-toggle.clickable-icon {
   gap: 4px;
 }
 
-.finenotes-x-text-row {
+.finenotes-x-text-row,
+.finenotes-x-plugin-toolbar-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+.finenotes-x-plugin-option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.finenotes-x-plugin-toolbar-row > .finenotes-x-popover-divider {
+  flex-basis: 100%;
+}
+
+.finenotes-x-plugin-toolbar-row button[aria-label="Delete text box"]:not(:disabled) {
+  color: var(--text-error);
 }
 
 /* The border popover's "Rounded corners" switch, between widths and colour. */

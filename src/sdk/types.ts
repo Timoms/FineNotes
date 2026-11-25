@@ -133,6 +133,7 @@ export type Control =
       icon?: string;
       /** Close its toolbar menu after invoking it. */
       closeOnRun?: boolean;
+      disabled?: () => boolean;
       /** A full-width toolbar menu row, optionally with a live label and availability. */
       presentation?: "link";
       state?: () => { label: string; disabled: boolean };
@@ -271,6 +272,8 @@ export type Control =
       };
       change: (color: string | null, custom: boolean) => void;
       pickFromPage?: () => void;
+      /** Keep the picker open for editing several values. Defaults to closing. */
+      closeOnChange?: boolean;
     }
   | {
       /** A row of accessible illustrated choices. */
@@ -287,6 +290,40 @@ export type Control =
       }[];
       read: () => { selected: string; color: string };
       change: (id: string) => void;
+    }
+  | {
+      /** Host-drawn choices with optional text, typography and familiar editing glyphs. */
+      kind: "option-choices";
+      id: string;
+      label: string;
+      layout: "row" | "grid" | "list" | "presets";
+      choices: readonly {
+        id: string;
+        label: string;
+        text?: string;
+        font?: TextFont;
+        sample?: TextStyle;
+        graphic?:
+          | { kind: "alignment"; value: TextAlign }
+          | { kind: "list"; value: TextListKind }
+          | { kind: "border-width"; value: number | null }
+          | { kind: "corner"; value: number };
+      }[];
+      read: () => readonly string[];
+      change: (id: string) => void;
+      closeOnChange?: boolean;
+    }
+  | {
+      /** Logarithmic size slider with a non-persistent preview until release. */
+      kind: "preview-size";
+      id: string;
+      label: string;
+      min: number;
+      max: number;
+      steps: number;
+      read: () => number;
+      preview: (value: number | null) => void;
+      change: (value: number) => void;
     }
   | { kind: "toolbar-label" | "divider"; id: string; label?: string }
   | {
@@ -330,7 +367,7 @@ export type Control =
       kind: "group";
       id: string;
       label: string;
-      presentation?: "switch-list";
+      presentation?: "switch-list" | "toolbar-row";
       children: readonly Control[];
     }
   | {
@@ -339,11 +376,12 @@ export type Control =
       id: string;
       label: string;
       children: readonly Control[];
-      presentation?: "link" | "icon" | "pen" | "shape-style";
+      presentation?: "link" | "icon" | "pen" | "shape-style" | "text";
       icon?: string;
       heading?: () => string;
       graphic?: () => { style: PenKind; color: string; label: string };
       shapeGraphic?: () => { style: ShapeStyle; color: string };
+      textGraphic?: () => TextMenuGraphic;
     };
 
 /**
@@ -558,7 +596,7 @@ export interface DocumentService {
 export type SelectionMode = "freehand" | "rect" | "lines" | "single";
 
 /** A host tool whose interaction and rendering remain in FineNotes. */
-export type NativeTool = "pen" | "select" | "laser" | "eraser" | "shape";
+export type NativeTool = "pen" | "select" | "laser" | "eraser" | "shape" | "text";
 
 export interface NativeToolService {
   /** Own this tool in the view until the plugin stops or the view closes. */
@@ -695,6 +733,83 @@ export interface ShapeService {
   pickColorFromPage(view: ViewContext): void;
 }
 
+export type TextFont = "sans" | "serif" | "times" | "mono" | "verdana" | "trebuchet";
+export type TextAlign = "left" | "center" | "right" | "justify";
+export type TextListKind = "bullet" | "number" | "task";
+export interface TextStyle {
+  color: string;
+  fontSize: number;
+  font?: TextFont;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  align?: TextAlign;
+  lineHeight?: number;
+  fill?: string;
+  border?: { width: number; color: string };
+  radius?: number;
+  padding?: number;
+  caps?: true;
+}
+export interface TextStylePatch {
+  color?: string;
+  fontSize?: number;
+  font?: TextFont;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  align?: TextAlign;
+  lineHeight?: number;
+  fill?: string | null;
+  borderWidth?: number | null;
+  borderColor?: string;
+  radius?: number | null;
+  padding?: number | null;
+  caps?: boolean;
+}
+export type TextMenuGraphic =
+  | { kind: "preset" | "size"; value: string }
+  | { kind: "font"; value: string; font: TextFont }
+  | { kind: "color"; color: string }
+  | { kind: "format"; active: boolean }
+  | { kind: "alignment"; value: TextAlign }
+  | { kind: "spacing" | "list"; disabled?: boolean }
+  | { kind: "fill"; color?: string }
+  | { kind: "border"; border?: TextStyle["border"]; rounded: boolean };
+export interface TextSnapshot {
+  style: TextStyle;
+  target: boolean;
+  pinned: boolean;
+  selectedPreset: string | null;
+  presets: readonly { id: string; label: string; patch: TextStylePatch; sample: TextStyle }[];
+  fonts: readonly { id: TextFont; label: string }[];
+  sizes: readonly number[];
+  sizeRange: { min: number; max: number; steps: number };
+  lineHeights: readonly number[];
+  defaultLineHeight: number;
+  fills: readonly string[];
+  borderWidths: readonly number[];
+  corners: readonly { label: string; radius: number }[];
+  paddings: readonly { label: string; padding: number }[];
+  extraColors: readonly string[];
+  recentColors: readonly string[];
+  notebookColors: readonly string[];
+  canPickFromPage: boolean;
+}
+export type TextChange =
+  | { kind: "style"; patch: TextStylePatch; rememberColor?: string }
+  | { kind: "pinned"; value: boolean }
+  | { kind: "list"; value: TextListKind }
+  | { kind: "delete" };
+export interface TextService {
+  read(view: ViewContext): TextSnapshot;
+  change(view: ViewContext, change: TextChange): void;
+  previewSize(view: ViewContext, size: number | null): void;
+  pickColorFromPage(view: ViewContext, target: "color" | "fill" | "borderColor"): void;
+}
+
 export type RulerKind = "ruler" | "triangle" | "protractor";
 export type RulerTheme = "clear" | "light" | "dark" | "school";
 export type RulerUnit = "cm" | "inch";
@@ -826,6 +941,7 @@ export interface ServiceMap {
   eraser: EraserService;
   pen: PenService;
   shape: ShapeService;
+  text: TextService;
   overlays: OverlayService;
   decorations: DecorationService;
 }

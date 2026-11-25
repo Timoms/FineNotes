@@ -65,12 +65,13 @@ import { drawingToolOf, optionsAfterSwitch } from "./tool-return";
 import { Menu, setIcon } from "obsidian";
 import { DEFAULT_ERASER_SIZE, PALETTE, SIZES } from "../constants";
 import { type ShapeMode, isShapeMode } from "../ink/shape-geometry";
-import { TEXT_ALIGNS, TEXT_FONTS, TEXT_FONT_STACKS, type TextAlign } from "../model/document";
+import { TEXT_FONTS } from "../model/document";
 import {
   DEFAULT_LINE_HEIGHT,
   DEFAULT_TEXT_STYLE,
+  MAX_TEXT_SIZE,
+  MIN_TEXT_SIZE,
   LINE_HEIGHTS,
-  TEXT_ALIGN_LABELS,
   TEXT_BORDER_CHOICES,
   TEXT_CORNER_CHOICES,
   TEXT_PADDINGS,
@@ -80,12 +81,8 @@ import {
   TEXT_FONT_LABELS,
   TEXT_SIZES,
   SIZE_SLIDER_STEPS,
-  sizeAtSlider,
-  sliderAtSize,
   type TextStyle,
   type TextStylePatch,
-  fontOf,
-  lineHeightOf,
   textStyleKey,
   textStyleOf,
   withTextStyle,
@@ -93,7 +90,6 @@ import {
 import type { ListKind } from "../model/text-list";
 import { keyboardHeight } from "./keyboard";
 import { wheelPins, wheelSwatches } from "../model/color-wheel";
-import { renderColorPicker } from "./color-picker";
 import { type PenInk, type PenInks, penInkFor, switchPenInk, withPenInk } from "../model/pen-inks";
 import { inkNeedsRim, widthMarkThickness } from "./pen-glyphs";
 import {
@@ -108,7 +104,6 @@ import {
   reservedPenColors,
 } from "../model/colors";
 import { chosenWidth, widthStops } from "../model/pen-widths";
-import { syncRangeFill } from "./range-fill";
 import { PANEL_SLIDE_MS, prefersReducedMotion, springCurve } from "./motion";
 import {
   EASE_OUT_FALLBACK,
@@ -138,7 +133,14 @@ import {
 import type { DialogKeyboard } from "./dialog-keyboard";
 import { lassoGraphic } from "../ui/lasso-graphic";
 import { RESERVED_TOOLBAR_ALIASES } from "../plugin-host/ui";
-import type { PenChange, PenSnapshot, ShapeChange, ShapeSnapshot } from "../sdk";
+import type {
+  PenChange,
+  PenSnapshot,
+  ShapeChange,
+  ShapeSnapshot,
+  TextChange,
+  TextSnapshot,
+} from "../sdk";
 import { type ShapeToolStyle, readShapeToolStyle } from "../model/shape-style";
 import {
   compactToolbarLabel,
@@ -473,12 +475,6 @@ export interface ToolbarCallbacks {
   // --- The Text tool (0.5).
   /** A text control changed: apply `patch` to the box being edited, if there is one. */
   onTextStyle?: (patch: TextStylePatch) => void;
-  /**
-   * The size slider is being dragged: show the box at `fontSize` without a
-   * step of undo (`null`: back to its own size). The size is stored, as one
-   * step, through `onTextStyle` when the slider is let go.
-   */
-  onTextSizePreview?: (fontSize: number | null) => void;
   /** The Text tool's own state changed (style for new boxes, pin, drag to size). Hosts persist it. */
   onTextToolChange?: (style: TextStyle, pinned: boolean, dragSize: boolean) => void;
   /** Bullets or numbering for the lines under the caret of the box being edited. */
@@ -744,7 +740,6 @@ export class Toolbar {
   private readonly leavingPopovers = new Map<HTMLElement, number>();
   /** Redraws the open text popover's body in place after a change it made. */
   private popoverRender: (() => void) | null = null;
-  private refreshTextOptionsOnClose = false;
   /**
    * Style of the page text box being edited, shown in the text pill in place
    * of the style new boxes get. `null` while no box has focus.
@@ -985,7 +980,6 @@ export class Toolbar {
         this.foldButton(tools, FOLD_RANK.image, "clipboard-paste", "Paste", cb.onPaste),
       ),
     );
-    keep(item("text", this.addToolButton(tools, "text", "type", "Text box (T)")));
     keep(
       item(
         "image",
@@ -1080,6 +1074,7 @@ export class Toolbar {
         spec.selectable &&
         (spec.legacyToolbarId === "pen" ||
           spec.legacyToolbarId === "shape" ||
+          spec.legacyToolbarId === "text" ||
           spec.legacyToolbarId === "select" ||
           spec.legacyToolbarId === "laser")
           ? spec.legacyToolbarId
@@ -1103,9 +1098,11 @@ export class Toolbar {
                 ? FOLD_RANK.select
                 : tool === "shape"
                   ? FOLD_RANK.shape
-                  : spec.legacyToolbarId?.startsWith("eraser")
-                    ? FOLD_RANK.image
-                    : 0,
+                  : tool === "text"
+                    ? FOLD_RANK.text
+                    : spec.legacyToolbarId?.startsWith("eraser")
+                      ? FOLD_RANK.image
+                      : 0,
               spec.icon,
               spec.label,
               handler,
@@ -1159,7 +1156,7 @@ export class Toolbar {
     for (const [id, button] of this.itemButtons) {
       if (!isPluginToolbarItem(id) && !(id in RESERVED_TOOLBAR_ALIASES)) continue;
       this.itemButtons.delete(id);
-      for (const tool of ["pen", "select", "laser", "shape"] as const) {
+      for (const tool of ["pen", "select", "laser", "shape", "text"] as const) {
         if (this.toolButtons.get(tool) !== button) continue;
         this.toolButtons.delete(tool);
         if (tool === "select") this.lassoIconMode = null;
@@ -1600,9 +1597,7 @@ export class Toolbar {
    * not on it), for the plugin's options. `closed` runs however it closes.
    */
   openPluginPopover(itemId: string, title: string, closed: () => void): HTMLElement | null {
-    const button = isPluginToolbarItem(itemId) ? this.itemButtons.get(itemId) : undefined;
-    const anchor =
-      this.pluginActionAnchor ?? (button?.isConnected && button.offsetParent ? button : null);
+    const anchor = this.pluginActionAnchor ?? this.pluginOptionsAnchor(itemId);
     if (!anchor) throw new Error(`No visible toolbar anchor for "${itemId}"`);
     if (this.closePluginAtAnchor(itemId, anchor)) return null;
     const body = this.openPopover(`plugin:${itemId}`, anchor);
@@ -1611,6 +1606,15 @@ export class Toolbar {
     body.createDiv({ cls: "finenotes-x-popover-title", text: title });
     this.pluginPopoverClosed = closed;
     return body;
+  }
+
+  /** A host-started options request still belongs to the contribution's visible control. */
+  pluginOptionsAnchor(itemId: string): HTMLElement | null {
+    for (const [id, button] of this.itemButtons) {
+      if (id !== itemId && RESERVED_TOOLBAR_ALIASES[id] !== itemId) continue;
+      if (button.isConnected && button.offsetParent) return button;
+    }
+    return null;
   }
 
   openPluginSubmenu(
@@ -2258,38 +2262,6 @@ export class Toolbar {
     return button;
   }
 
-  private addToolButton(
-    parent: HTMLElement,
-    tool: ActiveTool,
-    icon: string,
-    label: string,
-  ): HTMLButtonElement {
-    const button = this.barButton(parent, icon, label, (anchor) => this.tapTool(tool, anchor));
-    const rank =
-      tool === "select"
-        ? FOLD_RANK.select
-        : tool === "text"
-          ? FOLD_RANK.text
-          : tool === "shape"
-            ? FOLD_RANK.shape
-            : undefined;
-    if (rank !== undefined) {
-      this.fold(rank, button, icon, label, (anchor) => this.tapTool(tool, anchor), tool);
-    }
-    if (["select", "pen", "text", "shape"].includes(tool)) {
-      button.addClass("has-caret");
-      iconOrText(button.createSpan({ cls: "finenotes-x-tool-caret" }), "chevron-down", "");
-      button.setAttribute("aria-haspopup", "dialog");
-    }
-    if (tool === "pen") {
-      button.addClass("finenotes-x-tool-pen");
-      this.penToolButton = button;
-      this.drawPenPreview();
-    }
-    this.toolButtons.set(tool, button);
-    return button;
-  }
-
   /**
    * The pen button as its own preview, as Apple's pen picker draws each
    * tool: the pen type in hand, its nib in the ink colour, over a mark as
@@ -2475,33 +2447,9 @@ export class Toolbar {
     if (text) heading.setText("Text tools");
     this.optionsEl.toggleClass("is-text", text);
     this.optionsEl.toggleClass("is-wide-toolkit", text || this.state.tool === "select");
-    if (text) this.buildTextOptions();
-    else {
-      // A text popover must not outlive the pill it hangs from, nor a tool's
-      // own popover the tool (a keyboard shortcut can switch it underneath).
-      if (this.popoverKind?.startsWith("text-")) this.closePopover();
-      if (this.popoverKind === "lasso" && this.state.tool !== "select") this.closePopover();
-      if (this.popoverKind?.startsWith("eraser-") && this.state.tool !== "eraser") {
-        this.closePopover();
-      }
-      switch (this.state.tool) {
-        case "pen":
-        case "highlighter":
-        case "eraser":
-        case "select":
-        case "laser":
-        case "shape":
-          this.intelligentCollapsed = true;
-          break;
-      }
-    }
-    // A held or edited box always shows its pill, floating beside it.
+    // Production tool menus are SDK contributions, not this retained strip.
+    this.intelligentCollapsed = true;
     this.optionsEl.removeClass("is-collapsed");
-    if (!this.intelligentCollapsed) {
-      const tool = this.state.tool === "highlighter" ? "pen" : this.state.tool;
-      const anchor = this.itemButtons.get(text ? "text" : tool);
-      if (!this.expansion.isOpen && anchor?.isConnected) this.expansion.open(anchor);
-    }
     this.setIntelligentVisible(!this.intelligentCollapsed);
     // Highlighter is a pen type: the same controls, so nothing to fade.
     const kind = text ? "text" : this.state.tool === "highlighter" ? "pen" : this.state.tool;
@@ -2556,24 +2504,6 @@ export class Toolbar {
   private pickerExtras(current: string): string[] {
     const own = this.palette.filter((color) => !(PALETTE as readonly string[]).includes(color));
     return [...own, current];
-  }
-
-  /**
-   * The colour pickers' eyedropper, where the host can pick from the page:
-   * the popover closes so the page shows, and the colour picked there is
-   * used as a custom one would be (and remembered as recent).
-   */
-  private eyedropper(use: (color: string) => void): (() => void) | undefined {
-    const pickFromPage = this.callbacks.onPickFromPage;
-    if (!pickFromPage) return undefined;
-    return () => {
-      this.closePopover();
-      pickFromPage((color) => {
-        if (!color) return;
-        this.rememberColor(color);
-        use(color);
-      });
-    };
   }
 
   /** Put a custom colour at the front of the recent list, and have the host save it. */
@@ -2775,6 +2705,61 @@ export class Toolbar {
     this.callbacks.onPickFromPage(done);
   }
 
+  readPluginText(): TextSnapshot {
+    const style = this.shownTextStyle();
+    return {
+      style: textStyleOf(style),
+      target: this.textTarget !== null,
+      pinned: this.state.textPinned === true,
+      selectedPreset: presetOf(style)?.id ?? null,
+      presets: TEXT_PRESETS.map((preset) => ({
+        id: preset.id,
+        label: preset.name,
+        patch: { ...preset.patch },
+        sample: withTextStyle(DEFAULT_TEXT_STYLE, preset.patch),
+      })),
+      fonts: TEXT_FONTS.map((font) => ({ id: font, label: TEXT_FONT_LABELS[font] })),
+      sizes: TEXT_SIZES,
+      sizeRange: { min: MIN_TEXT_SIZE, max: MAX_TEXT_SIZE, steps: SIZE_SLIDER_STEPS },
+      lineHeights: LINE_HEIGHTS,
+      defaultLineHeight: DEFAULT_LINE_HEIGHT,
+      fills: TEXT_FILLS,
+      borderWidths: TEXT_BORDER_CHOICES,
+      corners: TEXT_CORNER_CHOICES,
+      paddings: TEXT_PADDINGS,
+      extraColors: this.pickerExtras(style.color),
+      recentColors: this.state.recentColors ?? [],
+      notebookColors: this.callbacks.notebookColors?.() ?? [],
+      canPickFromPage: !!this.callbacks.onPickFromPage,
+    };
+  }
+
+  changePluginText(change: TextChange): void {
+    switch (change.kind) {
+      case "style":
+        if (change.rememberColor) this.rememberColor(change.rememberColor);
+        this.state.textStyle = withTextStyle(this.newTextStyle(), change.patch);
+        if (this.textTarget) this.textTarget = withTextStyle(this.textTarget, change.patch);
+        this.callbacks.onTextStyle?.(change.patch);
+        this.saveTextTool();
+        return;
+      case "pinned":
+        this.state.textPinned = change.value;
+        this.saveTextTool();
+        return;
+      case "list":
+        this.callbacks.onTextList?.(change.value);
+        return;
+      case "delete":
+        this.callbacks.onTextDelete?.();
+    }
+  }
+
+  pickPluginTextColor(done: (color: string | null) => void): void {
+    if (!this.callbacks.onPickFromPage) throw new Error("No page color picker");
+    this.callbacks.onPickFromPage(done);
+  }
+
   // --- Tier 2: the Text tool (0.5) -------------------------------------------
   //
   // After GoodNotes 6, from a screenshot Joost supplied (2026-09-22): colour ·
@@ -2794,478 +2779,12 @@ export class Toolbar {
     return this.textTarget ?? this.newTextStyle();
   }
 
-  private buildTextOptions(): void {
-    const style = this.shownTextStyle();
-
-    // Named styles (Title, Heading, …): the preset the box matches, or "Style".
-    const preset = presetOf(style);
-    const styles = this.textControl(
-      "is-drop is-preset",
-      `Text style: ${preset?.name ?? "custom"}`,
-      (b) => this.toggleTextPopover("preset", b, (body) => this.renderTextPresets(body)),
-    );
-    styles.createSpan({ cls: "finenotes-x-text-drop-label", text: preset?.name ?? "Style" });
-    caretIn(styles);
-
-    const color = this.textControl("is-color", "Text colour", (b) =>
-      this.toggleTextPopover("color", b, (body) => this.renderTextColors(body)),
-    );
-    // The disc *is* the text colour: a value, not chrome.
-    color.createSpan({ cls: "finenotes-x-text-disc" }).setCssStyles({ background: style.color });
-    caretIn(color);
-
-    // To one decimal: a box resized before sizes were rounded may hold more.
-    const shownSize = String(Math.round(style.fontSize * 10) / 10);
-    const size = this.textControl("is-drop is-size", `Font size ${shownSize}`, (b) =>
-      this.toggleTextPopover("size", b, (body) => this.renderTextSizes(body)),
-    );
-    size.createSpan({ cls: "finenotes-x-text-drop-label", text: shownSize });
-    caretIn(size);
-
-    // The font's name, set in that font, as GoodNotes shows it.
-    const font = fontOf(style);
-    const fontButton = this.textControl("is-drop is-font", `Font: ${TEXT_FONT_LABELS[font]}`, (b) =>
-      this.toggleTextPopover("font", b, (body) => this.renderTextFonts(body)),
-    );
-    fontButton
-      .createSpan({ cls: "finenotes-x-text-drop-label", text: TEXT_FONT_LABELS[font] })
-      .setCssStyles({ fontFamily: TEXT_FONT_STACKS[font] });
-    caretIn(fontButton);
-
-    const format = this.textControl("is-format", "Bold, italic, underline, strikethrough", (b) =>
-      this.toggleTextPopover("format", b, (body) => this.renderTextFormat(body)),
-    );
-    format.createSpan({ cls: "finenotes-x-text-b", text: "B" });
-    format.createSpan({ cls: "finenotes-x-text-i", text: "I" });
-    format.toggleClass("is-on", !!(style.bold || style.italic || style.underline || style.strike));
-
-    const align = style.align ?? "left";
-    this.textControl("is-glyph", `Alignment: ${TEXT_ALIGN_LABELS[align]}`, (b) =>
-      this.toggleTextPopover("align", b, (body) => this.renderTextAlign(body)),
-    ).append(alignGlyph(align));
-
-    this.textControl("is-glyph", `Line spacing ${formatLineHeight(lineHeightOf(style))}`, (b) =>
-      this.toggleTextPopover("spacing", b, (body) => this.renderTextSpacing(body)),
-    ).append(lineSpacingGlyph());
-
-    // Bullets and numbering act on the text under the caret: only while a box is edited.
-    const list = this.textControl("is-glyph", "Bullets and numbering", (b) =>
-      this.toggleTextPopover("list", b, (body) => this.renderTextLists(body)),
-    );
-    list.append(listGlyph("bullet"));
-    list.disabled = this.textTarget === null;
-
-    this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-
-    this.textControl("is-glyph", style.fill ? "Box fill" : "Box fill: none", (b) =>
-      this.toggleTextPopover("fill", b, (body) => this.renderTextFills(body)),
-    ).append(fillGlyph(style.fill));
-
-    this.textControl("is-glyph", style.border ? "Box border" : "Box border: none", (b) =>
-      this.toggleTextPopover("border", b, (body) => this.renderTextBorder(body)),
-    ).append(borderGlyph(style.border, style.radius !== undefined));
-
-    // "Drag to size text boxes" is a setting (Writing and tools), not a pill
-    // button: it is a way of working, set once, not a style of one box.
-
-    // GoodNotes' "Pin Text tool". Unpinned, finishing a box hands the page
-    // back to the tool used before Text; pinned, Text stays.
-    const pinned = this.state.textPinned === true;
-    const pin = this.textControl("is-pin", "Pin Text tool", () => {
-      this.state.textPinned = !pinned;
-      this.saveTextTool();
-      this.buildOptions(this.expansionParents.length > 0);
-    });
-    // Labelled, as GoodNotes has it; a pane too narrow for the whole pill
-    // (fitTextPill) drops the label and keeps the icon.
-    iconOrText(pin.createSpan({ cls: "finenotes-x-text-pin-icon" }), "pin", "Pin");
-    pin.createSpan({ cls: "finenotes-x-text-pin-label", text: "Pin Text tool" });
-    pin.toggleClass("is-active", pinned);
-    pin.setAttribute("aria-pressed", String(pinned));
-
-    // Delete the box being edited: last, apart, and red, so it is not hit
-    // by accident. Only while a box has focus; Undo brings it back.
-    if (this.callbacks.onTextDelete) {
-      this.optionsEl.createDiv({ cls: "finenotes-x-sep" });
-      const remove = this.textControl("is-delete", "Delete text box", () =>
-        this.callbacks.onTextDelete?.(),
-      );
-      iconOrText(remove.createSpan({ cls: "finenotes-x-text-pin-icon" }), "trash-2", "Delete");
-      remove.disabled = this.textTarget === null;
-    }
-  }
-
-  /** A text-pill button. Full 44 px: this pill is used with a keyboard up, by finger too. */
-  private textControl(
-    cls: string,
-    label: string,
-    onClick: (button: HTMLButtonElement) => void,
-  ): HTMLButtonElement {
-    const button = this.optionsEl.createEl("button", {
-      cls: `finenotes-x-text-control clickable-icon ${cls}`,
-    });
-    button.setAttr("aria-label", label);
-    button.setAttribute("title", label);
-    button.addEventListener("click", () => onClick(button));
-    return button;
-  }
-
-  /** A button inside a text popover. */
-  private textOption(
-    parent: HTMLElement,
-    cls: string,
-    text: string,
-    onClick: () => void,
-  ): HTMLButtonElement {
-    const button = parent.createEl("button", {
-      cls: `finenotes-x-text-option clickable-icon ${cls}`,
-      text,
-    });
-    button.addEventListener("click", onClick);
-    return button;
-  }
-
-  /**
-   * Apply a text-pill change: to the box being edited (through the host, as
-   * one undoable command) and to the style new boxes get, which is saved.
-   */
-  private applyTextPatch(patch: TextStylePatch): void {
-    this.state.textStyle = withTextStyle(this.newTextStyle(), patch);
-    if (this.textTarget) this.textTarget = withTextStyle(this.textTarget, patch);
-    this.callbacks.onTextStyle?.(patch);
-    this.saveTextTool();
-    if (this.popoverKind?.startsWith("text-") && this.expansionParents.length) {
-      this.refreshTextOptionsOnClose = true;
-      this.popoverRender?.();
-    } else {
-      this.buildOptions(this.expansionParents.length > 0);
-    }
-  }
-
   private saveTextTool(): void {
     this.callbacks.onTextToolChange?.(
       this.newTextStyle(),
       this.state.textPinned === true,
       this.state.textDragSize === true,
     );
-  }
-
-  /** Pick one value and close, as a dropdown does. */
-  private pickText(patch: TextStylePatch): void {
-    this.closePopover();
-    this.applyTextPatch(patch);
-  }
-
-  /**
-   * Open a text popover on `anchor`, or close it if it is the one open.
-   * `render` fills its body, and runs again after every change it makes, so
-   * a multi-toggle popover (B I U S) stays open and shows the new state.
-   */
-  private toggleTextPopover(
-    kind: string,
-    anchor: HTMLElement,
-    render: (body: HTMLElement) => void,
-  ): void {
-    const key = `text-${kind}`;
-    if (this.popoverKind === key) {
-      this.closePopover();
-      return;
-    }
-    const body = this.openPopover(key, anchor);
-    body.addClass("finenotes-x-text-popover");
-    this.popover?.addClass("is-text-sheet");
-    this.popoverRender = () => {
-      body.empty();
-      render(body);
-    };
-    this.popoverRender();
-    this.keepPopoverInside(anchor);
-    this.keepPopoverAboveKeyboard(anchor);
-  }
-
-  /**
-   * The text pill is used with the on-screen keyboard up, and a popover
-   * hanging below it used to run under the keyboard, out of reach (Joost's
-   * recording, 2026-09-22). Fit it into the room between its button and the
-   * keyboard; if there is more room above the button, open it upwards
-   * instead. Whatever still does not fit scrolls inside the popover.
-   */
-  private keepPopoverAboveKeyboard(anchor: HTMLElement): void {
-    const popover = this.popover;
-    if (!popover || popover.hasClass?.("is-strip-detail")) return;
-    const hostBox = this.host.getBoundingClientRect();
-    const anchorBox = anchor.getBoundingClientRect();
-    const floor = Math.min(hostBox.bottom, window.innerHeight - keyboardHeight()) - EDGE_INSET;
-    const below = floor - (anchorBox.bottom + 8);
-    const above = anchorBox.top - 8 - (hostBox.top + EDGE_INSET);
-    const height = popover.offsetHeight;
-    if (height <= below) return;
-    if (above > below) {
-      const room = Math.min(height, above);
-      popover.addClass("opens-up");
-      popover.setCssStyles({
-        top: `${Math.round(anchorBox.top - 8 - room - hostBox.top)}px`,
-        maxHeight: `${Math.round(room)}px`,
-      });
-      return;
-    }
-    popover.setCssStyles({ maxHeight: `${Math.max(96, Math.round(below))}px` });
-  }
-
-  private renderTextColors(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Colour" });
-    renderColorPicker(body, {
-      current: this.shownTextStyle().color,
-      extra: this.pickerExtras(this.shownTextStyle().color),
-      recent: this.state.recentColors ?? [],
-      notebook: this.callbacks.notebookColors?.() ?? [],
-      onPick: (color) => {
-        if (color) this.pickText({ color });
-      },
-      onCustom: (color) => {
-        this.rememberColor(color);
-        this.pickText({ color });
-      },
-      onEyedropper: this.eyedropper((color) => this.pickText({ color })),
-    });
-  }
-
-  private renderTextSizes(body: HTMLElement): void {
-    const current = this.shownTextStyle().fontSize;
-    // Any size between the smallest and the largest, to one decimal, on a
-    // slider above the usual sizes; the box follows it as it moves.
-    const head = body.createDiv({ cls: "finenotes-x-width-head" });
-    head.createDiv({ cls: "finenotes-x-popover-label", text: "Size" });
-    const readout = head.createDiv({
-      cls: "finenotes-x-text-size-readout",
-      text: String(Math.round(current * 10) / 10),
-    });
-    const slider = body.createDiv({
-      cls: "finenotes-x-width-slider finenotes-x-text-size-slider",
-    });
-    const range = slider.createEl("input", {
-      cls: "finenotes-x-width-range",
-      type: "range",
-      attr: { "aria-label": "Font size" },
-    });
-    range.min = "0";
-    range.max = String(SIZE_SLIDER_STEPS);
-    range.step = "1";
-    range.value = String(sliderAtSize(current));
-    syncRangeFill(range);
-    range.addEventListener("input", () => {
-      const fontSize = sizeAtSlider(Number(range.value));
-      readout.setText(String(fontSize));
-      syncRangeFill(range);
-      this.callbacks.onTextSizePreview?.(fontSize);
-    });
-    range.addEventListener("change", () => {
-      const fontSize = sizeAtSlider(Number(range.value));
-      this.callbacks.onTextSizePreview?.(null);
-      if (fontSize !== this.shownTextStyle().fontSize) this.applyTextPatch({ fontSize });
-    });
-    const grid = body.createDiv({ cls: "finenotes-x-text-grid" });
-    for (const fontSize of TEXT_SIZES) {
-      this.textOption(grid, "is-size", String(fontSize), () =>
-        this.pickText({ fontSize }),
-      ).toggleClass("is-active", fontSize === current);
-    }
-  }
-
-  private renderTextFonts(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Font" });
-    const current = fontOf(this.shownTextStyle());
-    for (const font of TEXT_FONTS) {
-      const button = this.textOption(body, "is-wide", TEXT_FONT_LABELS[font], () =>
-        this.pickText({ font }),
-      );
-      button.setCssStyles({ fontFamily: TEXT_FONT_STACKS[font] });
-      button.toggleClass("is-active", font === current);
-    }
-  }
-
-  /** The named styles, each shown in its own look; a pick applies it and closes. */
-  private renderTextPresets(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Text style" });
-    const list = body.createDiv({ cls: "finenotes-x-text-presets" });
-    const current = presetOf(this.shownTextStyle());
-    for (const preset of TEXT_PRESETS) {
-      const look = withTextStyle(DEFAULT_TEXT_STYLE, preset.patch);
-      const button = list.createEl("button", {
-        cls: "finenotes-x-text-preset clickable-icon",
-        text: preset.name,
-        attr: { "aria-label": preset.name, "aria-pressed": String(current?.id === preset.id) },
-      });
-      button.toggleClass("is-active", current?.id === preset.id);
-      // Shown as it will look, capped so the list stays a list.
-      button.setCssStyles({
-        fontFamily: TEXT_FONT_STACKS[fontOf(look)],
-        fontSize: `${Math.min(26, Math.max(12, look.fontSize * 0.7))}px`,
-        fontWeight: look.bold ? "700" : "400",
-        fontStyle: look.italic ? "italic" : "normal",
-        textTransform: look.caps ? "uppercase" : "none",
-        letterSpacing: look.caps ? "0.06em" : "normal",
-      });
-      button.addEventListener("click", () => this.pickText(preset.patch));
-    }
-  }
-
-  private renderTextFormat(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Text style" });
-    const row = body.createDiv({ cls: "finenotes-x-text-row" });
-    const style = this.shownTextStyle();
-    const flags = [
-      { key: "bold", glyph: "B", label: "Bold" },
-      { key: "italic", glyph: "I", label: "Italic" },
-      { key: "underline", glyph: "U", label: "Underline" },
-      { key: "strike", glyph: "S", label: "Strikethrough" },
-      { key: "caps", glyph: "AA", label: "All capitals" },
-    ] as const;
-    for (const flag of flags) {
-      const on = style[flag.key] === true;
-      // A toggle: the popover stays open so several can be set in a row.
-      const button = this.textOption(row, `is-flag is-${flag.key}`, flag.glyph, () =>
-        this.applyTextPatch(flagPatch(flag.key, !on)),
-      );
-      button.setAttribute("aria-label", flag.label);
-      button.setAttribute("title", flag.label);
-      button.setAttribute("aria-pressed", String(on));
-      button.toggleClass("is-active", on);
-    }
-  }
-
-  private renderTextAlign(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Alignment" });
-    const row = body.createDiv({ cls: "finenotes-x-text-row" });
-    const current = this.shownTextStyle().align ?? "left";
-    for (const align of TEXT_ALIGNS) {
-      const button = this.textOption(row, "is-flag", "", () => this.pickText({ align }));
-      button.append(alignGlyph(align));
-      button.setAttribute("aria-label", TEXT_ALIGN_LABELS[align]);
-      button.setAttribute("title", TEXT_ALIGN_LABELS[align]);
-      button.toggleClass("is-active", align === current);
-    }
-  }
-
-  private renderTextSpacing(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Line spacing" });
-    const current = lineHeightOf(this.shownTextStyle());
-    for (const lineHeight of LINE_HEIGHTS) {
-      // The default is a choice like any other; picking it removes the key.
-      const label =
-        lineHeight === DEFAULT_LINE_HEIGHT
-          ? `${formatLineHeight(lineHeight)} (default)`
-          : formatLineHeight(lineHeight);
-      this.textOption(body, "is-wide", label, () => this.pickText({ lineHeight })).toggleClass(
-        "is-active",
-        Math.abs(lineHeight - current) < 1e-9,
-      );
-    }
-  }
-
-  private renderTextFills(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Box fill" });
-    renderColorPicker(body, {
-      current: this.shownTextStyle().fill ?? null,
-      allowNone: true,
-      // The soft fills first-class: they are what a box is usually filled with.
-      extra: TEXT_FILLS,
-      recent: this.state.recentColors ?? [],
-      notebook: this.callbacks.notebookColors?.() ?? [],
-      onPick: (fill) => this.pickText({ fill }),
-      onCustom: (fill) => {
-        this.rememberColor(fill);
-        this.pickText({ fill });
-      },
-      onEyedropper: this.eyedropper((fill) => this.pickText({ fill })),
-    });
-  }
-
-  /**
-   * The box's border: none or a width, rounded corners, and a colour. Each
-   * choice applies at once and the popover stays open, so a border can be
-   * set up in one visit.
-   */
-  private renderTextBorder(body: HTMLElement): void {
-    const style = this.shownTextStyle();
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Border" });
-    const row = body.createDiv({ cls: "finenotes-x-text-row" });
-    const widths = [
-      { label: "None", width: null },
-      ...TEXT_BORDER_CHOICES.map((width) => ({ label: `${width} px`, width })),
-    ];
-    for (const { label, width } of widths) {
-      const button = this.textOption(row, "is-flag", "", () =>
-        this.applyTextPatch({ borderWidth: width }),
-      );
-      button.append(borderWidthGlyph(width));
-      const name = width === null ? "No border" : `${label} border`;
-      button.setAttribute("aria-label", name);
-      button.setAttribute("title", name);
-      const on = width === null ? !style.border : style.border?.width === width;
-      button.setAttribute("aria-pressed", String(on));
-      button.toggleClass("is-active", on);
-    }
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Corners" });
-    const corners = body.createDiv({ cls: "finenotes-x-text-row" });
-    for (const { label, radius } of TEXT_CORNER_CHOICES) {
-      const on = radius === 0 ? style.radius === undefined : style.radius === radius;
-      const button = this.textOption(corners, "is-flag", "", () =>
-        this.applyTextPatch({ radius: radius === 0 ? null : radius }),
-      );
-      button.append(cornerGlyph(radius));
-      button.setAttribute("aria-label", `${label} corners`);
-      button.setAttribute("title", `${label} corners`);
-      button.setAttribute("aria-pressed", String(on));
-      button.toggleClass("is-active", on);
-    }
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Padding" });
-    const paddings = body.createDiv({ cls: "finenotes-x-text-row" });
-    for (const { label, padding } of TEXT_PADDINGS) {
-      const on = padding === 0 ? style.padding === undefined : style.padding === padding;
-      const button = this.textOption(paddings, "is-flag is-padding", label, () =>
-        this.applyTextPatch({ padding: padding === 0 ? null : padding }),
-      );
-      button.setAttribute("aria-label", padding === 0 ? "No padding" : `Padding ${label}`);
-      button.setAttribute("aria-pressed", String(on));
-      button.toggleClass("is-active", on);
-    }
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Border colour" });
-    const current = style.border?.color ?? style.color;
-    // A colour picked with no border adds a thin one in that colour.
-    renderColorPicker(body, {
-      current: style.border ? current : null,
-      extra: this.pickerExtras(current),
-      recent: this.state.recentColors ?? [],
-      notebook: this.callbacks.notebookColors?.() ?? [],
-      onPick: (color) => {
-        if (color) this.applyTextPatch({ borderColor: color });
-      },
-      onCustom: (color) => {
-        this.rememberColor(color);
-        this.applyTextPatch({ borderColor: color });
-      },
-      onEyedropper: this.eyedropper((color) => this.applyTextPatch({ borderColor: color })),
-    });
-  }
-
-  private renderTextLists(body: HTMLElement): void {
-    body.createDiv({ cls: "finenotes-x-popover-label", text: "Lists" });
-    const row = body.createDiv({ cls: "finenotes-x-text-row" });
-    const kinds: Array<{ kind: ListKind; label: string }> = [
-      { kind: "bullet", label: "Bullets" },
-      { kind: "number", label: "Numbering" },
-      { kind: "task", label: "Checklist" },
-    ];
-    for (const { kind, label } of kinds) {
-      const button = this.textOption(row, "is-flag", "", () => {
-        this.closePopover();
-        this.callbacks.onTextList?.(kind);
-      });
-      button.append(listGlyph(kind));
-      button.setAttr("aria-label", label);
-      button.setAttribute("title", label);
-    }
   }
 
   private choosePenType(spec: PenTypeSpec, refreshOptions = true): void {
@@ -3454,15 +2973,6 @@ export class Toolbar {
 
   private closePopover(): HTMLElement | null {
     const trigger = this.popoverTrigger;
-    const parent = this.expansionParents.at(-1);
-    const wrapper = trigger?.parentElement;
-    const triggerIndex =
-      parent && wrapper?.parentElement === parent.optionsEl
-        ? Array.from(parent.optionsEl.children).indexOf(wrapper)
-        : -1;
-    const refreshTextOptions =
-      this.refreshTextOptionsOnClose && this.popoverKind?.startsWith("text-");
-    if (refreshTextOptions) this.refreshTextOptionsOnClose = false;
     const hideRulerTools = this.popoverKind === "ruler";
     const pluginClosed = this.pluginPopoverClosed;
     this.pluginPopoverClosed = null;
@@ -3489,17 +2999,9 @@ export class Toolbar {
     this.popoverRender = null;
     if ((root || hideRulerTools || hideExternalTools || pluginClosed) && this.isExpansionPanel())
       this.setIntelligentVisible(false);
-    let restoredTrigger = trigger;
-    if (refreshTextOptions && parent && this.optionsEl === parent.optionsEl) {
-      this.buildOptions(true);
-      restoredTrigger =
-        triggerIndex >= 0
-          ? ((this.optionsEl.children[triggerIndex] as HTMLElement | undefined) ?? null)
-          : null;
-    }
     // Last, once the popover is gone: the plugin side may close it again.
     pluginClosed?.();
-    return restoredTrigger;
+    return trigger;
   }
 
   /**
@@ -3965,8 +3467,11 @@ export class Toolbar {
         : this.textTarget !== null && textStyleKey(next) === textStyleKey(this.textTarget);
     this.textTarget = next;
     if (same) return;
-    this.buildOptions();
-    this.popoverRender?.();
+    this.applyPosition();
+  }
+
+  get hasTextTarget(): boolean {
+    return this.textTarget !== null;
   }
 
   /**
@@ -4257,152 +3762,6 @@ function markChosen<K>(buttons: Map<K, HTMLElement>, chosen: K, pressed = false)
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-
-/** An outlined 24 × 24 glyph in the pill's own colour, for the text controls. */
-function textGlyph(
-  draw: (add: (tag: string, attrs: Record<string, string>) => void) => void,
-): SVGElement {
-  const svg = activeDocument.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", "22");
-  svg.setAttribute("height", "22");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  draw((tag, attrs) => {
-    const el = activeDocument.createElementNS(SVG_NS, tag);
-    for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
-    svg.append(el);
-  });
-  return svg;
-}
-
-/**
- * Four lines set the way an alignment sets text. Drawn rather than taken
- * from Lucide, whose alignment icons were renamed between versions Obsidian
- * has shipped.
- */
-function alignGlyph(align: TextAlign): SVGElement {
-  const widths = align === "justify" ? [16, 16, 16, 9] : [16, 10, 16, 12];
-  return textGlyph((add) => {
-    widths.forEach((w, i) => {
-      const x = align === "right" ? 20 - w : align === "center" ? 12 - w / 2 : 4;
-      add("path", { d: `M${x} ${6 + i * 4}h${w}` });
-    });
-  });
-}
-
-/** Line spacing: a double arrow beside three lines. */
-function lineSpacingGlyph(): SVGElement {
-  return textGlyph((add) => {
-    add("path", { d: "M6 4v16M3.5 6.5 6 4l2.5 2.5M3.5 17.5 6 20l2.5-2.5" });
-    add("path", { d: "M11 6h9M11 12h9M11 18h9" });
-  });
-}
-
-/** Box fill: a square, filled with the fill, or struck through for none (GoodNotes' glyph). */
-function fillGlyph(fill: string | undefined): SVGElement {
-  return textGlyph((add) => {
-    add("rect", {
-      x: "4",
-      y: "4",
-      width: "16",
-      height: "16",
-      rx: "2.5",
-      ...(fill ? { fill } : {}),
-    });
-    if (!fill) add("path", { d: "M6.5 6.5l11 11" });
-  });
-}
-
-/**
- * Box border, in the pill: a square outlined in the border's colour, as thick
- * as the border and with its corners; a dotted square for none.
- */
-function borderGlyph(border: TextStyle["border"], rounded: boolean): SVGElement {
-  return textGlyph((add) => {
-    const width = border ? Math.min(3.2, 1.2 + border.width * 0.5) : 1.6;
-    add("rect", {
-      x: "4.5",
-      y: "4.5",
-      width: "15",
-      height: "15",
-      rx: rounded ? "4.5" : "0.5",
-      "stroke-width": width.toFixed(1),
-      ...(border ? { stroke: border.color } : { "stroke-dasharray": "1.5 2.6" }),
-    });
-  });
-}
-
-/** A border width in the border popover: a line that thick, or a struck-out square for none. */
-function borderWidthGlyph(width: number | null): SVGElement {
-  return textGlyph((add) => {
-    if (width === null) {
-      add("rect", { x: "4", y: "4", width: "16", height: "16", rx: "2.5" });
-      add("path", { d: "M6.5 6.5l11 11" });
-      return;
-    }
-    add("path", { d: "M4 12h16", "stroke-width": String(Math.min(5, 0.8 + width)) });
-  });
-}
-
-/** A corner of a box at radius `radius` (0 is square), as the corner choices show it. */
-function cornerGlyph(radius: number): SVGElement {
-  return textGlyph((add) => {
-    const r = Math.min(12, radius * 0.5);
-    add("path", { d: r > 0 ? `M5 19V${5 + r}a${r} ${r} 0 0 1 ${r} -${r}H19` : "M5 19V5H19" });
-  });
-}
-
-/** A list: three lines, each led by a dot or a number. */
-function listGlyph(kind: ListKind): SVGElement {
-  return textGlyph((add) => {
-    add("path", { d: "M10 6h10M10 12h10M10 18h10" });
-    if (kind === "bullet") {
-      for (const y of [6, 12, 18]) {
-        add("circle", { cx: "5", cy: String(y), r: "1.3", fill: "currentColor", stroke: "none" });
-      }
-      return;
-    }
-    if (kind === "task") {
-      // Three boxes, the first ticked.
-      for (const y of [6, 12, 18]) {
-        add("rect", { x: "2.6", y: String(y - 2.4), width: "4.8", height: "4.8", rx: "1" });
-      }
-      add("path", { d: "M3.6 6l1.1 1.1 1.9-2.2", "stroke-width": "1.3" });
-      return;
-    }
-    // 1, 2, 3 drawn as strokes, so the glyph needs no font.
-    add("path", { d: "M4.2 4.6 5.4 4v4", "stroke-width": "1.4" });
-    add("path", { d: "M4 10.6c.4-.6 1.8-.8 2 .1.2.8-2 1.8-2 3h2.2", "stroke-width": "1.4" });
-    add("path", {
-      d: "M4 16.4c.5-.6 2.1-.6 2 .5-.1.6-.8.7-1.2.7.6 0 1.4.2 1.3.9-.1 1-1.6 1-2.1.4",
-      "stroke-width": "1.4",
-    });
-  });
-}
-
-/** A dropdown's chevron, inside the button it opens. */
-function caretIn(button: HTMLElement): void {
-  iconOrText(button.createSpan({ cls: "finenotes-x-text-caret" }), "chevron-down", "");
-}
-
-/** `1` → "1.0", `1.15` → "1.15": how line spacing reads in the menu. */
-function formatLineHeight(value: number): string {
-  return Number.isInteger(value) ? value.toFixed(1) : String(value);
-}
-
-function flagPatch(
-  key: "bold" | "italic" | "underline" | "strike" | "caps",
-  value: boolean,
-): TextStylePatch {
-  const patch: TextStylePatch = {};
-  patch[key] = value;
-  return patch;
-}
 
 /**
  * `setIcon` plus the fallback the shipping iPad plugin Pencil documents:

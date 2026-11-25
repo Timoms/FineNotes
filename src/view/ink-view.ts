@@ -49,6 +49,8 @@ import type {
   PenSnapshot,
   ShapeChange,
   ShapeSnapshot,
+  TextChange,
+  TextSnapshot,
   PageSnapshot as PluginPageSnapshot,
   RulerSettings,
   RulerSnapshot,
@@ -618,6 +620,7 @@ export class InkView extends TextFileView {
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
   private unwatchPluginToolbar: (() => void) | null = null;
+  private readonly pluginOptionsUpdates = new Map<string, () => void>();
   private unwatchPluginPageActions: (() => void) | null = null;
   /** The wait before the page in view is checked for misread words. */
   private wordCheckTimer = 0;
@@ -951,6 +954,7 @@ export class InkView extends TextFileView {
     if (this.toolState.tool === tool) return;
     this.toolState.tool = tool;
     this.surface.setTool(tool);
+    if (tool === "text") this.plugin.offerTextHint(this.surface);
     this.toolbar?.setState(this.toolState);
   }
 
@@ -993,6 +997,40 @@ export class InkView extends TextFileView {
   pickPluginShapeColor(done: (color: string | null) => void): void {
     if (!this.surface || !this.toolbar) throw new Error("No shape tool in this view");
     this.toolbar.pickPluginShapeColor(done);
+  }
+
+  readPluginText(): TextSnapshot | null {
+    return this.surface && this.toolbar ? this.toolbar.readPluginText() : null;
+  }
+
+  changePluginText(change: TextChange): void {
+    if (!this.surface || !this.toolbar) throw new Error("No text tool in this view");
+    this.toolbar.changePluginText(change);
+  }
+
+  previewPluginTextSize(size: number | null): void {
+    if (!this.surface) throw new Error("No text tool in this view");
+    this.surface.previewTextSize(size);
+  }
+
+  pickPluginTextColor(done: (color: string | null) => void): void {
+    if (!this.surface || !this.toolbar) throw new Error("No text tool in this view");
+    this.toolbar.pickPluginTextColor(done);
+  }
+
+  private updatePluginTextTarget(style: TextSnapshot["style"] | null): void {
+    const toolbar = this.toolbar;
+    if (!toolbar) return;
+    const hadTarget = toolbar.hasTextTarget;
+    toolbar.setTextTarget(style);
+    if (!style && hadTarget && this.toolState.tool !== "text") {
+      toolbar.closePluginPopover("text/button");
+      return;
+    }
+    const refresh = this.pluginOptionsUpdates.get("text/button");
+    if (refresh) refresh();
+    else if (style && !hadTarget && toolbar.pluginOptionsAnchor("text/button"))
+      this.plugin.pluginToolbar.get("text/button")?.showOptions?.(this.pluginView);
   }
 
   setPluginSelectionMode(mode: SelectionMode): void {
@@ -1367,6 +1405,10 @@ export class InkView extends TextFileView {
     };
     const owner = new Component();
     owner.load();
+    owner.register(() => {
+      if (this.pluginOptionsUpdates.get(options.anchor) === refresh)
+        this.pluginOptionsUpdates.delete(options.anchor);
+    });
     let body: HTMLElement | null = null;
     try {
       body = toolbar.openPluginPopover(options.anchor, options.title, () => {
@@ -1378,6 +1420,7 @@ export class InkView extends TextFileView {
         options.closed();
         return { dispose: () => {} };
       }
+      this.pluginOptionsUpdates.set(options.anchor, refresh);
       render(body, options.controls, owner);
     } catch (error) {
       if (body) toolbar.closePluginPopover(options.anchor, body);
@@ -3274,7 +3317,6 @@ export class InkView extends TextFileView {
         sizePreviewScales: () => this.surface?.sizePreviewScales() ?? { pen: 1, eraser: 1 },
         onToggleThumbnails: () => this.toggleSidebar(),
         onTextStyle: (patch) => this.surface?.applyTextStyle(patch),
-        onTextSizePreview: (fontSize) => this.surface?.previewTextSize(fontSize),
         onTextList: (kind) => void this.surface?.applyTextList(kind),
         onTextDelete: () => void this.surface?.deleteEditingTextBox(),
         onPenAutoShapeChange: (enabled) => this.plugin.savePenAutoShape(enabled),
@@ -3534,7 +3576,7 @@ export class InkView extends TextFileView {
         // then glide onto it, as GoodNotes does.
         onPullAddPage: () => this.addPage(this.doc.pages.length - 1, true),
         onPinchOverview: (snapshot) => this.openOverviewFromPinch(snapshot),
-        onTextEditing: (style) => this.toolbar?.setTextTarget(style),
+        onTextEditing: (style) => this.updatePluginTextTarget(style),
         onTextAnchor: (rect) => this.toolbar?.setTextAnchor(rect),
         textPillState: () => this.toolbar?.textPillState ?? "-",
         // A copied picture also goes to the system clipboard, for other apps;

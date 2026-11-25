@@ -50,7 +50,7 @@ export function shapeGlyph(mode: ShapeMode, document: Document = activeDocument)
   return svg;
 }
 
-function outlinedGlyph(
+export function outlinedGlyph(
   document: Document,
   draw: (add: (tag: string, attrs: Record<string, string>) => void) => void,
 ): SVGElement {

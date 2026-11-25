@@ -127,7 +127,7 @@ deactivation. SDK menus mount in a separate
 surface using the shared expansion machinery, but still share legacy detail
 markup and styling; physical stylus and touch behavior remains unverified.
 
-The `nativeTools` capability exposes host-controlled pen, shape, selection, laser and eraser tools,
+The `nativeTools` capability exposes host-controlled pen, shape, text, selection, laser and eraser tools,
 with per-view ownership that survives document changes. When an active owner
 stops, the host selects an available non-writing tool if the pen is disabled.
 The `selection`
@@ -154,6 +154,18 @@ preferences. The bundled shape plugin supplies the shape groups, 8-by-8 table
 picker, header switch and fill, line, corner and arrowhead options. Shared host
 controls provide the color picker, page eyedropper and keyboard/hover grid
 preview; the host still owns geometry, persistence and document edits.
+
+The `text` capability exposes current/default whole-box style, presets and menu
+choices, pinning, lists, deletion, page colour picking and scoped size previews.
+Style edits use the existing surface commands and history, not plugin mutations
+of notebook data. The bundled text plugin supplies all submenu definitions.
+Host-rendered `option-choices`, `preview-size`, text submenu indicators and
+toolbar rows preserve typography, focus and repeated edits. Preview cleanup is
+owned by both the open menu and the view generation, so disabling/reloading the
+plugin or replacing the document cannot retain an uncommitted font size.
+Text menus intentionally attach to their invoking item/control, replacing the
+old detached pill presentation. The toolbar still supplies shared anchoring,
+viewport/keyboard fitting, dismissal and focus restoration.
 
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.

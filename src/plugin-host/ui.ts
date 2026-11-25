@@ -12,6 +12,7 @@
 import { PluginHostError } from "../sdk/errors";
 import { checkContributionId } from "../sdk/ids";
 import { isShapeMode } from "../ink/shape-geometry";
+import { TEXT_ALIGNS, TEXT_FONTS } from "../model/document";
 import type {
   Control,
   ContributionId,
@@ -41,6 +42,8 @@ export interface PluginToolbarItem {
   readonly run: (view: ViewHandle | null) => void;
   /** For a tool's item: whether the tool is in hand in `view`. */
   readonly isActive?: (view: ViewHandle | null) => boolean;
+  /** Present options for a host editing target without changing the selected tool. */
+  readonly showOptions?: (view: ViewHandle | null) => void;
 }
 
 /** Existing layout ids reserved for specific migrated built-in contributions. */
@@ -54,6 +57,7 @@ export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> 
   ruler: "ruler/button",
   pen: "pen/button",
   shape: "shape/button",
+  text: "text/button",
   select: "selection/button",
   laser: "laser/button",
   eraser: "eraser/standard",
@@ -320,6 +324,11 @@ function addToolbarItem(
       hasOptions: selectable !== null,
       showCaret: item.showCaret,
       selectable: "selectable" in action,
+      showOptions: selectable
+        ? (view) => showMenu(view, selectable.options)
+        : "menu" in action
+          ? (view) => showMenu(view, action.menu)
+          : undefined,
       run: (view) => {
         if ("command" in action) ports.commands.execute(action.command, view);
         else if ("tool" in action) tools?.tap(action.tool, view, item.id);
@@ -352,6 +361,42 @@ function addToolbarItem(
 /** Reject controls the host cannot draw sensibly. */
 export function checkControls(session: PluginSession, controls: readonly Control[]): void {
   for (const control of controls) {
+    if (
+      control.kind === "preview-size" &&
+      (![control.min, control.max, control.steps].every(Number.isFinite) ||
+        control.min <= 0 ||
+        control.min >= control.max ||
+        !Number.isInteger(control.steps) ||
+        control.steps < 1)
+    )
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid preview size range");
+    if (control.kind === "option-choices") {
+      const ids = new Set<string>();
+      for (const choice of control.choices) {
+        const graphic = choice.graphic;
+        if (
+          !choice.id ||
+          !choice.label.trim() ||
+          ids.has(choice.id) ||
+          (choice.font !== undefined && !TEXT_FONTS.includes(choice.font)) ||
+          (graphic &&
+            (!["alignment", "list", "border-width", "corner"].includes(graphic.kind) ||
+              (graphic.kind === "alignment" && !TEXT_ALIGNS.includes(graphic.value)) ||
+              (graphic.kind === "list" && !["bullet", "number", "task"].includes(graphic.value)) ||
+              (graphic.kind === "border-width" &&
+                graphic.value !== null &&
+                (!Number.isFinite(graphic.value) || graphic.value <= 0)) ||
+              (graphic.kind === "corner" &&
+                (!Number.isFinite(graphic.value) || graphic.value < 0))))
+        )
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid option choice");
+        ids.add(choice.id);
+      }
+      if (!ids.size || !["row", "grid", "list", "presets"].includes(control.layout))
+        throw new PluginHostError("InvalidInput", session.pluginId, "Invalid option choices");
+    }
+    if (control.kind === "submenu" && control.presentation === "text" && !control.textGraphic)
+      throw new PluginHostError("InvalidInput", session.pluginId, "No text menu graphic");
     if (control.kind === "shape-presets") {
       const ids = new Set<string>();
       for (const group of control.groups) {

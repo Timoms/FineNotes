@@ -23,7 +23,8 @@ export function nativeToolProvider(
         tool !== "select" &&
         tool !== "laser" &&
         tool !== "eraser" &&
-        tool !== "shape"
+        tool !== "shape" &&
+        tool !== "text"
       )
         throw new PluginHostError("InvalidInput", session.pluginId, "Unknown native tool");
       const current = ports.active(view.id, tool);

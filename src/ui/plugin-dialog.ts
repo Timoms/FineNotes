@@ -20,6 +20,11 @@ import {
   renderShapeStyleChoices,
 } from "./plugin-shape-controls";
 import { shapeStyleGlyph } from "./tool-graphics";
+import {
+  renderOptionChoices,
+  renderPreviewSize,
+  renderTextMenuTrigger,
+} from "./plugin-text-controls";
 
 type ChoiceGraphic = Extract<Control, { kind: "choice-cards" }>["choices"][number]["graphic"];
 
@@ -120,6 +125,9 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
       if (control.presentation === "switch-list") {
         const list = parent.createDiv({ cls: "finenotes-x-switch-list" });
         renderControls(list, control.children, context);
+      } else if (control.presentation === "toolbar-row") {
+        const row = parent.createDiv({ cls: "finenotes-x-plugin-toolbar-row" });
+        renderControls(row, control.children, context);
       } else {
         new Setting(parent).setName(control.label).setHeading();
         renderControls(parent, control.children, context);
@@ -134,6 +142,10 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
         return;
       }
       const openSubmenu = context.openSubmenu;
+      if (control.presentation === "text") {
+        renderTextMenuTrigger(parent, control, context);
+        return;
+      }
       if (control.presentation) {
         const button = parent.createEl("button", {
           cls:
@@ -223,9 +235,15 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
           attr: { "aria-label": control.label, title: control.label },
         });
         setIcon(button, control.icon);
+        const update = (): void => {
+          button.disabled = control.disabled ? guard(control.disabled)() !== false : false;
+        };
+        update();
+        context.watch?.(update);
         button.addEventListener("click", () => {
           void guard(control.run)();
           if (control.closeOnRun) context.close?.();
+          context.refresh?.();
         });
         return;
       }
@@ -297,6 +315,12 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
       return;
     case "shape-style-choices":
       renderShapeStyleChoices(parent, control, context);
+      return;
+    case "option-choices":
+      renderOptionChoices(parent, control, context);
+      return;
+    case "preview-size":
+      renderPreviewSize(parent, control, context);
       return;
     case "toolbar-label":
       parent.createDiv({ cls: "finenotes-x-tool-subheading", text: control.label ?? "" });

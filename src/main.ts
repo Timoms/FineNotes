@@ -181,6 +181,7 @@ import { nativeToolProvider } from "./plugin-host/native-tools";
 import { eraserProvider } from "./plugin-host/eraser";
 import { penProvider } from "./plugin-host/pen";
 import { shapeProvider } from "./plugin-host/shape";
+import { textProvider } from "./plugin-host/text";
 import { PageActionRegistry } from "./plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { LayerRegistry } from "./plugin-host/layers";
@@ -747,6 +748,24 @@ export default class GoodObsidianPlugin extends Plugin {
             const notebook = this.pluginViews.get(view);
             if (!notebook) throw new Error("No shape tool in this view");
             notebook.pickPluginShapeColor(done);
+          },
+        }),
+        text: textProvider({
+          read: (view) => this.pluginViews.get(view)?.readPluginText() ?? null,
+          change: (view, change) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No text tool in this view");
+            notebook.changePluginText(change);
+          },
+          previewSize: (view, size) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No text tool in this view");
+            notebook.previewPluginTextSize(size);
+          },
+          pickColor: (view, done) => {
+            const notebook = this.pluginViews.get(view);
+            if (!notebook) throw new Error("No text tool in this view");
+            notebook.pickPluginTextColor(done);
           },
         }),
         ui: uiProvider({

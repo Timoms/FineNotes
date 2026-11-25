@@ -11,11 +11,8 @@ custom and page-thumbnail actions use their invoking control. The thumbnail
 action menu now uses the shared host expansion instead of the native menu.
 Legacy strip code and the wider M4.5 parity gates remain in place.
 
-M4.5b is not yet complete. Production consumers still depend on toolbar/view
-implementation and legacy strip markup; the SDK lacks some state operations and
-specialized controls required for feature parity. Multi-change text menus
-have targeted regression coverage, but that is not a consumer migration or a
-removal gate for M4.5c.
+M4.5b is not yet complete. External pickers still depend on view-owned definitions
+and legacy strip presentation; these remain to migrate before the M4.5c removal gate.
 The current-page bookmark action in More and the sidebar bookmark entry and
 ribbon are SDK-backed and use an undoable document operation. Current-page
 and sidebar copy-link actions also use the SDK and work in protected notebooks.
@@ -39,6 +36,14 @@ notebook codecs and the handwriting pipeline are unchanged.
 The shape plugin now owns shape and table menus. Shape presets, color and the
 page eyedropper, fill/line/corner/arrowhead settings, and the table grid and
 header retain their host-backed state; geometry and notebook edits stay in core.
+The text plugin owns presets, colour, logarithmic size preview, fonts, all
+formatting flags, alignment, spacing, lists, fill, border/corners/padding, pin
+and delete. Its public `text` service delegates edits and history to the existing
+surface. Preview resources roll back on dismissal, document changes and plugin
+shutdown. Formatting stays open for repeated changes and refreshes the same
+invoking control. Text-box target updates refresh SDK menus without rebuilding
+or blurring the editor. Options now expand from their owning item rather than
+the old detached text pill; no notebook codec or stored content changes.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

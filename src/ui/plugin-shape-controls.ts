@@ -112,26 +112,32 @@ export function renderColorPickerControl(
   context: ToolControlContext,
 ): void {
   if (control.presentation === "detail" || !context.openSubmenu) {
-    const state = context.guard(control.read)();
-    if (!state) return;
+    const picker = parent.createDiv();
     const choose = (color: string | null, custom: boolean): void => {
       context.guard(control.change)(color, custom);
-      context.close?.();
+      if (control.closeOnChange !== false) context.close?.();
       context.refresh?.();
     };
-    renderColorPicker(parent, {
-      ...state,
-      onPick: (color) => choose(color, false),
-      onCustom: (color) => choose(color, true),
-      ...(control.pickFromPage
-        ? {
-            onEyedropper: () => {
-              context.close?.();
-              if (control.pickFromPage) context.guard(control.pickFromPage)();
-            },
-          }
-        : {}),
-    });
+    const update = (): void => {
+      const state = context.guard(control.read)();
+      if (!state) return;
+      picker.empty();
+      renderColorPicker(picker, {
+        ...state,
+        onPick: (color) => choose(color, false),
+        onCustom: (color) => choose(color, true),
+        ...(control.pickFromPage
+          ? {
+              onEyedropper: () => {
+                context.close?.();
+                if (control.pickFromPage) context.guard(control.pickFromPage)();
+              },
+            }
+          : {}),
+      });
+    };
+    update();
+    if (control.closeOnChange === false) context.watch?.(update);
     return;
   }
   const button = parent.createEl("button", {

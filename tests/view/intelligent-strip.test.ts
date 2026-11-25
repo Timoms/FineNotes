@@ -84,6 +84,55 @@ const make = () => {
   });
   return { host, root, toolbar };
 };
+
+function openTextFormat(toolbar: ReturnType<typeof make>["toolbar"], body: Element): void {
+  const updates = new Set<() => void>();
+  const flags = ["bold", "italic"] as const;
+  const state = { bold: false, italic: false };
+  const render = (parent: HTMLElement, controls: readonly Control[]): void => {
+    renderControls(parent, controls, {
+      app: {} as never,
+      owner: {} as never,
+      guard: (callback) => callback,
+      watch: (update) => {
+        updates.add(update);
+      },
+      refresh: () => {
+        for (const update of updates) update();
+      },
+      close: () => toolbar.closePluginPopover("text/button", parent),
+      openSubmenu: (button, label, children) => {
+        const child = toolbar.openPluginSubmenu("text/button", button, label, vi.fn());
+        if (child) render(child, children);
+      },
+    });
+  };
+  render(body as unknown as HTMLElement, [
+    {
+      kind: "submenu",
+      id: "format-menu",
+      label: "Formatting",
+      presentation: "text",
+      textGraphic: () => ({ kind: "format", active: state.bold || state.italic }),
+      children: [
+        {
+          kind: "option-choices",
+          id: "format",
+          label: "Text style",
+          layout: "row",
+          choices: flags.map((id) => ({ id, label: id, text: id[0]! })),
+          read: () => flags.filter((id) => state[id]),
+          change: (id) => {
+            const flag = flags.find((key) => key === id)!;
+            state[flag] = !state[flag];
+            toolbar.changePluginText({ kind: "style", patch: { [flag]: state[flag] } });
+          },
+        },
+      ],
+    },
+  ]);
+  body.find("finenotes-x-text-control")!.dispatch("click");
+}
 describe("Intelligent Strip", () => {
   it("collapses and reopens from tool controls", () => {
     const { root, toolbar } = make();
@@ -755,20 +804,17 @@ describe("Intelligent Strip", () => {
     expect(size).toBe(10);
     expect(toolbar.popover).not.toBe(popover);
   });
-  it("keeps text formatting open for multiple changes and restores its refreshed control", () => {
-    const { root, toolbar } = make();
-    const anchor = root.createEl("button");
+  it("keeps SDK text formatting open for multiple changes and restores the same control", () => {
+    const { host, toolbar } = make();
+    toolbar.pluginActionAnchor = host.createEl("button");
+    const body = toolbar.openPluginPopover("text/button", "Text tools", vi.fn());
     const changes = vi.fn();
     toolbar.state = { tool: "text" };
     toolbar.textTarget = null;
     toolbar.callbacks = { onTextStyle: changes };
-    toolbar.buildOptions = vi.fn(() => {
-      toolbar.optionsEl.empty();
-      toolbar.optionsEl.createEl("button", { text: "Format" });
-    });
-    toolbar.toggleTextPopover("format", anchor, (body: HTMLElement) =>
-      toolbar.renderTextFormat(body),
-    );
+    toolbar.buildOptions = vi.fn();
+    openTextFormat(toolbar, body);
+    const anchor = toolbar.expansion.activeAnchor;
     const popover = toolbar.popover;
     popover.find("is-bold")!.dispatch("click");
     popover.find("is-italic")!.dispatch("click");
@@ -778,33 +824,31 @@ describe("Intelligent Strip", () => {
     expect(toolbar.popover).toBe(popover);
     expect(toolbar.buildOptions).not.toHaveBeenCalled();
     const restored = toolbar.closePopover();
-    expect(toolbar.optionsEl).toBe(root);
-    expect(toolbar.buildOptions).toHaveBeenCalledWith(true);
-    expect(restored).toBe(root.children[0]);
+    expect(toolbar.buildOptions).not.toHaveBeenCalled();
+    expect(restored).toBe(anchor);
+    expect(body.contains(anchor)).toBe(true);
   });
-  it("restores keyboard focus to the refreshed text control on Escape", () => {
-    const { host, root, toolbar } = make();
-    const anchor = root.createEl("button");
+  it("restores keyboard focus to the SDK text control on Escape", () => {
+    const { host, toolbar } = make();
+    toolbar.pluginActionAnchor = host.createEl("button");
+    const body = toolbar.openPluginPopover("text/button", "Text tools", vi.fn());
     const focus = vi.fn();
     toolbar.state = { tool: "text" };
     toolbar.textTarget = null;
     toolbar.callbacks = {};
     toolbar.disposers = [];
-    toolbar.buildOptions = vi.fn(() => {
-      toolbar.optionsEl.empty();
-      Object.assign(toolbar.optionsEl.createEl("button"), { focus });
-    });
+    toolbar.buildOptions = vi.fn();
     toolbar.installDismiss();
-    toolbar.toggleTextPopover("format", anchor, (body: HTMLElement) =>
-      toolbar.renderTextFormat(body),
-    );
+    openTextFormat(toolbar, body);
+    const anchor = toolbar.expansion.activeAnchor;
+    Object.assign(anchor, { focus });
     toolbar.popover.find("is-bold")!.dispatch("click");
 
     toolbar.popover.dispatch("keydown", { key: "Escape" });
 
-    expect(toolbar.optionsEl).toBe(root);
     expect(focus).toHaveBeenCalledOnce();
-    expect(host.contains(root)).toBe(true);
+    expect(body.contains(anchor)).toBe(true);
+    expect(host.contains(body)).toBe(true);
   });
   it("hides pen tools after the ruler options close", () => {
     const { root, toolbar } = make();

@@ -127,6 +127,7 @@ const KNOWN_CAPABILITIES: Record<Capability, true> = {
   eraser: true,
   pen: true,
   shape: true,
+  text: true,
   overlays: true,
   decorations: true,
 };
