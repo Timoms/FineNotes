@@ -140,8 +140,17 @@ export class FakeEl {
   }
   readonly attrs: Record<string, string> = {};
   readonly style: Record<string, string> = {};
+  id = "";
   setAttribute(name: string, value: string): void {
     this.attrs[name] = value;
+  }
+  removeAttribute(name: string): void {
+    delete this.attrs[name];
+  }
+  /** The element after this one in its parent, as the DOM names it. */
+  get nextElementSibling(): FakeEl | null {
+    const siblings = this.parent?.children ?? [];
+    return siblings[siblings.indexOf(this) + 1] ?? null;
   }
   setCssStyles(styles: Record<string, string>): void {
     Object.assign(this.style, styles);

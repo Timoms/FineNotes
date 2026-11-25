@@ -109,8 +109,10 @@ describe("custom submenu actions", () => {
     const source = { disabled: false, hasClass: () => true, click: vi.fn() };
     const run = vi.fn(),
       anchor = make(),
-      body = make();
+      body = make(),
+      panel = make();
     const toolbar = Object.assign(Object.create(Toolbar.prototype), {
+      optionsEl: panel,
       stripItems: [{ id: "pen", visible: true, group: "strip", container: "sub" }],
       itemButtons: new Map([["pen", source]]),
       foldable: [{ button: source, run }],
@@ -127,6 +129,8 @@ describe("custom submenu actions", () => {
     };
     toolbar.toggleCustomSubmenu(choice, anchor);
     expect(anchor.setAttribute).toHaveBeenCalledWith("aria-expanded", "true");
+    // A row of buttons: the panel takes the row's width, not a settings sheet's.
+    expect(panel.addClass).toHaveBeenCalledWith("is-content-width");
     nodes[0].click?.();
     expect(run).toHaveBeenCalledWith(nodes[0]);
     expect(source.click).not.toHaveBeenCalled();

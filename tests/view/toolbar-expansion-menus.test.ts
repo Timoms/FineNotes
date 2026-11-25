@@ -35,9 +35,9 @@ class Element extends FakeEl {
       super.append(child);
     }
   }
-  insertBefore(child: FakeEl, before: FakeEl): void {
+  insertBefore(child: FakeEl, before: FakeEl | null): void {
     child.remove();
-    const index = this.children.indexOf(before);
+    const index = before ? this.children.indexOf(before) : this.children.length;
     if (index < 0) throw new Error("Missing child");
     child.parent = this;
     this.children.splice(index, 0, child);
@@ -607,10 +607,18 @@ describe("toolbar expansion menus", () => {
 
     expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
     expect(toolbar.optionsEl.hasClass("is-tool-expansion")).toBe(false);
+    // Named by their visible titles: an `aria-label` would show as a tooltip
+    // over the whole panel in Obsidian.
+    const rootTitle = root.find("finenotes-x-popover-title")!;
+    const childTitle = child.find("finenotes-x-popover-title")!;
     expect(root.attrs.role).toBe("dialog");
-    expect(root.attrs["aria-label"]).toBe("Plugin");
+    expect(rootTitle.text).toBe("Plugin");
+    expect(root.attrs["aria-labelledby"]).toBe(rootTitle.id);
+    expect(root.attrs["aria-label"]).toBeUndefined();
     expect(child.attrs.role).toBe("dialog");
-    expect(child.attrs["aria-label"]).toBe("More");
+    expect(childTitle.text).toBe("More");
+    expect(child.attrs["aria-labelledby"]).toBe(childTitle.id);
+    expect(child.attrs["aria-label"]).toBeUndefined();
     expect(toolbar.expansion.activeAnchor).toBe(childAnchor);
     toolbar.closePluginPopover("example/menu", root);
     expect(childClosed).toHaveBeenCalledOnce();
@@ -633,17 +641,23 @@ describe("toolbar expansion menus", () => {
     expect(toolbar.popover.contains(root)).toBe(true);
     toolbar.closePluginPopover("example/menu", root);
   });
-  it("returns keyboard focus to the invoking control when an SDK menu closes", () => {
+  it("returns keyboard focus to the invoking control when Escape closes an SDK menu", () => {
     const { host, toolbar } = make();
     const anchor = Object.assign(host.createEl("button"), { focus: vi.fn() });
     const closed = vi.fn();
+    toolbar.disposers = [];
+    toolbar.installDismiss();
     toolbar.pluginActionAnchor = anchor;
-    toolbar.openPluginPopover("example/menu", "Plugin", closed);
+    const body = toolbar.openPluginPopover("example/menu", "Plugin", closed);
 
-    toolbar.popover.find("finenotes-x-strip-back")!.dispatch("click", { detail: 0 });
+    // No back button: the invoking control stays beside its panel instead.
+    expect(toolbar.popover.find("finenotes-x-strip-back")).toBeUndefined();
+    const event = body.dispatch("keydown", { key: "Escape" });
 
+    expect(event.defaultPrevented).toBe(true);
     expect(anchor.focus).toHaveBeenCalledOnce();
     expect(closed).toHaveBeenCalledOnce();
+    expect(toolbar.popover).toBeNull();
     expect(toolbar.expansionParents).toHaveLength(0);
   });
   it("anchors inline colour controls to the overflow/custom invoker rather than a hidden original", () => {
@@ -917,7 +931,7 @@ describe("toolbar expansion menus", () => {
   });
   it("closes expanded options on Escape and restores focus to their owner", () => {
     const { root, toolbar } = make();
-    const host = new FakeEl();
+    const host = new Element();
     const focus = vi.fn();
     toolbar.host = host;
     toolbar.disposers = [];
@@ -933,9 +947,40 @@ describe("toolbar expansion menus", () => {
     expect(focus).toHaveBeenCalledOnce();
     expect(toolbar.expansion.close).toHaveBeenCalledOnce();
   });
+  it("closes expanded options on Escape while focus rests on the page body", () => {
+    // Toolbar buttons never take focus, so after a click keys go to the body.
+    const { root, toolbar } = make();
+    const host = new Element();
+    const body = new FakeEl("body");
+    const focus = vi.fn();
+    Object.assign(host.ownerDocument, { body });
+    toolbar.host = host;
+    toolbar.disposers = [];
+    toolbar.expansion.activeAnchor = { isConnected: true, focus };
+    host.append(root);
+    host.append(toolbar.barEl);
+    toolbar.installDismiss();
+    const onDocumentKey = vi
+      .mocked(host.ownerDocument.addEventListener)
+      .mock.calls.find(([type]) => type === "keydown")![1] as (event: unknown) => void;
+
+    onDocumentKey({ key: "Enter", target: body });
+    expect(root.hasClass("is-expansion-hidden")).toBe(false);
+    onDocumentKey({
+      key: "Escape",
+      target: body,
+      preventDefault: vi.fn(),
+      stopPropagation: vi.fn(),
+    });
+
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
+    expect(focus).toHaveBeenCalledOnce();
+    for (const dispose of toolbar.disposers) dispose();
+    expect(host.ownerDocument.removeEventListener).toHaveBeenCalledWith("keydown", onDocumentKey);
+  });
   it("dismisses expanded options on an outside pointer press", () => {
     const { root, toolbar } = make();
-    const host = new FakeEl();
+    const host = new Element();
     const outside = host.createDiv();
     toolbar.host = host;
     toolbar.disposers = [];

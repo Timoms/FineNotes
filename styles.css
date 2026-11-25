@@ -9201,10 +9201,13 @@ body:not(.is-phone) .modal.finenotes-x-contents-modal {
   gap: 4px;
 }
 
-.finenotes-x-color-custom-toggle.clickable-icon {
+/* Shrinks beside the eyedropper (a panel's buttons otherwise keep their
+   width, which pushed the eyedropper out of the panel). */
+.finenotes-x-color-picker-foot > .finenotes-x-color-custom-toggle.clickable-icon {
   flex: 1 1 auto;
   justify-content: center;
-  width: 100%;
+  width: auto;
+  min-width: 0;
   font-size: var(--font-ui-small);
   color: var(--text-accent);
 }
@@ -14186,6 +14189,21 @@ button.finenotes-x-strip-tile {
   color-scheme: light;
   color: var(--text-normal);
 }
+/* Obsidian derives its setting-row colours on `body`, from the app theme, so
+   a light app would paint light rows into a dark notebook's panels (plugin
+   controls use Obsidian's setting rows). Derive them from the notebook theme. */
+.finenotes-x-view:is(.theme-dark, .theme-light),
+.finenotes-x-themed-menu:is(.theme-dark, .theme-light) {
+  --setting-items-background: var(--background-primary-alt);
+  --setting-items-border-color: var(--background-modifier-border);
+  --setting-items-divider-color: var(--background-modifier-border);
+  --setting-item-name-color: var(--text-normal);
+  --setting-group-heading-color: var(--text-normal);
+  --checkbox-marker-color: var(--background-primary);
+  --checkbox-border-color: var(--text-faint);
+  --checkbox-border-color-hover: var(--text-muted);
+  --slider-track-background: var(--background-modifier-border);
+}
 .finenotes-x-view.is-distraction-free .finenotes-x-toolbar.is-unified-strip {
   background: color-mix(in srgb, var(--background-primary) 72%, transparent);
 }
@@ -14640,15 +14658,6 @@ button.finenotes-x-strip-tile {
   overflow: visible;
   animation: none;
 }
-.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-strip-back {
-  width: 100%;
-  min-height: 36px;
-  margin-bottom: 8px;
-  border: 0;
-  border-radius: 12px;
-  color: var(--text-normal);
-  background: var(--background-modifier-hover);
-}
 .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) button {
   flex-shrink: 0;
   border-radius: 14px;
@@ -14791,20 +14800,6 @@ button.finenotes-x-strip-tile {
   line-height: 1.4;
   color: var(--text-muted);
 }
-.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-strip-back {
-  width: 40px;
-  height: 40px;
-  padding: 8px;
-  margin: 0 0 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
-  .has-inner-back
-  > .finenotes-x-strip-back {
-  display: none;
-}
 .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-compact-color-row {
   width: 100%;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -14829,7 +14824,7 @@ button.finenotes-x-strip-tile {
 }
 .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-ruler-types {
   display: flex;
-  flex-direction: column;
+  flex-flow: row wrap;
   align-items: flex-start;
   gap: 6px;
 }
@@ -14958,11 +14953,6 @@ button.finenotes-x-strip-tile {
   .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   button.finenotes-x-math-symbol {
   font-size: 25px;
-}
-.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
-  .is-strip-detail:has(.finenotes-x-color-picker.is-custom)
-  > .finenotes-x-strip-back {
-  display: none;
 }
 /* Pencil hover is non-contact feedback: no transforms alter hit targets. */
 .finenotes-x-pencil-hover,
@@ -15404,9 +15394,6 @@ button.finenotes-x-strip-tile {
   justify-content: flex-end;
   min-height: 40px;
 }
-.finenotes-x-strip-menu-controls .finenotes-x-strip-back {
-  margin: 0 auto 0 0;
-}
 .finenotes-x-strip-more button.finenotes-x-strip-customize {
   display: grid;
   width: 40px;
@@ -15601,24 +15588,95 @@ body.is-mobile .finenotes-x-smart-clip-action {
   height: 100%;
 }
 
+/* Expansions (toolbar-expansion.ts): a panel joined to the control that
+   opened it. On a bar the control and its panel share a wrapper that keeps
+   the control's place; the panel floats out of the bar, so the bar keeps its
+   size, and a tab behind the control runs into the panel's edge. The tab
+   reaches `--finenotes-x-tab-pad` past the control (TAB_PAD in the script). */
+.finenotes-x-view {
+  --finenotes-x-expansion-surface: var(--background-primary);
+  --finenotes-x-expansion-border: color-mix(in srgb, var(--text-muted) 35%, transparent);
+  --finenotes-x-expansion-well: var(--background-secondary);
+  --finenotes-x-tab-pad: 2px;
+  --finenotes-x-tab-radius: 16px;
+}
+
 .finenotes-x-expansion-anchor {
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   position: relative;
   z-index: 42;
   min-width: 0;
 }
 
-.finenotes-x-expansion-anchor.is-expanding-up {
-  flex-direction: column-reverse;
+/* Obsidian shows the nearest `aria-label` as a tooltip, so pointing at a
+   toolbar's padding, or at a panel unfolded inside it, would show the
+   toolbar's name. Containers keep their names for assistive technology but
+   not as tooltips (Obsidian skips an element whose `--no-tooltip` is true);
+   the controls inside keep theirs. */
+.finenotes-x-view :is([role="toolbar"], [role="group"]) {
+  --no-tooltip: true;
+}
+
+.finenotes-x-view
+  :is([role="toolbar"], [role="group"])
+  [aria-label]:not([role="toolbar"], [role="group"]) {
+  --no-tooltip: false;
+}
+
+.finenotes-x-expansion-anchor > :not(.finenotes-x-options) {
+  position: relative;
+  z-index: 2;
+}
+
+.finenotes-x-expansion-anchor::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--finenotes-x-expansion-border);
+  background: var(--finenotes-x-expansion-surface);
+  pointer-events: none;
+}
+
+.finenotes-x-expansion-anchor:has(> .is-expansion-hidden)::before {
+  display: none;
+}
+
+/* The tab covers the gap to the bar's edge and 1px of the panel's border. */
+.finenotes-x-expansion-anchor.is-expanding-down::before {
+  inset: calc(-1 * var(--finenotes-x-tab-pad)) calc(-1 * var(--finenotes-x-tab-pad))
+    calc(-1px - var(--finenotes-x-expansion-gap, 0px));
+  border-bottom: 0;
+  border-radius: var(--finenotes-x-tab-radius) var(--finenotes-x-tab-radius) 0 0;
+}
+
+.finenotes-x-expansion-anchor.is-expanding-up::before {
+  inset: calc(-1px - var(--finenotes-x-expansion-gap, 0px)) calc(-1 * var(--finenotes-x-tab-pad))
+    calc(-1 * var(--finenotes-x-tab-pad));
+  border-top: 0;
+  border-radius: 0 0 var(--finenotes-x-tab-radius) var(--finenotes-x-tab-radius);
+}
+
+.finenotes-x-expansion-anchor.is-expanding-right::before {
+  inset: calc(-1 * var(--finenotes-x-tab-pad)) calc(-1px - var(--finenotes-x-expansion-gap, 0px))
+    calc(-1 * var(--finenotes-x-tab-pad)) calc(-1 * var(--finenotes-x-tab-pad));
+  border-right: 0;
+  border-radius: var(--finenotes-x-tab-radius) 0 0 var(--finenotes-x-tab-radius);
+}
+
+.finenotes-x-expansion-anchor.is-expanding-left::before {
+  inset: calc(-1 * var(--finenotes-x-tab-pad)) calc(-1 * var(--finenotes-x-tab-pad))
+    calc(-1 * var(--finenotes-x-tab-pad)) calc(-1px - var(--finenotes-x-expansion-gap, 0px));
+  border-left: 0;
+  border-radius: 0 var(--finenotes-x-tab-radius) var(--finenotes-x-tab-radius) 0;
 }
 
 .finenotes-x-toolbar:has(.finenotes-x-expansion-anchor),
 .finenotes-x-bar-group:has(.finenotes-x-expansion-anchor),
 .finenotes-x-strip-pill:has(.finenotes-x-expansion-anchor) {
-  align-items: flex-start;
   overflow: visible;
 }
 
@@ -15626,28 +15684,195 @@ body.is-mobile .finenotes-x-smart-clip-action {
   touch-action: auto;
 }
 
-.finenotes-x-toolbar:has(.finenotes-x-expansion-anchor.is-expanding-up),
-.finenotes-x-bar-group:has(.finenotes-x-expansion-anchor.is-expanding-up),
-.finenotes-x-strip-pill:has(.finenotes-x-expansion-anchor.is-expanding-up) {
-  align-items: flex-end;
-}
-
+/* Opaque: a bar's backdrop blur cannot reach through to the page below it. */
 .finenotes-x-view
   .finenotes-x-expansion-anchor
   > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
-  position: relative;
+  position: absolute;
   inset: auto;
-  transform: none;
-  translate: none;
+  z-index: 0;
   margin: 0;
+  border-color: var(--finenotes-x-expansion-border);
+  border-radius: 20px;
+  background: var(--finenotes-x-expansion-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 22%);
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor.is-expanding-down
+  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
+  top: calc(100% + var(--finenotes-x-expansion-gap, 0px));
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor.is-expanding-up
+  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
+  bottom: calc(100% + var(--finenotes-x-expansion-gap, 0px));
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor.is-expanding-right
+  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
+  left: calc(100% + var(--finenotes-x-expansion-gap, 0px));
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor.is-expanding-left
+  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
+  right: calc(100% + var(--finenotes-x-expansion-gap, 0px));
+}
+
+/* Square the corner the tab runs into, so its side carries on straight. */
+.finenotes-x-view
+  .finenotes-x-expansion-anchor:is(.is-expanding-down, .is-expanding-right).is-tab-start
+  > .finenotes-x-options {
   border-top-left-radius: 0;
 }
 
 .finenotes-x-view
-  .finenotes-x-expansion-anchor.is-expanding-up:not(.is-vertical-expansion)
-  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
+  .finenotes-x-expansion-anchor:is(.is-expanding-down.is-tab-end, .is-expanding-left.is-tab-start)
+  > .finenotes-x-options {
+  border-top-right-radius: 0;
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor:is(.is-expanding-up.is-tab-start, .is-expanding-right.is-tab-end)
+  > .finenotes-x-options {
+  border-bottom-left-radius: 0;
+}
+
+.finenotes-x-view
+  .finenotes-x-expansion-anchor:is(.is-expanding-up, .is-expanding-left).is-tab-end
+  > .finenotes-x-options {
+  border-bottom-right-radius: 0;
+}
+
+/* A panel opened from inside another opens inline, on the line below its
+   control: a well joined to the control by a bridge across the row gap
+   (`--finenotes-x-tab-*`, set by the script). */
+.finenotes-x-view
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).is-inline-expansion {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: none;
+  align-self: stretch;
+  grid-column: 1 / -1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 6px;
+  overflow: visible;
+  border: 1px solid var(--finenotes-x-expansion-border);
+  border-radius: 14px;
+  background: var(--finenotes-x-expansion-well);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.finenotes-x-options.is-inline-expansion::before {
+  content: "";
   position: absolute;
-  inset: auto auto 100% auto;
+  top: calc(-2px - var(--finenotes-x-tab-gap, 0px));
+  left: var(--finenotes-x-tab-left, 0px);
+  width: var(--finenotes-x-tab-width, 0px);
+  height: calc(var(--finenotes-x-tab-gap, 0px) + 2px);
+  box-sizing: border-box;
+  border: 1px solid var(--finenotes-x-expansion-border);
+  border-block: 0;
+  background: var(--finenotes-x-expansion-well);
+  pointer-events: none;
+}
+
+.finenotes-x-view .finenotes-x-options.is-inline-expansion.is-tab-start {
+  border-top-left-radius: 0;
+}
+
+.finenotes-x-view .finenotes-x-options.is-inline-expansion.is-tab-end {
+  border-top-right-radius: 0;
+}
+
+/* In a well the control above already names the panel, so its title is
+   only kept for screen readers (the dialog's `aria-labelledby`). */
+.finenotes-x-options.is-inline-expansion
+  > .finenotes-x-popover
+  > .finenotes-x-popover-body
+  > .finenotes-x-popover-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* An open control's chevron turns to point at its panel. */
+.finenotes-x-options .finenotes-x-expansion-tab > .finenotes-x-text-caret svg {
+  transform: rotate(180deg);
+}
+
+.finenotes-x-options
+  .finenotes-x-popover-link.finenotes-x-expansion-tab
+  > .finenotes-x-popover-link-icon:last-child
+  svg {
+  transform: rotate(90deg);
+}
+
+/* A panel is too narrow for a text field or a slider beside its label: the
+   control takes its own line below the label instead of squeezing the label
+   into a column or cutting it off. */
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
+  .setting-item:has(> .setting-item-control > :is(input[type="text"], input[type="range"])) {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
+  .setting-item:has(> .setting-item-control > :is(input[type="text"], input[type="range"]))
+  > :is(.setting-item-info, .setting-item-control) {
+  flex: 1 0 100%;
+  margin-inline-end: 0;
+}
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
+  .setting-item-control
+  > :is(input[type="text"], input[type="range"]) {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+/* A custom submenu is a column of toolbar buttons: its panel hugs the
+   column, so the control reads as growing downward rather than opening a
+   wide sheet. */
+.finenotes-x-view
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).is-content-width:not(
+    .is-inline-expansion
+  ) {
+  width: auto;
+}
+
+/* `.finenotes-x-options button` gives every control the compact touch
+   height; a template card stacks its preview, name and paper, so it grows
+   to fit them instead of spilling over its neighbours. */
+.finenotes-x-options button.finenotes-x-template-card {
+  height: auto;
+}
+
+/* As specific as the shared `button:hover` rules, so hovering the open
+   control keeps it joined to its well. */
+.finenotes-x-view
+  .finenotes-x-options
+  button.finenotes-x-expansion-tab[aria-expanded="true"]:not(.finenotes-x-swatch):not(:disabled) {
+  border-color: var(--finenotes-x-expansion-border) !important;
+  border-bottom-color: transparent !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  background: var(--finenotes-x-expansion-well) !important;
+  box-shadow: none !important;
 }
 
 .finenotes-x-toolbar.is-unified-strip

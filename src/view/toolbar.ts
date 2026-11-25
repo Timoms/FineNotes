@@ -59,7 +59,7 @@
  */
 
 import { installPencilHover } from "./pencil-hover";
-import { ToolbarExpansion } from "./toolbar-expansion";
+import { ensureElementId, ToolbarExpansion } from "./toolbar-expansion";
 import { penGlyph } from "./pen-glyph-svg";
 import { drawingToolOf, optionsAfterSwitch } from "./tool-return";
 import { Menu, setIcon } from "obsidian";
@@ -762,7 +762,6 @@ export class Toolbar {
       cls: "finenotes-x-options is-floating is-tool-expansion",
     });
     this.optionsEl.setAttribute("role", "toolbar");
-    this.optionsEl.setAttribute("aria-label", "Tool options");
     this.optionsEl.setAttribute("tabindex", "-1");
     this.expansion = new ToolbarExpansion(host, this.optionsEl);
 
@@ -1468,7 +1467,7 @@ export class Toolbar {
     });
     const options = this.host.createDiv({
       cls: `finenotes-x-options is-floating ${plugin ? "is-plugin-expansion" : "is-tool-expansion"} is-expansion-hidden`,
-      attr: { role: "toolbar", "aria-label": "Tool options", tabindex: "-1" },
+      attr: { role: "toolbar", tabindex: "-1" },
     });
     this.optionsEl = options;
     this.expansion = new ToolbarExpansion(this.host, options);
@@ -1519,9 +1518,7 @@ export class Toolbar {
     if (!anchor) throw new Error(`No visible toolbar anchor for "${itemId}"`);
     if (this.closePluginAtAnchor(itemId, anchor)) return null;
     const body = this.openPopover(`plugin:${itemId}`, anchor);
-    body.setAttribute("role", "dialog");
-    body.setAttribute("aria-label", title);
-    body.createDiv({ cls: "finenotes-x-popover-title", text: title });
+    this.titlePopover(body, title);
     this.pluginPopoverClosed = closed;
     return body;
   }
@@ -1543,11 +1540,16 @@ export class Toolbar {
   ): HTMLElement | null {
     if (this.closePluginAtAnchor(itemId, anchor)) return null;
     const body = this.openPopover(`plugin:${itemId}`, anchor);
-    body.setAttribute("role", "dialog");
-    body.setAttribute("aria-label", title);
-    body.createDiv({ cls: "finenotes-x-popover-title", text: title });
+    this.titlePopover(body, title);
     this.pluginPopoverClosed = closed;
     return body;
+  }
+
+  /** A dialog named by its visible heading (an `aria-label` would show as a tooltip). */
+  private titlePopover(body: HTMLElement, title: string): void {
+    const heading = body.createDiv({ cls: "finenotes-x-popover-title", text: title });
+    body.setAttribute("role", "dialog");
+    body.setAttribute("aria-labelledby", ensureElementId(heading, "popover-title"));
   }
 
   private closePluginAtAnchor(itemId: string, anchor: HTMLElement): boolean {
@@ -1579,7 +1581,7 @@ export class Toolbar {
     const body = this.openPopover("page-actions", anchor);
     body.addClass("finenotes-x-page-action-menu");
     body.setAttribute("role", "menu");
-    body.setAttribute("aria-label", "Page actions");
+    body.setAttribute("aria-labelledby", ensureElementId(anchor, "expansion-control"));
     for (const entry of entries) {
       if ("separator" in entry) {
         body.createDiv({ cls: "finenotes-x-strip-menu-divider", attr: { role: "separator" } });
@@ -1612,7 +1614,8 @@ export class Toolbar {
     anchor.addClass("is-active");
     anchor.setAttribute("aria-expanded", "true");
     body.addClass("finenotes-x-custom-submenu-bar");
-    body.setAttribute("aria-label", choice.name || "Submenu");
+    this.optionsEl.addClass("is-content-width");
+    body.setAttribute("aria-labelledby", ensureElementId(anchor, "expansion-control"));
     const append = (item: ToolbarItemChoice, parent: HTMLElement): void => {
       if (item.id === "group") {
         const group = parent.createDiv({
@@ -1687,7 +1690,7 @@ export class Toolbar {
     this.beginNestedExpansion(anchor, true);
     const panel = this.optionsEl.createDiv({
       cls: "finenotes-x-strip-more is-strip-detail",
-      attr: { role: "menu", "aria-label": "More actions" },
+      attr: { role: "menu", "aria-labelledby": ensureElementId(anchor, "expansion-control") },
     });
     const controls = panel.createDiv({ cls: "finenotes-x-strip-menu-controls" });
     this.setExpansionVisible(true);
@@ -2802,15 +2805,8 @@ export class Toolbar {
     this.optionsEl.scrollTop = 0;
     const panel = this.optionsEl.createDiv({ cls: "finenotes-x-popover is-strip-detail" });
     this.optionsEl.addClass("has-strip-detail");
-    const back = panel.createEl("button", {
-      cls: "finenotes-x-strip-back",
-      attr: { "aria-label": "Back to tools", title: "Back to tools" },
-    });
-    iconOrText(back, "arrow-left", "←");
-    back.addEventListener("click", (event) => {
-      const trigger = this.closePopover();
-      if (event.detail === 0) trigger?.focus();
-    });
+    // No back button: the control that opened the panel stays beside it and
+    // closes it again, as do Escape and a press outside (`installDismiss`).
     const body = panel.createDiv({ cls: "finenotes-x-popover-body" });
     this.popover = panel;
     this.popoverKind = kind;
@@ -2908,9 +2904,17 @@ export class Toolbar {
     // Capture phase: the drawing surface handles its own input below us.
     this.host.addEventListener("pointerdown", onDown, true);
     this.host.addEventListener("keydown", onKey);
+    // Chrome buttons never take focus (`keepFocus`), so after a click focus
+    // usually rests on the body, outside the host. Escape must still close.
+    const doc = this.host.ownerDocument;
+    const onBodyKey = (event: KeyboardEvent): void => {
+      if (event.target === doc.body) onKey(event);
+    };
+    doc.addEventListener("keydown", onBodyKey);
     this.disposers.push(() => {
       this.host.removeEventListener("pointerdown", onDown, true);
       this.host.removeEventListener("keydown", onKey);
+      doc.removeEventListener("keydown", onBodyKey);
     });
   }
 
@@ -3134,7 +3138,11 @@ export class Toolbar {
     for (const slide of this.toolSlides) slide.cancel();
     this.toolSlides = [];
     this.indicatorTool = tool;
-    const target = tool === null ? undefined : this.toolButtons.get(tool);
+    const button = tool === null ? undefined : this.toolButtons.get(tool);
+    // A button with its options open sits in the expansion wrapper, which
+    // takes its place in the group.
+    const wrapper = button?.parentElement;
+    const target = wrapper?.hasClass("finenotes-x-expansion-anchor") ? wrapper : button;
     // A tool with no bar button (the laser), or a bar not laid out yet: no
     // indicator, and the button's own active square shows (styles.css).
     const shown = target !== undefined && target.offsetWidth > 0;

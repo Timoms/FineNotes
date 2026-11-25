@@ -34,10 +34,6 @@ class Element extends FakeEl {
     super.setAttribute(name, value);
     if (name === "min" || name === "max" || name === "step") this[name] = value;
   }
-
-  removeAttribute(name: string): void {
-    delete this.attrs[name];
-  }
 }
 
 const fakeDocument = {
