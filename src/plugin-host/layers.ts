@@ -4,8 +4,8 @@
  *
  * An overlay is screen chrome in viewport CSS px (a ruler); it may claim a
  * press so the page never sees it. A decoration is painted on every page on
- * screen, in page mm, so it follows scroll and zoom (a watermark). Neither
- * is saved, exported or part of undo.
+ * screen, in page mm, so it follows scroll and zoom (a watermark). Decorations
+ * may also opt into thumbnails, export and print. Neither is part of undo.
  *
  * This registry only keeps what is registered, per view, with every plugin
  * callback guarded. The view's paint layer (src/view/plugin-layer.ts) asks
@@ -24,6 +24,7 @@ import type {
   PageInfo,
   PaintPrimitive,
   Point,
+  RenderTarget,
   ViewContext,
   ViewHandle,
   ViewportFrame,
@@ -45,7 +46,10 @@ interface OverlayEntry {
 
 interface DecorationEntry {
   kind: "decoration";
-  paint: (page: PageInfo) => readonly PaintPrimitive[] | undefined;
+  pluginId: string;
+  targets: readonly RenderTarget[];
+  placement: "paper-furniture" | "above-content";
+  paint: (page: PageInfo, target: RenderTarget) => readonly PaintPrimitive[] | undefined;
 }
 
 type LayerEntry = OverlayEntry | DecorationEntry;
@@ -71,11 +75,32 @@ export class LayerRegistry {
     return (this.views.get(view)?.length ?? 0) === 0;
   }
 
-  /** The decorations' primitives for one page, in page mm, bottom first. */
-  pagePrimitives(view: ViewHandle, page: PageInfo): PaintPrimitive[] {
+  /** The decorations for one page and target, in page mm, bottom first. */
+  pagePrimitives(
+    view: ViewHandle,
+    page: PageInfo,
+    target: RenderTarget = "screen",
+    placement?: DecorationEntry["placement"],
+  ): PaintPrimitive[] {
     const out: PaintPrimitive[] = [];
     for (const entry of this.views.get(view) ?? []) {
-      if (entry.kind === "decoration") out.push(...cleanPrimitives(entry.paint(page)));
+      if (
+        entry.kind === "decoration" &&
+        entry.targets.includes(target) &&
+        (placement === undefined || placement === entry.placement)
+      ) {
+        const painted = entry.paint(page, target);
+        if (target === "export" || target === "print") {
+          if (!Array.isArray(painted) || cleanPrimitives(painted).length !== painted.length) {
+            throw new PluginHostError(
+              "ProviderFailure",
+              entry.pluginId,
+              "An export decoration could not be built",
+            );
+          }
+        }
+        out.push(...cleanPrimitives(painted));
+      }
     }
     return out;
   }
@@ -120,11 +145,28 @@ export class LayerRegistry {
   });
 
   readonly decorations = (session: PluginSession): DecorationService => ({
-    add: (view, decoration: PageDecoration) =>
-      this.add(session, view, {
+    add: (view, decoration: PageDecoration) => {
+      const targets = decoration.targets ?? ["screen"];
+      if (
+        !Array.isArray(targets) ||
+        targets.length === 0 ||
+        targets.some((target) => !["screen", "thumbnail", "export", "print"].includes(target)) ||
+        (decoration.placement !== undefined &&
+          decoration.placement !== "paper-furniture" &&
+          decoration.placement !== "above-content")
+      ) {
+        throw new PluginHostError("InvalidInput", session.pluginId, "Invalid decoration targets");
+      }
+      return this.add(session, view, {
         kind: "decoration",
-        paint: session.guard((page: PageInfo) => decoration.paint(page)),
-      }),
+        pluginId: session.pluginId,
+        targets: [...targets],
+        placement: decoration.placement ?? "above-content",
+        paint: session.guard((page: PageInfo, target: RenderTarget) =>
+          decoration.paint(page, target),
+        ),
+      });
+    },
   });
 
   private add(session: PluginSession, view: ViewContext, entry: LayerEntry): LayerHandle {

@@ -15585,12 +15585,14 @@ body.is-mobile .finenotes-x-smart-clip-action {
   visibility: visible;
 }
 
-/* SDK plugins' screen-only marks (a watermark, a ruler): over the ink,
-   under the text boxes, never taking presses itself. */
+/* SDK page furniture sits under text; above-content marks and screen overlays sit over it. */
 .finenotes-x-canvas-plugins {
   z-index: 2;
   width: 100%;
   height: 100%;
+}
+.finenotes-x-canvas-plugins-above {
+  z-index: 4;
 }
 
 /* Expansions (toolbar-expansion.ts): a panel joined to the control that

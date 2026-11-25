@@ -2388,15 +2388,12 @@ export class InkSurface {
     return { x: left - box.x, y: top - box.y, w: right - left, h: bottom - top };
   }
 
-  /**
-   * A canvas over the ink and under the text boxes, the size of the pane,
-   * for a host that paints screen-only marks (SDK plugins' layers).
-   */
-  createOverlayCanvas(): HTMLCanvasElement {
+  /** A viewport-sized canvas for SDK page furniture or above-content marks. */
+  createOverlayCanvas(aboveContent = false): HTMLCanvasElement {
     const canvas = this.surfaceEl.createEl("canvas", {
-      cls: "finenotes-x-canvas finenotes-x-canvas-plugins",
+      cls: `finenotes-x-canvas finenotes-x-canvas-plugins${aboveContent ? " finenotes-x-canvas-plugins-above" : ""}`,
     });
-    this.surfaceEl.insertBefore(canvas, this.scrollEl);
+    if (!aboveContent) this.surfaceEl.insertBefore(canvas, this.scrollEl);
     return canvas;
   }
 

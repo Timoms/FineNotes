@@ -35,6 +35,9 @@
  */
 
 import { DEFAULT_HIGHLIGHTER_ALPHA } from "../constants";
+import { PAGE_PX_PER_MM } from "../model/units";
+import type { PaintPrimitive } from "../sdk/types";
+import { paintPluginPrimitives } from "./plugin-primitives";
 import { LIGHT_PAPER, type PaperTheme, pageLook, shownColor } from "./backdrop";
 import {
   DAY_HIGHLIGHTER_BLEND,
@@ -1863,6 +1866,24 @@ export interface ThumbnailOptions {
   images?: ImagePainter;
   /** The page's header and page number, when the notebook has them. */
   furniture?: PageTexts;
+  /** Checked page decorations, captured for this render target. */
+  decorations?: PageDecorationLists;
+}
+
+export interface PageDecorationLists {
+  paperFurniture: readonly PaintPrimitive[];
+  aboveContent: readonly PaintPrimitive[];
+}
+
+function paintDecorations(
+  ctx: CanvasRenderingContext2D,
+  primitives: readonly PaintPrimitive[] | undefined,
+): void {
+  if (!primitives?.length) return;
+  ctx.save();
+  ctx.scale(PAGE_PX_PER_MM, PAGE_PX_PER_MM);
+  paintPluginPrimitives(ctx, primitives);
+  ctx.restore();
 }
 
 /**
@@ -1910,6 +1931,7 @@ export function renderPageThumbnail(
     });
     if (options.furniture) paintFurniture(ctx, page.geometry, options.furniture, look.night);
   }
+  paintDecorations(ctx, options.decorations?.paperFurniture);
   const pictures = (front: boolean): void => {
     if (!options.images) return;
     for (let rank = 0; rank <= 2; rank++) {
@@ -1947,6 +1969,7 @@ export function renderPageThumbnail(
   // canvas: a filled shape is a ground the text sits on, and a filled box
   // covers the ink under it in an export just as it does on screen.
   for (const box of page.textBoxes) paintTextBox(ctx, box, look.night);
+  paintDecorations(ctx, options.decorations?.aboveContent);
   ctx.restore();
 }
 

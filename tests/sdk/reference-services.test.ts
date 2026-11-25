@@ -1360,6 +1360,8 @@ describe("overlays and decorations", () => {
     expect(h.layers.pagePrimitives("v1", PAGE)).toEqual([
       { kind: "text", at: { x: 105, y: 10 }, text: "A", fontSize: 5, color: "#000000" },
     ]);
+    expect(h.layers.pagePrimitives("v1", PAGE, "thumbnail")).toEqual([]);
+    expect(h.layers.pagePrimitives("v1", PAGE, "export")).toEqual([]);
     expect(h.layers.overlayPrimitives("v1", FRAME)[0]).toMatchObject({ kind: "path" });
     label = "B";
     handles[0]!.invalidate();
@@ -1698,6 +1700,8 @@ describe("reference plugins", () => {
       await h.host.start();
       h.host.openView("v1", "doc");
       expect(h.layers.pagePrimitives("v1", PAGE)).toMatchObject([{ kind: "text", text: "DRAFT" }]);
+      expect(h.layers.pagePrimitives("v1", PAGE, "thumbnail")).toMatchObject([{ text: "DRAFT" }]);
+      expect(h.layers.pagePrimitives("v1", PAGE, "export")).toEqual([]);
       let repaints = 0;
       h.layers.subscribe("v1", () => repaints++);
       h.toolbar.get("reference-watermark/button")?.run("v1");
@@ -1714,6 +1718,11 @@ describe("reference plugins", () => {
         text: "ENTWURF",
         enabled: true,
       });
+      const exportControl = controls.find((control) => control.id === "export");
+      if (exportControl?.kind !== "toggle") throw new Error("no export toggle");
+      exportControl.change(true);
+      await settle();
+      expect(h.layers.pagePrimitives("v1", PAGE, "export")).toMatchObject([{ text: "ENTWURF" }]);
       h.host.closeView("v1");
       expect(h.options[0]!.disposed).toBe(true);
       h.run("reference-watermark/settings");

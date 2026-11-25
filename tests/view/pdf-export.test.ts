@@ -102,6 +102,35 @@ describe("existing PDF export integration", () => {
     expect(Buffer.from(bytes.subarray(0, 8)).toString()).toBe("%PDF-1.4");
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
   });
+  it("captures decorations before streaming and paints them on ordinary pages", async () => {
+    const mark = { kind: "text" as const, at: { x: 10, y: 20 }, text: "DRAFT", fontSize: 12, color: "#123456" };
+    const decorations = vi.fn(() => ({ paperFurniture: [], aboveContent: [mark] }));
+    const chunks: Uint8Array[] = [];
+    await writePagesToPdf([blankPage("p1")], { ...sources, decorations }, { title: "Marked" }, async (chunk) => {
+      chunks.push(chunk);
+    });
+    expect(decorations).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "p1" }), "export");
+    expect(vi.mocked(renderPageThumbnail).mock.calls[0][5].decorations?.aboveContent).toEqual([mark]);
+    expect(chunks.length).toBeGreaterThan(0);
+  });
+  it("composes decorations above PDF source vectors and fails before publication", async () => {
+    const mark = { kind: "text" as const, at: { x: 10, y: 20 }, text: "DRAFT", fontSize: 12, color: "#123456" };
+    await exportPagesToPdf([pdfPage()], {
+      ...sources,
+      readPdf: source,
+      decorations: () => ({ paperFurniture: [mark], aboveContent: [mark] }),
+    }, { title: "Marked vector" });
+    expect(vi.mocked(renderPageThumbnail).mock.calls.map((call) => call[5].decorations)).toEqual([
+      { paperFurniture: [mark], aboveContent: [] },
+      { paperFurniture: [], aboveContent: [mark] },
+    ]);
+    const write = vi.fn();
+    await expect(writePagesToPdf([blankPage("p1")], {
+      ...sources,
+      decorations: () => { throw new Error("Decoration failed"); },
+    }, { title: "Failed" }, write)).rejects.toThrow("Decoration failed");
+    expect(write).not.toHaveBeenCalled();
+  });
   it("streams a 200-page ordinary notebook as independently writable chunks", async () => {
     const chunks: Uint8Array[] = [];
     const pages = Array.from({ length: 200 }, (_, index) => blankPage(`p${index + 1}`));

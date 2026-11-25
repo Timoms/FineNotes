@@ -77,7 +77,7 @@ import {
 } from "../model/contents";
 import type { PageSection } from "../model/document";
 import type { BackdropPainter, ImagePainter } from "../canvas/renderer";
-import { renderPageThumbnail } from "../canvas/renderer";
+import { renderPageThumbnail, type PageDecorationLists } from "../canvas/renderer";
 import { type PageTexts, furnitureText } from "../model/furniture";
 import type { PaperTheme } from "../canvas/backdrop";
 import { type InkDocument, type Page } from "../model/document";
@@ -150,6 +150,7 @@ export interface PageSidebarRenderOptions {
   highlighterAlpha: number;
   /** What a header's `{title}` becomes. */
   notebookTitle?: string;
+  decorations?: (page: Page, index: number) => PageDecorationLists;
 }
 
 /** The sidebar's panes: the page thumbnails, the contents, or the note's files. */
@@ -877,6 +878,7 @@ export class PageSidebar {
       paper: this.render.paper,
       images: this.render.images,
       furniture: this.furnitureOf(index),
+      decorations: this.render.decorations?.(page, index),
     });
   }
 
@@ -1333,6 +1335,7 @@ export class PageSidebar {
         paper: this.render.paper,
         images: this.render.images,
         furniture: this.furnitureOf(index),
+        decorations: this.render.decorations?.(page, index),
       });
       view.painted = signature;
       view.held = true;

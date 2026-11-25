@@ -4,9 +4,8 @@
  * follows scroll and zoom, with settings that persist. A developer preview,
  * off unless "Reference plugins" is switched on in Settings → Advanced.
  *
- * The settings are global (every notebook). Whether the watermark goes into
- * print and PDF export is saved, but the host does not export decorations
- * yet, so for now it is shown on screen only (see PLUGIN_SDK_SPEC.md).
+ * The settings are global (every notebook). Export and print require an
+ * explicit opt-in; the screen and page thumbnails show the watermark.
  *
  * Imports nothing but the SDK.
  */
@@ -183,13 +182,6 @@ function settingControls(store: ValueStore<WatermarkSettings>): Control[] {
       read: () => read("includeInExport"),
       change: (value) => change({ includeInExport: value }),
     },
-    {
-      kind: "markdown",
-      id: "export-note",
-      markdown:
-        "FineNotes does not export plugin decorations yet: this choice is saved and takes " +
-        "effect when it does. For now the watermark shows on screen only.",
-    },
   ];
 }
 
@@ -212,7 +204,14 @@ export function referenceWatermarkPlugin(): PluginDefinition {
         const layers = new Set<LayerHandle>();
         context.onView((view) => {
           const layer = decorations.add(view, {
-            paint: (page) => watermarkScene(store.get(), page),
+            targets: ["screen", "thumbnail", "export", "print"],
+            paint: (page, target) => {
+              const settings = store.get();
+              if ((target === "export" || target === "print") && !settings.includeInExport) {
+                return [];
+              }
+              return watermarkScene(settings, page);
+            },
           });
           layers.add(layer);
           view.resources.add({ dispose: () => layers.delete(layer) });

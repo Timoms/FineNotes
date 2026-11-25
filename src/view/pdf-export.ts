@@ -15,7 +15,8 @@
 import { annotationLayers } from "../export/annotation-layers";
 import { type PdfAnnotationRaster, PdfComposer } from "../export/pdf-composer";
 import type { PaperTheme } from "../canvas/backdrop";
-import { renderPageThumbnail } from "../canvas/renderer";
+import { renderPageThumbnail, type PageDecorationLists } from "../canvas/renderer";
+import type { RenderTarget } from "../sdk/types";
 import type { PageTexts } from "../model/furniture";
 import {
   POINTS_PER_PAGE_PX,
@@ -45,6 +46,8 @@ export interface PdfExportSources {
   highlighterAlpha: number;
   /** A page's header and page number, when the notebook has them. */
   furniture?: (page: Page) => PageTexts;
+  /** A target's checked decorations; export callers capture these before writing. */
+  decorations?: (page: Page, target: RenderTarget) => PageDecorationLists;
 }
 
 export interface PdfExportOptions {
@@ -62,6 +65,7 @@ export async function exportPagesToPdf(
   options: PdfExportOptions,
 ): Promise<Uint8Array> {
   const out: PdfImagePage[] = [];
+  const decorations = pages.map((page) => sources.decorations?.(page, "export"));
   const hasPdf = pages.some((page) => page.backdrop.kind === "pdf");
   if (hasPdf && !sources.readPdf) throw new Error("PDF source reader unavailable");
   const composer = hasPdf ? await PdfComposer.create(options.title, sources.readPdf!) : null;
@@ -71,9 +75,9 @@ export async function exportPagesToPdf(
     // Let the dialog paint its progress before the next page blocks the thread.
     await new Promise((resolve) => window.setTimeout(resolve, 0));
     if (composer && page.backdrop.kind === "pdf") {
-      await composer.addPdf(page, () => renderAnnotationLayers(page, sources, options));
+      await composer.addPdf(page, () => renderAnnotationLayers(page, sources, options, decorations[i]));
     } else {
-      const rendered = await renderPageJpeg(page, sources);
+      const rendered = await renderPageJpeg(page, sources, decorations[i]);
       if (composer) await composer.addImage(rendered);
       else out.push(rendered);
     }
@@ -99,6 +103,7 @@ export async function writePagesToPdf(
   if (pages.some((page) => page.backdrop.kind === "pdf")) {
     throw new Error("PDF backdrops require the PDF composer");
   }
+  const decorations = pages.map((page) => sources.decorations?.(page, "export"));
   const writer = new PdfImageWriter(pages.length, {
     title: options.title,
     created: new Date(),
@@ -108,7 +113,7 @@ export async function writePagesToPdf(
     if (options.cancelled?.()) throw new DOMException("Export cancelled", "AbortError");
     options.onProgress?.(i, pages.length);
     await new Promise((resolve) => window.setTimeout(resolve, 0));
-    await write(joinChunks(writer.addPage(await renderPageJpeg(page, sources))));
+    await write(joinChunks(writer.addPage(await renderPageJpeg(page, sources, decorations[i]))));
   }
   if (options.cancelled?.()) throw new DOMException("Export cancelled", "AbortError");
   options.onProgress?.(pages.length, pages.length);
@@ -127,7 +132,11 @@ function joinChunks(chunks: readonly Uint8Array[]): Uint8Array {
 }
 
 /** One page as a JPEG, sized for print, with its size in points. */
-export async function renderPageJpeg(page: Page, sources: PdfExportSources): Promise<PdfImagePage> {
+export async function renderPageJpeg(
+  page: Page,
+  sources: PdfExportSources,
+  decorations = sources.decorations?.(page, "export"),
+): Promise<PdfImagePage> {
   const { width, height } = page.geometry;
   const scale = exportPixelScale(width, height);
   if (scale === 0) throw new Error("A page has no size");
@@ -144,6 +153,7 @@ export async function renderPageJpeg(page: Page, sources: PdfExportSources): Pro
       paper: sources.paper,
       ...(sources.images ? { images: sources.images } : {}),
       ...(sources.furniture ? { furniture: sources.furniture(page) } : {}),
+      decorations,
     });
     const jpeg = await canvasToJpeg(canvas);
     return {
@@ -168,6 +178,7 @@ export async function paintPagePreview(
   sources: PdfExportSources,
   cssWidth: number,
   dpr: number,
+  target: RenderTarget = "screen",
 ): Promise<void> {
   const { width } = page.geometry;
   if (!(width > 0) || !(cssWidth > 0)) return;
@@ -178,6 +189,7 @@ export async function paintPagePreview(
     paper: sources.paper,
     ...(sources.images ? { images: sources.images } : {}),
     ...(sources.furniture ? { furniture: sources.furniture(page) } : {}),
+    decorations: sources.decorations?.(page, target),
   });
 }
 
@@ -233,7 +245,11 @@ function canvasToJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
 }
 
 /** Transparent ink/text/pictures only; source PDF content is composed separately. */
-async function renderAnnotationPng(page: Page, sources: PdfExportSources): Promise<Uint8Array> {
+async function renderAnnotationPng(
+  page: Page,
+  sources: PdfExportSources,
+  decorations?: PageDecorationLists,
+): Promise<Uint8Array> {
   const scale = exportPixelScale(page.geometry.width, page.geometry.height);
   if (!scale) throw new Error("A page has no size");
   if (sources.images) await sources.images.prepare(page.images, scale);
@@ -245,6 +261,7 @@ async function renderAnnotationPng(page: Page, sources: PdfExportSources): Promi
       highlighterAlpha: sources.highlighterAlpha,
       ...(sources.images ? { images: sources.images } : {}),
       ...(sources.furniture ? { furniture: sources.furniture(page) } : {}),
+      decorations,
     });
     return await new Promise<Uint8Array>((resolve, reject) => {
       canvas.toBlob((blob) => {
@@ -265,10 +282,36 @@ async function* renderAnnotationLayers(
   page: Page,
   sources: PdfExportSources,
   options: PdfExportOptions,
+  decorations?: PageDecorationLists,
 ): AsyncGenerator<PdfAnnotationRaster> {
+  const emptyPage: Page = {
+    ...page,
+    images: [],
+    textBoxes: [],
+    strokes: [],
+    tables: [],
+    graphs: [],
+    tasks: [],
+  };
+  if (decorations?.paperFurniture.length) {
+    yield {
+      png: await renderAnnotationPng(emptyPage, sources, {
+        paperFurniture: decorations.paperFurniture,
+        aboveContent: [],
+      }),
+    };
+  }
   for (const layer of annotationLayers(page)) {
     if (options.cancelled?.()) throw new DOMException("Export cancelled", "AbortError");
     await new Promise((resolve) => window.setTimeout(resolve, 0));
     yield { png: await renderAnnotationPng(layer.page, sources), multiply: layer.multiply };
+  }
+  if (decorations?.aboveContent.length) {
+    yield {
+      png: await renderAnnotationPng(emptyPage, sources, {
+        paperFurniture: [],
+        aboveContent: decorations.aboveContent,
+      }),
+    };
   }
 }

@@ -33,7 +33,7 @@ import { rememberWheelColor } from "../model/color-wheel";
 import { WritingControls } from "./writing-controls";
 import { PluginLayer } from "./plugin-layer";
 import { renderControls } from "../ui/plugin-dialog";
-import { mmToPage } from "../model/units";
+import { mmToPage, pageToMm } from "../model/units";
 import { clampEraserSize, eraserStops, quickEraserSizes } from "../model/eraser-sizes";
 import { RESERVED_TOOLBAR_ALIASES, type GuardedCall } from "../plugin-host/ui";
 import type { DocumentPorts } from "../plugin-host/document";
@@ -55,6 +55,7 @@ import type {
   RulerSettings,
   RulerSnapshot,
   SelectionMode,
+  RenderTarget,
 } from "../sdk/types";
 import {
   Component,
@@ -138,7 +139,7 @@ import { acquirePdfWorker, releasePdfWorker } from "./pdf-worker";
 import { vaultPathFromDrop } from "../model/file-drop";
 import { measurePdfPages } from "./pdf-pages";
 import { VaultPaperLibrary } from "./paper-library-host";
-import { renderPageThumbnail } from "../canvas/renderer";
+import { renderPageThumbnail, type PageDecorationLists } from "../canvas/renderer";
 import {
   PAPER_COPY_PREFIX,
   type PaperEntry,
@@ -628,6 +629,7 @@ export class InkView extends TextFileView {
   pluginView: string | null = null;
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
+  private unwatchPluginDecorations: (() => void) | null = null;
   private unwatchPluginToolbar: (() => void) | null = null;
   private unwatchCompanionPalettes: (() => void) | null = null;
   private readonly pluginOptionsUpdates = new Map<string, () => void>();
@@ -896,11 +898,14 @@ export class InkView extends TextFileView {
     const view = this.pluginView;
     if (!surface || view === null) return;
     this.pluginLayer = new PluginLayer(
-      () => surface.createOverlayCanvas(),
+      (aboveContent) => surface.createOverlayCanvas(aboveContent),
       surface.element,
       this.plugin.pluginLayers,
       view,
       () => surface.screenGeometry(),
+    );
+    this.unwatchPluginDecorations = this.plugin.pluginLayers.subscribe(view, () =>
+      this.sidebar?.invalidate(),
     );
   }
 
@@ -1555,6 +1560,8 @@ export class InkView extends TextFileView {
     this.unwatchCompanionPalettes = null;
     this.pluginLayer?.destroy();
     this.pluginLayer = null;
+    this.unwatchPluginDecorations?.();
+    this.unwatchPluginDecorations = null;
     if (this.pluginView !== null) this.plugin.closePluginView(this.pluginView);
     this.pluginView = null;
     this.recordLastPage();
@@ -2257,6 +2264,26 @@ export class InkView extends TextFileView {
       highlighterAlpha: this.settings.highlighterAlpha,
       furniture: (page) =>
         furnitureText(this.doc, this.doc.pages.indexOf(page), this.notebookTitle()),
+      decorations: (page, target) =>
+        this.pageDecorations(page, this.doc.pages.indexOf(page), target),
+    };
+  }
+
+  /** Checked SDK decorations for a page, with no notebook content changed. */
+  private pageDecorations(page: Page, index: number, target: RenderTarget): PageDecorationLists {
+    const view = this.pluginView;
+    const empty: PageDecorationLists = { paperFurniture: [], aboveContent: [] };
+    if (view === null || index < 0) return empty;
+    const info = {
+      index,
+      count: this.doc.pages.length,
+      widthMm: pageToMm(page.geometry.width),
+      heightMm: pageToMm(page.geometry.height),
+    };
+    const layers = this.plugin.pluginLayers;
+    return {
+      paperFurniture: layers.pagePrimitives(view, info, target, "paper-furniture"),
+      aboveContent: layers.pagePrimitives(view, info, target, "above-content"),
     };
   }
 
@@ -4136,7 +4163,14 @@ export class InkView extends TextFileView {
       paintPreview: async (canvas, i, cssWidth) => {
         const page = doc.pages[i];
         if (page)
-          await paintPagePreview(canvas, page, sources, cssWidth, window.devicePixelRatio || 1);
+          await paintPagePreview(
+            canvas,
+            page,
+            sources,
+            cssWidth,
+            window.devicePixelRatio || 1,
+            "export",
+          );
       },
       fileNameFor: (pages) =>
         uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken()),
@@ -4374,6 +4408,7 @@ export class InkView extends TextFileView {
       usePressure: this.settings.pressureWidth,
       highlighterAlpha: this.settings.highlighterAlpha,
       notebookTitle: this.notebookTitle(),
+      decorations: (page, index) => this.pageDecorations(page, index, "thumbnail"),
     };
   }
 

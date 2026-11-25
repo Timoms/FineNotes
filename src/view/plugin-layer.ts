@@ -1,7 +1,6 @@
 /**
- * The paint layer of one notebook view for SDK plugins: a canvas over the
- * ink and under the text boxes that draws the plugins' decorations (on every
- * page on screen) and overlays (in viewport px), and hands a press to the
+ * The paint layer of one notebook view for SDK plugins: page furniture below
+ * the text, above-content decorations and overlays above it, and a press to the
  * overlay that claims it before the page sees it.
  *
  * Costs nothing while no plugin paints in the view: no drawing, and the
@@ -9,6 +8,7 @@
  */
 
 import type { LayerRegistry } from "../plugin-host/layers";
+import { paintPluginPrimitives } from "../canvas/plugin-primitives";
 import type { PaintPrimitive, ViewHandle, ViewportFrame } from "../sdk/types";
 
 /** Where the pages are, as the surface knows it. All lengths in CSS px. */
@@ -35,11 +35,12 @@ export class PluginLayer {
   private releasePress: (() => void) | null = null;
   private readonly unsubscribe: () => void;
 
-  /** Made on the first paint: a view no plugin paints in gets no extra layer. */
-  private canvas: HTMLCanvasElement | null = null;
+  /** Made only when that placement has something to paint. */
+  private furnitureCanvas: HTMLCanvasElement | null = null;
+  private aboveCanvas: HTMLCanvasElement | null = null;
 
   constructor(
-    private readonly createCanvas: () => HTMLCanvasElement,
+    private readonly createCanvas: (aboveContent: boolean) => HTMLCanvasElement,
     private readonly surfaceEl: HTMLElement,
     private readonly registry: LayerRegistry,
     private readonly view: ViewHandle,
@@ -70,15 +71,38 @@ export class PluginLayer {
     this.frameRequest = 0;
     this.unsubscribe();
     this.surfaceEl.removeEventListener("pointerdown", this.onPointerDown, { capture: true });
-    this.canvas?.remove();
-    this.canvas = null;
+    this.furnitureCanvas?.remove();
+    this.aboveCanvas?.remove();
+    this.furnitureCanvas = this.aboveCanvas = null;
   }
 
   private paint(): void {
     const geometry = this.geometry();
     if (!geometry) return;
-    this.canvas ??= this.createCanvas();
-    const canvas = this.canvas;
+    this.painted = !this.registry.isEmpty(this.view);
+    const furniture = geometry.pages.map((page) =>
+      this.registry.pagePrimitives(this.view, page, "screen", "paper-furniture"),
+    );
+    const above = geometry.pages.map((page) =>
+      this.registry.pagePrimitives(this.view, page, "screen", "above-content"),
+    );
+    const overlays = this.registry.overlayPrimitives(this.view, this.frameOf(geometry));
+    if (furniture.some((items) => items.length) || this.furnitureCanvas) {
+      this.furnitureCanvas ??= this.createCanvas(false);
+      this.paintCanvas(this.furnitureCanvas, geometry, furniture, []);
+    }
+    if (above.some((items) => items.length) || overlays.length || this.aboveCanvas) {
+      this.aboveCanvas ??= this.createCanvas(true);
+      this.paintCanvas(this.aboveCanvas, geometry, above, overlays);
+    }
+  }
+
+  private paintCanvas(
+    canvas: HTMLCanvasElement,
+    geometry: LayerGeometry,
+    decorations: readonly (readonly PaintPrimitive[])[],
+    overlays: readonly PaintPrimitive[],
+  ): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
@@ -88,12 +112,9 @@ export class PluginLayer {
     if (canvas.height !== height) canvas.height = height;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    this.painted = !this.registry.isEmpty(this.view);
-    if (!this.painted) return;
-
     const scale = geometry.pxPerMm;
-    for (const page of geometry.pages) {
-      const primitives = this.registry.pagePrimitives(this.view, page);
+    for (const [index, page] of geometry.pages.entries()) {
+      const primitives = decorations[index] ?? [];
       if (primitives.length === 0) continue;
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -103,43 +124,13 @@ export class PluginLayer {
       ctx.rect(0, 0, page.widthMm * scale, page.heightMm * scale);
       ctx.clip();
       ctx.scale(scale, scale);
-      for (const primitive of primitives) this.draw(ctx, primitive);
+      paintPluginPrimitives(ctx, primitives, this.fontFamily);
       ctx.restore();
     }
-    const overlays = this.registry.overlayPrimitives(this.view, this.frameOf(geometry));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const primitive of overlays) this.draw(ctx, primitive);
-  }
-
-  private draw(ctx: CanvasRenderingContext2D, primitive: PaintPrimitive): void {
-    ctx.save();
-    ctx.globalAlpha = clamp01(primitive.opacity ?? 1);
-    if (primitive.kind === "path") {
-      ctx.beginPath();
-      const [first, ...rest] = primitive.points;
-      ctx.moveTo(first.x, first.y);
-      for (const point of rest) ctx.lineTo(point.x, point.y);
-      if (primitive.closed) ctx.closePath();
-      if (primitive.fill) {
-        ctx.fillStyle = primitive.fill;
-        ctx.fill();
-      }
-      if (primitive.stroke) {
-        ctx.strokeStyle = primitive.stroke;
-        ctx.lineWidth = primitive.lineWidth ?? 1;
-        ctx.stroke();
-      }
-    } else {
-      ctx.translate(primitive.at.x, primitive.at.y);
-      ctx.rotate(((primitive.rotationDeg ?? 0) * Math.PI) / 180);
-      ctx.font = `${primitive.fontSize}px ${this.fontFamily}`;
-      ctx.fillStyle = primitive.color;
-      ctx.textAlign =
-        primitive.align === "start" ? "left" : primitive.align === "end" ? "right" : "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(primitive.text, 0, 0);
+    if (overlays.length) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paintPluginPrimitives(ctx, overlays, this.fontFamily);
     }
-    ctx.restore();
   }
 
   private frameOf(geometry: LayerGeometry): ViewportFrame {
@@ -182,8 +173,4 @@ export class PluginLayer {
     win.addEventListener("pointerup", finish, true);
     win.addEventListener("pointercancel", finish, true);
   };
-}
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value));
 }

@@ -63,6 +63,9 @@ export type ErrorCode =
   | "InvalidInput"
   | "ReadOnly"
   | "StaleContext"
+  | "Conflict"
+  | "StorageFailure"
+  | "ProviderFailure"
   | "Cancelled"
   | "Unsupported";
 
@@ -1109,8 +1112,14 @@ export interface PageInfo {
  * zoom. Screen only for now: not part of the notebook, not exported.
  */
 export interface PageDecoration {
-  paint(page: PageInfo): readonly PaintPrimitive[];
+  /** Screen is the default. Export and print must be requested explicitly. */
+  targets?: readonly RenderTarget[];
+  /** Paper furniture sits below page content; the default is above it. */
+  placement?: "paper-furniture" | "above-content";
+  paint(page: PageInfo, target: RenderTarget): readonly PaintPrimitive[];
 }
+
+export type RenderTarget = "screen" | "thumbnail" | "export" | "print";
 
 export interface DecorationService {
   /** Released with the view binding at the latest. */
