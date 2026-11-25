@@ -146,21 +146,26 @@ export class LayerRegistry {
 
   readonly decorations = (session: PluginSession): DecorationService => ({
     add: (view, decoration: PageDecoration) => {
-      const targets = decoration.targets ?? ["screen"];
+      const targets: unknown = decoration.targets ?? ["screen"];
       if (
         !Array.isArray(targets) ||
         targets.length === 0 ||
-        targets.some((target) => !["screen", "thumbnail", "export", "print"].includes(target)) ||
+        targets.some(
+          (target: unknown) =>
+            typeof target !== "string" ||
+            !["screen", "thumbnail", "export", "print"].includes(target),
+        ) ||
         (decoration.placement !== undefined &&
           decoration.placement !== "paper-furniture" &&
           decoration.placement !== "above-content")
       ) {
         throw new PluginHostError("InvalidInput", session.pluginId, "Invalid decoration targets");
       }
+      const acceptedTargets = targets as RenderTarget[];
       return this.add(session, view, {
         kind: "decoration",
         pluginId: session.pluginId,
-        targets: [...targets],
+        targets: [...acceptedTargets],
         placement: decoration.placement ?? "above-content",
         paint: session.guard((page: PageInfo, target: RenderTarget) =>
           decoration.paint(page, target),

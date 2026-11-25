@@ -709,6 +709,31 @@ export interface StorageService {
   ): Promise<ValueStore<T>>;
 }
 
+/** A value kept beside one notebook, with a revision shared by its companion file. */
+export interface DocumentValueStore<T> {
+  get(): T;
+  readonly revision: number;
+  readonly hasOverride: boolean;
+  /** Refuses a stale revision; only the companion file is written. */
+  update(value: T, expectedRevision: number): Promise<void>;
+  /** Saves the value with a persistent companion-only undo step. */
+  setUndoable(value: T, expectedRevision: number): Promise<void>;
+  clear(expectedRevision: number): Promise<void>;
+  subscribe(listener: (value: T) => void): Disposable;
+}
+
+export interface DocumentStorageService {
+  open<T extends JsonValue>(
+    view: ViewContext,
+    key: string,
+    fallback: T,
+    decode: (saved: JsonValue) => T,
+  ): Promise<DocumentValueStore<T>>;
+  /** Replays a companion settings edit, independent of notebook ink history. */
+  undo(view: ViewContext): Promise<void>;
+  redo(view: ViewContext): Promise<void>;
+}
+
 /** The host's pen types. Pressure, smoothing and the stroke pipeline stay the host's. */
 export type PenKind = "fountain" | "ball" | "brush" | "calligraphy" | "highlighter";
 
@@ -1136,6 +1161,7 @@ export interface ServiceMap {
   commands: CommandService;
   ui: UiService;
   storage: StorageService;
+  documentStorage: DocumentStorageService;
   tools: ToolService;
   document: DocumentService;
   ruler: RulerService;

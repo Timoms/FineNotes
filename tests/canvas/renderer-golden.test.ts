@@ -302,4 +302,38 @@ describe("the renderer, drawn call by call", () => {
     expect(hidden).toBeGreaterThanOrEqual(0);
     expect(hidden).toBeLessThan(firstDraw);
   });
+
+  it("places checked page decorations around content in page millimetres", () => {
+    const page = blankPage("decorated");
+    page.textBoxes.push({
+      id: "text",
+      x: 10,
+      y: 10,
+      w: 200,
+      text: "CONTENT",
+      fontSize: 16,
+      color: "#000000",
+    });
+    const mark = (text: string) => ({
+      kind: "text" as const,
+      at: { x: 10, y: 20 },
+      text,
+      fontSize: 12,
+      color: "#123456",
+      opacity: 0.25,
+      rotationDeg: 30,
+    });
+    renderPageThumbnail(log.canvas("decorated"), page, backdropPainter(), 300, 1, {
+      usePressure: false,
+      decorations: { paperFurniture: [mark("BELOW")], aboveContent: [mark("ABOVE")] },
+    });
+    const lines = log.lines.filter((line) => line.includes("fillText"));
+    expect(lines.findIndex((line) => line.includes('"BELOW"'))).toBeLessThan(
+      lines.findIndex((line) => line.includes('"CONTENT"')),
+    );
+    expect(lines.findIndex((line) => line.includes('"ABOVE"'))).toBeGreaterThan(
+      lines.findIndex((line) => line.includes('"CONTENT"')),
+    );
+    expect(lines.find((line) => line.includes('"ABOVE"'))).toContain("globalAlpha=0.25");
+  });
 });

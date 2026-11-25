@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PageSection } from "../../src/model/document";
 import { CommandRegistry, type CommandPort } from "../../src/plugin-host/commands";
 import { documentProvider, type DocumentPorts } from "../../src/plugin-host/document";
+import { DocumentStorageManager } from "../../src/plugin-host/document-storage";
 import { PluginHost, type PluginProblem } from "../../src/plugin-host/host";
 import { PageActionRegistry } from "../../src/plugin-host/page-actions";
 import { cleanPrimitives, LayerRegistry, MAX_PRIMITIVES } from "../../src/plugin-host/layers";
@@ -72,6 +73,21 @@ function harness(
   closeOptionsImmediately = false,
 ) {
   const data = saved;
+  const companions = new Map<string, string>();
+  const documentStorage = new DocumentStorageManager({
+    notePath: (view) => `${view}.notebook.md`,
+    read: async (path) => companions.get(path) ?? null,
+    write: async (path, text) => {
+      companions.set(path, text);
+    },
+    move: async (from, to) => {
+      companions.set(to, companions.get(from)!);
+      companions.delete(from);
+    },
+    copy: async (from, to) => {
+      companions.set(to, companions.get(from)!);
+    },
+  });
   const writes: { pluginId: string; key: string; value: JsonValue }[] = [];
   const palette = new Map<string, { checkCallback: (checking: boolean) => boolean }>();
   const port: CommandPort = {
@@ -246,6 +262,7 @@ function harness(
           return Promise.resolve();
         },
       }),
+      documentStorage: documentStorage.provider,
       tools: tools.provider,
       overlays: layers.overlays,
       decorations: layers.decorations,
@@ -255,6 +272,7 @@ function harness(
   return {
     host,
     data,
+    companions,
     writes,
     palette,
     toolbar,
@@ -1699,6 +1717,7 @@ describe("reference plugins", () => {
       });
       await h.host.start();
       h.host.openView("v1", "doc");
+      await settle();
       expect(h.layers.pagePrimitives("v1", PAGE)).toMatchObject([{ kind: "text", text: "DRAFT" }]);
       expect(h.layers.pagePrimitives("v1", PAGE, "thumbnail")).toMatchObject([{ text: "DRAFT" }]);
       expect(h.layers.pagePrimitives("v1", PAGE, "export")).toEqual([]);
@@ -1714,9 +1733,12 @@ describe("reference plugins", () => {
       await settle();
       expect(repaints).toBe(1);
       expect(h.layers.pagePrimitives("v1", PAGE)).toMatchObject([{ text: "ENTWURF" }]);
-      expect(h.data["reference-watermark"]?.settings).toMatchObject({
-        text: "ENTWURF",
-        enabled: true,
+      expect(h.data["reference-watermark"]?.settings).toMatchObject({ text: "DRAFT" });
+      expect(JSON.parse(h.companions.get("v1.notebook.fnplugins.json")!)).toMatchObject({
+        format: 1,
+        plugins: {
+          "reference-watermark": { value: { settings: { text: "ENTWURF", enabled: true } } },
+        },
       });
       const exportControl = controls.find((control) => control.id === "export");
       if (exportControl?.kind !== "toggle") throw new Error("no export toggle");

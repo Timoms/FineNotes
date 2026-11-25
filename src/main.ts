@@ -197,6 +197,7 @@ import { mountPaperControls, templateCatalogue } from "./ui/template-widgets";
 import { listLibraryFolder } from "./ui/content-library";
 import { LayerRegistry } from "./plugin-host/layers";
 import { pluginDataOf, storageProvider } from "./plugin-host/storage";
+import { DocumentStorageManager } from "./plugin-host/document-storage";
 import { ToolRegistry, type ToolPorts } from "./plugin-host/tools";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
@@ -294,6 +295,26 @@ export default class GoodObsidianPlugin extends Plugin {
   readonly pluginLayers = new LayerRegistry();
   /** The open notebook views by the handle plugins know them by. */
   private readonly pluginViews = new Map<ViewHandle, InkView>();
+  readonly pluginDocuments = new DocumentStorageManager({
+    notePath: (view) => this.pluginViews.get(view)?.file?.path ?? null,
+    read: async (path) => {
+      const file = this.app.vault.getFileByPath(path);
+      return file ? this.app.vault.read(file) : null;
+    },
+    write: async (path, text) => {
+      const file = this.app.vault.getFileByPath(path);
+      if (file) await this.app.vault.modify(file, text);
+      else await this.app.vault.create(path, text);
+    },
+    move: async (from, to) => {
+      const file = this.app.vault.getFileByPath(from);
+      if (file) await this.app.vault.rename(file, to);
+    },
+    copy: async (from, to) => {
+      const file = this.app.vault.getFileByPath(from);
+      if (file) await this.app.vault.create(to, await this.app.vault.read(file));
+    },
+  });
   readonly pluginPageActions = new PageActionRegistry(
     (view, epoch, index) => this.pluginViews.get(view)?.pluginPageAt(view, epoch, index) ?? null,
     (message) => new Notice(message),
@@ -550,6 +571,17 @@ export default class GoodObsidianPlugin extends Plugin {
         this.fileMoves.renamed(file, oldPath);
         this.keepFolderNotebookPaired(file, oldPath);
         this.calculatorFileMoved(oldPath, file.path);
+        if (file instanceof TFile && this.isInkFile(file)) {
+          void this.pluginDocuments
+            .moveNotebook(oldPath, file.path)
+            .catch(
+              (error: unknown) =>
+                new Notice(
+                  `FineNotes: could not move plugin settings — ${errorMessage(error)}`,
+                  8000,
+                ),
+            );
+        }
       }),
     );
     this.register(() => this.fileMoves.destroy());
@@ -885,6 +917,7 @@ export default class GoodObsidianPlugin extends Plugin {
             await this.saveSettings();
           },
         }),
+        documentStorage: this.pluginDocuments.provider,
         tools: this.pluginTools.provider,
         overlays: this.pluginLayers.overlays,
         decorations: this.pluginLayers.decorations,

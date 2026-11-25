@@ -121,6 +121,7 @@ const KNOWN_CAPABILITIES: Record<Capability, true> = {
   commands: true,
   ui: true,
   storage: true,
+  documentStorage: true,
   tools: true,
   document: true,
   ruler: true,

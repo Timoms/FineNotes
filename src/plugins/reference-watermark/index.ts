@@ -4,14 +4,15 @@
  * follows scroll and zoom, with settings that persist. A developer preview,
  * off unless "Reference plugins" is switched on in Settings → Advanced.
  *
- * The settings are global (every notebook). Export and print require an
- * explicit opt-in; the screen and page thumbnails show the watermark.
+ * Global settings are defaults; a notebook may keep its own override in the
+ * host companion file. Export and print require an explicit opt-in.
  *
  * Imports nothing but the SDK.
  */
 
 import type {
   Control,
+  DocumentValueStore,
   JsonValue,
   LayerHandle,
   PageInfo,
@@ -114,7 +115,10 @@ export function watermarkScene(settings: WatermarkSettings, page: PageInfo): Pai
   ];
 }
 
-function settingControls(store: ValueStore<WatermarkSettings>): Control[] {
+function settingControls(
+  store: Pick<ValueStore<WatermarkSettings>, "get" | "set">,
+  document?: DocumentValueStore<WatermarkSettings>,
+): Control[] {
   const read = <K extends keyof WatermarkSettings>(key: K) => store.get()[key];
   const change = (patch: Partial<WatermarkSettings>) => store.set({ ...store.get(), ...patch });
   const number = (key: keyof typeof LIMITS, label: string, step: number): Control => ({
@@ -128,6 +132,20 @@ function settingControls(store: ValueStore<WatermarkSettings>): Control[] {
     change: (value) => change({ [key]: value }),
   });
   return [
+    ...(document
+      ? [
+          {
+            kind: "toggle" as const,
+            id: "document",
+            label: "Use settings for this notebook",
+            read: () => document.hasOverride,
+            change: (enabled: boolean) =>
+              enabled
+                ? document.setUndoable(store.get(), document.revision)
+                : document.clear(document.revision),
+          },
+        ]
+      : []),
     {
       kind: "toggle",
       id: "enabled",
@@ -192,21 +210,42 @@ export function referenceWatermarkPlugin(): PluginDefinition {
       name: "Reference watermark",
       version: "0.1.0",
       api: "^0.1.0",
-      capabilities: ["commands", "ui", "decorations", "storage"],
+      capabilities: ["commands", "ui", "decorations", "storage", "documentStorage"],
     },
     create: () => ({
       activate: async (context) => {
         const ui = context.service("ui");
         const decorations = context.service("decorations");
+        const documents = context.service("documentStorage");
         const store = await context
           .service("storage")
           .open("settings", DEFAULT_WATERMARK, decodeWatermark);
         const layers = new Set<LayerHandle>();
-        context.onView((view) => {
+        const perView = new Map<string, DocumentValueStore<WatermarkSettings>>();
+        const controlsFor = (view: { id: string } | null) => {
+          const document = view ? perView.get(view.id) : undefined;
+          if (!document) return settingControls(store);
+          return settingControls(
+            {
+              get: () => (document.hasOverride ? document.get() : store.get()),
+              set: (next) => document.setUndoable(next, document.revision),
+            },
+            document,
+          );
+        };
+        context.onView(async (view) => {
+          const document = await documents.open(
+            view,
+            "settings",
+            DEFAULT_WATERMARK,
+            decodeWatermark,
+          );
+          perView.set(view.id, document);
+          view.resources.add({ dispose: () => perView.delete(view.id) });
           const layer = decorations.add(view, {
             targets: ["screen", "thumbnail", "export", "print"],
             paint: (page, target) => {
-              const settings = store.get();
+              const settings = document.hasOverride ? document.get() : store.get();
               if ((target === "export" || target === "print") && !settings.includeInExport) {
                 return [];
               }
@@ -215,6 +254,7 @@ export function referenceWatermarkPlugin(): PluginDefinition {
           });
           layers.add(layer);
           view.resources.add({ dispose: () => layers.delete(layer) });
+          document.subscribe(() => layer.invalidate());
         });
         store.subscribe(() => {
           for (const layer of layers) layer.invalidate();
@@ -226,13 +266,21 @@ export function referenceWatermarkPlugin(): PluginDefinition {
             ui.openDialog(null, "Watermark", settingControls(store));
           },
         });
+        context.service("commands").register({
+          id: "reference-watermark/notebook-settings",
+          label: "Watermark settings for this notebook",
+          available: (view) => view !== null,
+          run: (view) => {
+            if (view) ui.openDialog(view, "Watermark", controlsFor(view));
+          },
+        });
         // From the palette there is no control to attach to, so the command
         // opens a dialog; the toolbar item unfolds the same controls below it.
         context.service("ui").toolbar({
           id: "reference-watermark/button",
           label: "Watermark",
           icon: "stamp",
-          action: { menu: () => settingControls(store) },
+          action: { menu: (view) => controlsFor(view) },
         });
       },
     }),

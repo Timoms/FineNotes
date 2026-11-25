@@ -3789,7 +3789,7 @@ export class InkView extends TextFileView {
     if (!page) return undefined;
     const canvas = createEl("canvas");
     try {
-      await paintPagePreview(canvas, page, this.previewSources(), 480, 1);
+      await paintPagePreview(canvas, page, this.previewSources(), 480, 1, "export");
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
       return blob ? new Uint8Array(await blob.arrayBuffer()) : undefined;
     } catch {
