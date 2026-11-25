@@ -187,6 +187,8 @@ import { MATH_SYMBOL_GROUPS } from "./model/math-symbols";
 import { PageActionRegistry } from "./plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { CompanionPaletteRegistry } from "./plugin-host/companion";
+import { CalculatorEditorRegistry, calculatorProvider } from "./plugin-host/calculator";
+import { drawMath } from "./view/math-box";
 import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugin-host/content";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
@@ -277,6 +279,8 @@ export default class GoodObsidianPlugin extends Plugin {
   readonly pluginToolbar = new ToolbarRegistry();
   /** The radial pen menu's sticker and sticky-note palettes, filled by SDK plugins. */
   readonly pluginCompanion = new CompanionPaletteRegistry();
+  /** The calculator plugin, which Edit graph and the graph window open the calculator through. */
+  readonly calculatorEditors = new CalculatorEditorRegistry();
   /** The lasso's "Save as" offers SDK plugins make (Save as sticker). */
   readonly pluginSelectionSaves = new SelectionSaveRegistry();
   private readonly pluginCommands = new CommandRegistry(
@@ -639,7 +643,6 @@ export default class GoodObsidianPlugin extends Plugin {
           practiceSymbols: async () => {
             await this.createPracticeFile(SYMBOL_PRACTICE_SET);
           },
-          openSymbolWindow: (view) => requireView(view).togglePluginSymbolWindow(),
         }),
         assistance: assistanceProvider({
           read: (view) => this.pluginViews.get(view)?.readPluginAssistance() ?? null,
@@ -812,7 +815,21 @@ export default class GoodObsidianPlugin extends Plugin {
           openOptions: this.openPluginOptions,
           pageActions: this.pluginPageActions,
           companion: this.pluginCompanion,
+          floatingWindows: (request) => requireView(request.view).openPluginWindow(request),
         }),
+        calculator: calculatorProvider(
+          {
+            ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
+            notebook: (view) => requireView(view).file?.path ?? "",
+            watchSettings: (view, listener) => requireView(view).watchCalculatorSettings(listener),
+            insertScreen: (view, expression, answer, base) =>
+              requireView(view).insertCalculatorScreen(expression, answer, base),
+            insertText: (view, text) => requireView(view).insertCalculation(text),
+            drawMath: (element, text, options) => drawMath(element, text, options),
+            graph: (view) => requireView(view).calculatorNotebookGraph(),
+          },
+          this.calculatorEditors,
+        ),
         content: contentProvider({
           ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
           folder: (library) => libraryFolderOf(library, this.settings),

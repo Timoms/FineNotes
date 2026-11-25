@@ -6,7 +6,7 @@ import type { App } from "obsidian";
 type PickerControl = Extract<
   Control,
   {
-    kind: "preview-choices" | "swatches" | "menu-list" | "symbol-grid";
+    kind: "preview-choices" | "swatches" | "menu-list";
   }
 >;
 
@@ -188,89 +188,6 @@ export function renderPickerControl(
         }
       }
       return;
-    }
-    case "symbol-grid": {
-      const container = context.overlayHost ?? parent;
-      const cleanups: (() => void)[] = [];
-      const table = parent.createDiv({ cls: "finenotes-x-math-symbols" });
-      for (const group of control.groups) {
-        const section = table.createDiv({ cls: "finenotes-x-math-symbol-group" });
-        section.createDiv({ cls: "finenotes-x-math-symbol-heading", text: group.label });
-        const grid = section.createDiv({ cls: "finenotes-x-math-symbol-grid" });
-        for (const symbol of group.symbols) {
-          const button = grid.createEl("button", {
-            cls: "finenotes-x-math-symbol clickable-icon",
-            text: symbol,
-            attr: {
-              "aria-label": `Insert ${symbol}`,
-              title: "Tap to insert or drag onto the page",
-            },
-          });
-          let drag: {
-            id: number;
-            x: number;
-            y: number;
-            moved: boolean;
-            ghost: HTMLElement;
-          } | null = null;
-          const cancel = (): void => {
-            drag?.ghost.remove();
-            drag = null;
-          };
-          cleanups.push(cancel);
-          const place = (event: PointerEvent): void => {
-            if (!drag) return;
-            const bounds = container.getBoundingClientRect();
-            drag.ghost.setCssStyles({
-              left: `${event.clientX - bounds.left}px`,
-              top: `${event.clientY - bounds.top}px`,
-            });
-          };
-          button.addEventListener("pointerdown", (event) => {
-            if (event.button !== 0 || event.isPrimary === false) return;
-            event.preventDefault();
-            cancel();
-            drag = {
-              id: event.pointerId,
-              x: event.clientX,
-              y: event.clientY,
-              moved: false,
-              ghost: container.createDiv({ cls: "finenotes-x-math-symbol-ghost", text: symbol }),
-            };
-            button.setPointerCapture(event.pointerId);
-            place(event);
-          });
-          button.addEventListener("pointermove", (event) => {
-            if (!drag || drag.id !== event.pointerId) return;
-            if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 7) drag.moved = true;
-            place(event);
-          });
-          button.addEventListener("pointerup", (event) => {
-            if (!drag || drag.id !== event.pointerId) return;
-            const moved = drag.moved;
-            cancel();
-            button.releasePointerCapture(event.pointerId);
-            void guard(control.place)(
-              symbol,
-              moved ? { x: event.clientX, y: event.clientY } : null,
-            );
-          });
-          button.addEventListener("pointercancel", cancel);
-          button.addEventListener("lostpointercapture", cancel);
-          button.addEventListener("click", (event) => {
-            if (event.detail === 0) void guard(control.place)(symbol, null);
-          });
-        }
-      }
-      const practice = parent.createEl("button", {
-        cls: "finenotes-x-math-practice clickable-icon",
-        text: "Teach FineNotes my symbols",
-      });
-      setIcon(practice.createSpan({ cls: "finenotes-x-math-practice-icon" }), "pen-line");
-      practice.addEventListener("click", () => {
-        void guard(control.practice)();
-      });
-      context.cleanup?.(() => cleanups.forEach((cleanup) => cleanup()));
     }
   }
 }

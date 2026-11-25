@@ -135,6 +135,7 @@ const KNOWN_CAPABILITIES: Record<Capability, true> = {
   content: true,
   preferences: true,
   templates: true,
+  calculator: true,
 };
 
 interface ViewBinder {

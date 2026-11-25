@@ -38,6 +38,13 @@ const PURE_LIBRARIES = [
   "src/model/stickers.ts",
   // Shared constants such as the ink PALETTE; it imports nothing.
   "src/constants.ts",
+  // The calculator's maths (exact numbers, parsing, evaluation, calculus), its key
+  // tables and its saved-data parser: Core's graphs, calculator ink and settings,
+  // and the Calculator plugin.
+  "src/model/calculator.ts",
+  "src/model/calculus.ts",
+  "src/model/calculator-keys.ts",
+  "src/model/calculator-store.ts",
 ].map((path) => join(ROOT, path));
 
 /** The allow-listed module `target` (an import resolved without extension) names, if any. */

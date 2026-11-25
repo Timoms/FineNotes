@@ -815,7 +815,7 @@ for (const [name, fn] of MORE_FUNCTIONS) (FUNCTIONS as Map<string, CalcFunction>
 
 /** The calculus functions take an expression in a variable, so they see their first argument unevaluated. */
 const CALCULUS: Readonly<Record<string, { label: string; min: number; max: number }>> = {
-  // d/dx(f) and ∫(f) are worked symbolically (model/algebra); with a point or limits they are numbers.
+  // d/dx(f) and ∫(f) are worked symbolically (the Calculator plugin's algebra); with a point or limits they are numbers.
   deriv: { label: "d/dx", min: 1, max: 2 },
   integral: { label: "∫", min: 1, max: 3 },
   sum: { label: "Σ", min: 3, max: 4 },

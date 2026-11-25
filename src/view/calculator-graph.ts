@@ -83,6 +83,22 @@ export function newGraphState(spec?: GraphSpec): GraphState {
   return { spec: normalizeGraphSpec(base), placed: spec !== undefined };
 }
 
+/** Each notebook's graph, while the app runs. */
+const graphs = new Map<string, GraphState>();
+
+/**
+ * The notebook's graph while the app runs: the calculator plugin's graph pane
+ * and the graph window share it.
+ */
+export function graphStateFor(path: string): GraphState {
+  let state = graphs.get(path);
+  if (!state) {
+    state = newGraphState();
+    graphs.set(path, state);
+  }
+  return state;
+}
+
 /** Panels showing a graph (the pop-up's pane and the graph window), told when another changes it. */
 const watchers = new WeakMap<GraphState, Set<(source: unknown) => void>>();
 

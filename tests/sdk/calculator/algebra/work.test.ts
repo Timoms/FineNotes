@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { work } from "../../../src/model/algebra/work";
+import { work } from "../../../../src/plugins/calculator/algebra/work";
 
 function ok(text: string, angle: "deg" | "rad" = "rad") {
   const w = work(text, angle);

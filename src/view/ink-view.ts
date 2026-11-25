@@ -114,7 +114,6 @@ import {
   readPracticeGlyph,
   writePracticePage,
 } from "./handwriting-learning";
-import { SYMBOL_PRACTICE_SET } from "../recognition/practice";
 import {
   type ChatImage,
   type ChatTurn,
@@ -167,18 +166,13 @@ import type { ImageElement, PageSection } from "../model/document";
 import { ScanSheet } from "./scan-sheet";
 import type { ScanItem } from "./scan-io";
 import { type SavedItem, buildScanInsert, scanFileName } from "../model/scan-commands";
-import {
-  type CalculatorHost,
-  CalculatorPopover,
-  drawGraphMath,
-  graphStateFor,
-} from "./calculator-popover";
-import {
-  type WindowPlace,
-  parseCalculatorData,
-  windowOf,
-  withWindow,
-} from "../model/calculator-store";
+import { graphStateFor, newGraphState } from "./calculator-graph";
+import { drawGraphMath } from "./math-box";
+import { calculatorGraph } from "./plugin-calculator";
+import type { HostCalculatorGraph } from "../plugin-host/calculator";
+import type { FloatingWindowRequest, HostFloatingWindow } from "../plugin-host/ui";
+import { openPluginFloatingWindow } from "../ui/plugin-floating-window";
+import { parseCalculatorData, windowOf, withWindow } from "../model/calculator-store";
 import { GraphWindow } from "./graph-window";
 import { centredOrigin } from "../model/calculator-keys";
 import { evaluate, formatValue, type NumberBase } from "../model/calculator";
@@ -187,7 +181,6 @@ import { canInkMath, inkFromSample, inkMath } from "../ink/math-glyphs";
 import { calculatorInk } from "../ink/calculator-ink";
 import { parseRulerSettings } from "./ruler";
 import { FloatingPenMenu } from "./floating-pen-menu";
-import { MathSymbolPopover } from "./math-symbol-popover";
 import { type CompanionAction, companionActionsOf } from "../model/companion-menu";
 import {
   AddGraph,
@@ -366,7 +359,7 @@ import {
   penTypeFor,
 } from "./toolbar";
 import { ToolbarEditorModal } from "./toolbar-editor-modal";
-import { type MoreActionId, toolbarItemsOf } from "../model/toolbar-items";
+import { type MoreActionId, type ToolbarItemId, toolbarItemsOf } from "../model/toolbar-items";
 import { penInksOf } from "../model/pen-inks";
 import { penStabilizationOf } from "../model/pen-stabilization";
 import { addSavedPen, openingTool, savedPenOf, savedPensOf } from "../model/saved-pens";
@@ -431,6 +424,9 @@ const READ_ONLY_NOTICE = "FineNotes: this notebook is read-only until its ink lo
 const WORD_CHECK_WAIT_MS = 1500;
 /** Pause after the last stroke before Calculation Notes reads its line. */
 const CALCULATION_NOTE_WAIT_MS = 700;
+/** Edit graph and a graph window line open the calculator, which the Calculator plugin provides. */
+const CALCULATOR_OFF =
+  "FineNotes: the Calculator plugin is not running, so the calculator cannot open.";
 /** How long after one "this notebook is read-only" notice the next may show, ms. */
 const READ_ONLY_NOTICE_MS = 4000;
 /** How long after a notebook opens "Update available" appears, ms: once the bar is laid out. */
@@ -546,9 +542,8 @@ export class InkView extends TextFileView {
   /** The ⋯ panel, while open. */
   /** The keyboard shortcuts pop-up, while it shows. */
   private shortcuts: ShortcutsModal | null = null;
-  private calculator: CalculatorPopover | null = null;
-  private mathSymbols: MathSymbolPopover | null = null;
-  private mathSymbolPlace: WindowPlace | null = null;
+  /** The calculator plugin's listeners for calculator settings changed on the settings tab. */
+  private readonly calculatorSettingsListeners = new Set<() => void>();
   /** The graph popped out of the calculator, floating over the notebook. */
   private graphWindow: GraphWindow | null = null;
   /** The transcription in progress, if any; `cancelled` is set by tapping its notice. */
@@ -1594,10 +1589,6 @@ export class InkView extends TextFileView {
     this.sidebar = null;
     this.shortcuts?.close();
     this.shortcuts = null;
-    this.calculator?.close();
-    this.calculator = null;
-    this.mathSymbols?.close();
-    this.mathSymbols = null;
     this.graphWindow?.close();
     this.graphWindow = null;
     if (this.transcription) this.transcription.cancelled = true;
@@ -1680,7 +1671,7 @@ export class InkView extends TextFileView {
 
   /** Apply settings-page tool defaults to this open notebook without changing the active pen. */
   refreshToolOptions(): void {
-    this.calculator?.refreshPreferences();
+    for (const listener of [...this.calculatorSettingsListeners]) listener();
     const next = toolStateFrom(this.settings);
     Object.assign(this.toolState, {
       shapeSnapEnabled: next.shapeSnapEnabled,
@@ -1998,37 +1989,6 @@ export class InkView extends TextFileView {
     await this.plugin.setWordChecking(on);
   }
 
-  /**
-   * Open the calculator's window, or close it when it is open: the toolbar's
-   * calculator button (or its row in ⋯) toggles it, and its cross closes it.
-   */
-  private toggleCalculator(): void {
-    const open = this.calculator;
-    this.calculator = null;
-    if (open?.isOpen) {
-      open.close();
-      return;
-    }
-    this.calculator = new CalculatorPopover(this.contentEl, this.calculatorHost());
-  }
-
-  /** The optional movable symbol window; its toolbar menu uses the shared expansion. */
-  togglePluginSymbolWindow(): void {
-    const open = this.mathSymbols;
-    this.mathSymbols = null;
-    if (open?.isOpen) {
-      open.close();
-      return;
-    }
-    this.mathSymbols = new MathSymbolPopover(this.contentEl, {
-      onOpenChange: (open) => this.toolbar?.setActionActive("math-symbols", open),
-      place: (symbol, at) => void this.insertMathSymbol(symbol, at),
-      practice: () => void this.plugin.createPracticeFile(SYMBOL_PRACTICE_SET),
-      loadPlace: () => this.mathSymbolPlace,
-      savePlace: (place) => (this.mathSymbolPlace = place),
-    });
-  }
-
   /** Insert a palette glyph at its drop point, preferring the writer's practice sample. */
   async insertMathSymbol(symbol: string, at: { x: number; y: number } | null): Promise<void> {
     const surface = this.surface;
@@ -2062,18 +2022,31 @@ export class InkView extends TextFileView {
     if (ink) surface.insertGeneratedInk(page.id, ink.strokes);
   }
 
-  /** What the calculator needs from this notebook. */
-  private calculatorHost(): CalculatorHost {
-    return {
-      path: this.file?.path ?? "",
-      load: () => parseCalculatorData(this.settings.calculator),
-      save: (data) => this.plugin.saveCalculator(data),
-      insert: (text) => this.insertCalculation(text),
-      insertScreen: (expression, answer, base) =>
-        this.insertCalculatorScreen(expression, answer, base),
-      insertGraph: (spec) => this.insertGraph(spec),
-      popOutGraph: () => this.openGraphWindow(),
-    };
+  /**
+   * Run `listener` when the calculator settings change on the settings tab
+   * (the calculator plugin re-reads them); returns the undo.
+   */
+  watchCalculatorSettings(listener: () => void): () => void {
+    this.calculatorSettingsListeners.add(listener);
+    return () => this.calculatorSettingsListeners.delete(listener);
+  }
+
+  /** A plugin's floating window (`ui.floatingWindow`) over this notebook. */
+  openPluginWindow(request: FloatingWindowRequest): HostFloatingWindow {
+    return openPluginFloatingWindow(this.contentEl, request, (item, active) => {
+      const id = this.plugin.pluginToolbar.get(item)?.legacyToolbarId ?? item;
+      this.toolbar?.setActionActive(id as ToolbarItemId, active);
+    });
+  }
+
+  /** The notebook's own graph, for the calculator plugin's graph pane. */
+  calculatorNotebookGraph(): HostCalculatorGraph {
+    return calculatorGraph(graphStateFor(this.file?.path ?? ""), {
+      kind: "notebook",
+      angle: null,
+      commit: (spec) => this.insertGraph(spec),
+      popOut: () => this.openGraphWindow(),
+    });
   }
 
   /**
@@ -2105,48 +2078,36 @@ export class InkView extends TextFileView {
 
   /** The calculator on its keys, typing a line of the graph (from the graph window). */
   private calculatorOnLine(id: string | null): void {
-    this.calculator?.close();
-    this.calculator = new CalculatorPopover(this.contentEl, this.calculatorHost(), {
-      editLine: id,
-    });
+    const view = this.pluginView;
+    if (view === null || !this.plugin.calculatorEditors.editLine(view, id)) {
+      new Notice(CALCULATOR_OFF);
+    }
   }
 
   /**
-   * Edit graph on a selected graph: the calculator opens on its graph pane
-   * with this graph's expressions, view and angle, under the toolbar's
-   * calculator button; its Done commits the edit as one undo step.
+   * Edit graph on a selected graph: the calculator plugin opens on its graph
+   * pane with this graph's expressions, view and angle; its Update graph
+   * commits the edit as one undo step.
    */
   private editGraph(pageId: string, graph: GraphElement): void {
     if (this.isProtected()) return;
-    this.calculator?.close();
-    this.calculator = new CalculatorPopover(
-      this.contentEl,
-      {
-        path: this.file?.path ?? "",
-        load: () => parseCalculatorData(this.settings.calculator),
-        save: (data) => this.plugin.saveCalculator(data),
-        insert: (text) => this.insertCalculation(text),
-        insertScreen: (expression, answer, base) =>
-          this.insertCalculatorScreen(expression, answer, base),
-      },
-      {
-        editGraph: {
-          spec: specOfGraph(graph),
-          done: (spec) => this.applyGraphEdit(pageId, graph, spec),
-        },
-      },
-    );
+    const spec = specOfGraph(graph);
+    const edited = calculatorGraph(newGraphState(spec), {
+      kind: "page",
+      angle: spec.angle ?? "rad",
+      commit: (next) => this.applyGraphEdit(pageId, graph, next),
+    });
+    const view = this.pluginView;
+    if (view === null || !this.plugin.calculatorEditors.editGraph(view, edited)) {
+      new Notice(CALCULATOR_OFF);
+    }
   }
 
   /**
    * A calculation as a text box in the middle of what is in view of the
    * current page, in the Text tool's style, sized to its text: one undo step.
    */
-  private insertCalculatorScreen(
-    expression: string | null,
-    answer: string,
-    base: NumberBase,
-  ): boolean {
+  insertCalculatorScreen(expression: string | null, answer: string, base: NumberBase): boolean {
     const surface = this.surface;
     if (!surface || this.isProtected()) return false;
     const index = surface.currentPage;
@@ -2170,7 +2131,7 @@ export class InkView extends TextFileView {
     return surface.insertGeneratedInk(page.id, drafts);
   }
 
-  private insertCalculation(text: string): boolean {
+  insertCalculation(text: string): boolean {
     const surface = this.surface;
     if (!surface || this.isProtected()) return false;
     const index = surface.currentPage;
@@ -3307,7 +3268,6 @@ export class InkView extends TextFileView {
         },
         onSmartClip: () => this.surface?.startSmartClip(),
         onPaste: () => this.surface?.pasteFromClipboard(),
-        onCalculator: () => this.toggleCalculator(),
         favoriteColors: () => this.settings.recentPenColors ?? this.settings.recentColors,
         favoritePins: () => this.settings.colorWheelPins,
         onFavoritePins: (pins) => {

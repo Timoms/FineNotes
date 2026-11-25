@@ -90,21 +90,16 @@ describe("Toolbar action state", () => {
   });
 });
 
-describe("calculator and pencil-menu active state", () => {
-  it("sets and clears both highlights and accessible pressed states", () => {
-    const calculator = { toggleClass: vi.fn(), setAttribute: vi.fn() };
+describe("pencil-menu active state", () => {
+  it("sets and clears the highlight and accessible pressed state", () => {
     const pencil = { toggleClass: vi.fn(), setAttribute: vi.fn() };
     const toolbar = Object.assign(Object.create(Toolbar.prototype) as object, {
-      itemButtons: new Map([["calculator", calculator]]),
       penMenuButton: pencil,
     }) as unknown as InstanceType<typeof Toolbar>;
     for (const active of [true, false]) {
-      toolbar.setCalculatorActive(active);
       toolbar.setPenMenuActive(active);
-      for (const button of [calculator, pencil]) {
-        expect(button.toggleClass).toHaveBeenLastCalledWith("is-active", active);
-        expect(button.setAttribute).toHaveBeenLastCalledWith("aria-pressed", String(active));
-      }
+      expect(pencil.toggleClass).toHaveBeenLastCalledWith("is-active", active);
+      expect(pencil.setAttribute).toHaveBeenLastCalledWith("aria-pressed", String(active));
     }
   });
 });

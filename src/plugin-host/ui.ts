@@ -17,6 +17,9 @@ import type {
   Control,
   ContributionId,
   Disposable,
+  FloatingWindowHandle,
+  FloatingWindowMount,
+  FloatingWindowOptions,
   ToolbarContribution,
   UiService,
   ViewContext,
@@ -24,6 +27,7 @@ import type {
 } from "../sdk/types";
 import type { CommandRegistry } from "./commands";
 import type { CompanionPaletteRegistry } from "./companion";
+import type { FloatingPlace } from "../sdk/calculator";
 import type { PluginSession } from "./host";
 import type { PageActionRegistry } from "./page-actions";
 import type { ToolPorts, ToolRegistry } from "./tools";
@@ -54,7 +58,8 @@ export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> 
   pdf: "insertion/pdf",
   stickers: "stickers/stickers",
   "sticky-notes": "stickers/sticky-notes",
-  "math-symbols": "insertion/math-symbols",
+  "math-symbols": "math-symbols/button",
+  calculator: "calculator/button",
   "add-page": "page-templates/button",
   "page-template": "page-templates/change",
   "save-template": "page-templates/save-page-button",
@@ -140,6 +145,32 @@ export interface DialogPort {
   }): Disposable;
 }
 
+/** A checked floating window request, as the view opens it. */
+export interface FloatingWindowRequest {
+  view: ViewHandle;
+  className: string;
+  title: string;
+  label: string;
+  closeLabel?: string;
+  minimise: boolean;
+  min?: { w: number; h: number };
+  firstPlace?: (bounds: { w: number; h: number }) => FloatingPlace | undefined;
+  place: () => FloatingPlace | null;
+  savePlace: (place: FloatingPlace) => void;
+  /** The plugin's toolbar item to show active while open. */
+  toolbarItem?: ContributionId;
+  /** Wraps plugin callbacks the window calls from DOM events. */
+  guard: PluginSession["guard"];
+  render: (mount: FloatingWindowMount) => void;
+  /** The window went away, whatever closed it. Called once. */
+  closed: () => void;
+}
+
+/** An open floating window, as the view hands it back. */
+export interface HostFloatingWindow extends Disposable {
+  raise(): void;
+}
+
 export interface UiPorts {
   toolbar: ToolbarRegistry;
   commands: CommandRegistry;
@@ -152,6 +183,8 @@ export interface UiPorts {
   pageActions?: PageActionRegistry;
   /** The radial pen menu's palettes; without it `companionPalette` is refused. */
   companion?: CompanionPaletteRegistry;
+  /** Windows floating over a notebook view; without it `floatingWindow` is refused. */
+  floatingWindows?: (request: FloatingWindowRequest) => HostFloatingWindow;
 }
 
 /** The `ui` capability provider, for the plugin host. */
@@ -253,7 +286,112 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
         );
       return ports.companion.register(session, palette);
     },
+    floatingWindow: (view, options, render) =>
+      openFloatingWindow(ports, session, view, options, render),
   });
+}
+
+/** Largest floating window side a plugin may ask for, px. */
+const MAX_WINDOW_SIDE = 10_000;
+
+const isSize = (value: unknown): value is { w: number; h: number } =>
+  typeof value === "object" &&
+  value !== null &&
+  [(value as { w: unknown }).w, (value as { h: unknown }).h].every(
+    (side) =>
+      typeof side === "number" && Number.isFinite(side) && side > 0 && side <= MAX_WINDOW_SIDE,
+  );
+
+/** A place the plugin handed back, copied; null when it is not one. */
+function checkedPlace(value: unknown): FloatingPlace | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { x, y, w, h, minimised } = value as Record<string, unknown>;
+  if (![x, y].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  if (!isSize({ w, h })) return null;
+  const place: FloatingPlace = { x: x as number, y: y as number, w: w as number, h: h as number };
+  if (minimised === true) place.minimised = true;
+  return place;
+}
+
+function openFloatingWindow(
+  ports: UiPorts,
+  session: PluginSession,
+  view: ViewContext,
+  options: FloatingWindowOptions,
+  render: (mount: FloatingWindowMount) => void,
+): FloatingWindowHandle {
+  const invalid = (message: string): never => {
+    throw new PluginHostError("InvalidInput", session.pluginId, message);
+  };
+  if (!ports.floatingWindows)
+    throw new PluginHostError(
+      "Unsupported",
+      session.pluginId,
+      "This FineNotes has no floating windows",
+    );
+  if (!session.isCurrent(view))
+    throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+  if (typeof options !== "object" || options === null) return invalid("Invalid window options");
+  const text = (value: unknown): value is string =>
+    typeof value === "string" && value.trim() !== "" && value.length <= 200;
+  if (
+    typeof options.className !== "string" ||
+    !/^finenotes-x-[a-z0-9-]{1,60}$/.test(options.className)
+  )
+    invalid("A window class must be finenotes-x-…");
+  if (!text(options.title) || !text(options.label)) invalid("A window needs a title and a label");
+  if (options.closeLabel !== undefined && !text(options.closeLabel)) invalid("Invalid close label");
+  if (options.minimise !== undefined && typeof options.minimise !== "boolean")
+    invalid("Invalid minimise");
+  if (options.min !== undefined && !isSize(options.min)) invalid("Invalid minimum size");
+  for (const callback of [options.place, options.savePlace, render])
+    if (typeof callback !== "function") invalid("Invalid window callbacks");
+  for (const callback of [options.firstPlace, options.closed])
+    if (callback !== undefined && typeof callback !== "function")
+      invalid("Invalid window callbacks");
+  if (options.toolbarItem !== undefined) checkContributionId(session.pluginId, options.toolbarItem);
+
+  const firstPlace = options.firstPlace;
+  let open = true;
+  let owned: Disposable | null = null;
+  const frame = ports.floatingWindows({
+    view: view.id,
+    className: options.className,
+    title: options.title,
+    label: options.label,
+    closeLabel: options.closeLabel,
+    minimise: options.minimise === true,
+    min: options.min ? { w: options.min.w, h: options.min.h } : undefined,
+    firstPlace: firstPlace
+      ? (bounds) => checkedPlace(session.guard(firstPlace)({ ...bounds })) ?? undefined
+      : undefined,
+    place: () => checkedPlace(session.guard(options.place)()),
+    savePlace: (place) => session.guard(options.savePlace)({ ...place }),
+    toolbarItem: options.toolbarItem,
+    guard: session.guard,
+    render,
+    closed: () => {
+      open = false;
+      owned?.dispose();
+      if (options.closed) session.guard(options.closed)();
+    },
+  });
+  if (!open) {
+    frame.dispose();
+    return { isOpen: false, raise: () => {}, dispose: () => {} };
+  }
+  // Released with the view binding at the latest: the plugin stopping closes it.
+  owned = view.resources.add(frame);
+  const handle = owned;
+  return {
+    get isOpen() {
+      return open;
+    },
+    raise: () => {
+      if (open) frame.raise();
+    },
+    dispose: () => handle.dispose(),
+  };
 }
 
 function openOwnedOptions(
@@ -443,17 +581,6 @@ export function checkControls(session: PluginSession, controls: readonly Control
         ))
     )
       throw new PluginHostError("InvalidInput", session.pluginId, "Invalid color swatches");
-    if (
-      control.kind === "symbol-grid" &&
-      control.groups.some(
-        (group) =>
-          !group.label.trim() ||
-          group.symbols.some(
-            (symbol) => typeof symbol !== "string" || !symbol || symbol.length > 128,
-          ),
-      )
-    )
-      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid symbol grid");
     if (
       control.kind === "mount" &&
       (typeof control.id !== "string" || !control.id || typeof control.render !== "function")

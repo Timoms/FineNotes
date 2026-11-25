@@ -1510,6 +1510,8 @@ describe("reference plugins", () => {
       "insertion",
       "stickers",
       "page-templates",
+      "math-symbols",
+      "calculator",
       ...REFERENCE_PLUGIN_IDS,
     ]);
   });

@@ -316,13 +316,78 @@ Pure-library allow-list: bundled plugins may import only `src/sdk`, their own
 folder, and pure modules shared with Core that are listed in
 `tests/sdk/import-boundary.test.ts`: `src/model/stickers.ts` (built-in sticker
 art, also used by the welcome notebook and settings) and `src/constants.ts`
-(the ink `PALETTE`). Listed modules may import only each other. Plugin-only
-code (sticky-note paper art, picker UI) lives in the plugin folder.
+(the ink `PALETTE`), and the calculator's maths: `src/model/calculator.ts`,
+`calculus.ts`, `calculator-keys.ts` and `calculator-store.ts` (also used by
+Core's ink maths, graphs and settings). Listed modules may import only each
+other. Plugin-only code (sticky-note paper art, picker UI, the calculator's
+algebra working) lives in the plugin folder.
+
+`ui.floatingWindow(view, options, render(mount))` opens a host-drawn floating
+window over the notebook view (drag by its bar, resize by its grip, optional
+minimise to a pill) and returns a `FloatingWindowHandle` (`isOpen`, `raise()`,
+`dispose()`). `options`: `className` (`finenotes-x-…`, also the stem of its
+parts' classes), `title`, `label`, `closeLabel?`, `minimise?`, `min?: {w, h}`,
+`firstPlace?(bounds)`, `place()` and `savePlace(place)` (the plugin keeps
+places; `FloatingPlace {x, y, w, h, minimised?}`), `toolbarItem?` (one of the
+plugin's own items, shown active while open) and `closed?()`. `render` gets a
+`FloatingWindowMount`: a `HostMount` plus `isMinimised()` and
+`contains(target)`. It runs before `floatingWindow` returns; the window closes
+when the handle is disposed, the view goes away or the plugin stops, and
+`mount.onClose` cleanups and `closed` run once. Bad options are
+`InvalidInput`; a host without floating windows is `Unsupported`.
+
+The `calculator` capability (`src/sdk/calculator.ts`) is the host side of the
+calculator plugin, which owns the window, keys, history and working:
+
+```ts
+interface CalculatorService {
+  notebook(view: ViewContext): string; // history/graph key, "" for none
+  onSettingsChanged(view: ViewContext, listener: () => void): Disposable;
+  insertScreen(
+    view: ViewContext,
+    expression: string | null,
+    answer: string,
+    base: CalculatorBase,
+  ): boolean; // ink at calculatorInkHeight, one undo step
+  insertText(view: ViewContext, text: string): boolean; // ink maths or a text box
+  drawMath(
+    element: HTMLElement,
+    text: string,
+    options?: CalculatorMathOptions,
+  ): { ending: string } | null;
+  graph(view: ViewContext): CalculatorGraph; // the notebook's graph
+  graphEditor(editor: CalculatorGraphEditor): Disposable; // one at a time
+}
+
+interface CalculatorGraph {
+  readonly kind: "notebook" | "page";
+  readonly angle: CalculatorAngle | null;
+  lines(): CalculatorGraphLine[];
+  addLine(text: string): boolean;
+  setLine(id: string, text: string): void;
+  removeLine(id: string): void;
+  panel(element: HTMLElement, options: CalculatorGraphPanelOptions): CalculatorGraphPanel;
+  commit(angle: CalculatorAngle): boolean; // Insert graph / Update graph, one undo step
+  popOut(): void; // notebook graph only; Unsupported for a page graph
+}
+```
+
+Text, bases, angles, math options and graph lines are checked
+(`InvalidInput`); a view without a notebook page is `Unsupported`; a second
+graph editor is `DuplicateContribution`. Edit graph on a page and a line of
+the host's graph window call the registered `CalculatorGraphEditor`
+(`editLine(view, id)`, `editGraph(view, graph)`); with none they show a notice.
+The preferences table reserves `calculator` (`CalculatorPreference`: prefs,
+per-notebook history, graph window places, calculator window place;
+read/write, decoded by `parseCalculatorData`) for the calculator plugin;
+`calculatorInkHeight` stays host-side (`insertScreen` uses it). The toolbar
+aliases `calculator` and `math-symbols` map to `calculator/button` and
+`math-symbols/button`.
 The separate `assistance` capability returns the configured action availability
 and reasons and rechecks them before execution or word-check toggling.
 
-Shared `preview-choices`, `swatches`, `menu-list` and `symbol-grid`
-controls draw content only. Plugins own
+Shared `preview-choices`, `swatches` and `menu-list` controls draw content
+only (the symbol grid is the math-symbols plugin's own `mount` panel). Plugins own
 definitions; the expansion owns anchoring, nesting, fitting and dismissal.
 `ui.openToolbarMenu` supports dynamic plugin actions without private DOM access;
 IDs remain plugin-owned and open menus are scoped resources.

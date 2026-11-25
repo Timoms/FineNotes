@@ -2,10 +2,10 @@
 
 ## Scope
 
-The initial architecture pass was documentation-only. M0–M4 were subsequently
+The initial architecture pass was documentation-only. M0–M5 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
-Manual device verification remains. M5–M11
-remain subject to further approval. A remote-code loader is out of scope.
+Manual device verification remains. M6–M11 remain subject to further approval.
+A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
 custom and page-thumbnail actions use their invoking control. The thumbnail
@@ -349,6 +349,162 @@ passed, 9 skipped. Typecheck, lint, lint:review, format:check and
 `git diff --check` passed. No production build, deploy or device journey was
 run for this group; the picker on iPad (wide dialog, colour mixer drag) still
 needs a manual check.
+
+### M5 Group 3 — Calculator and Mathematical Symbols
+
+The calculator and the maths symbols are now two built-in plugins, so each can
+be turned off on its own (a symbol table without a calculator, or the
+reverse). They share no code; one combined plugin would have tied the toolbar
+symbol grid to a 1,400-line calculator for no benefit.
+
+- `src/plugins/calculator/` (id `calculator`, capabilities `ui`,
+  `calculator`, `preferences`): the calculator window (`calculator-window.ts`,
+  the former `src/view/calculator-popover.ts`, moved and adapted), and its
+  algebra working (`algebra/`, moved from `src/model/algebra/`, used by nothing
+  else).
+- `src/plugins/math-symbols/` (id `math-symbols`, capabilities `ui`,
+  `pickers`): the toolbar symbol grid and the pop-out symbol table window
+  (`symbol-table.ts`, the former `symbol-grid` control of
+  `src/ui/plugin-picker-controls.ts`, and `index.ts`, the former
+  `src/view/math-symbol-popover.ts`).
+
+**Inventory.**
+
+- Calculator window (toolbar legacy id `calculator`, hidden in practice):
+  keypad and hardware keys (digits, operators, Enter, Backspace, Escape,
+  arrows, typed functions), tabs Basic / Trig / Calculus / Bases / Memory,
+  DEG/RAD, fractions, number bases, Ans and memory (session only), the math
+  display with caret, per-notebook history (newest first, reuse, clear), the
+  algebra working (solve, derive, integrate, convert) with "Insert steps",
+  "Insert" (sum and answer) and "Insert answer" as handwriting-style ink at
+  `calculatorInkHeight` (or a text box when it cannot be ink), the graph pane (lines typed on the keys, add/edit/remove, angle,
+  Insert graph, pop out to the graph window), one window place for every
+  notebook, minimise to a pill, drag and resize. Settings `calculator` (prefs,
+  history, graph window places, calculator window place) and
+  `calculatorInkHeight`, edited on the unchanged settings tab page; a renamed
+  or moved notebook keeps its history.
+- Edit graph (a graph on the page) and a line of the graph window open the
+  calculator on that graph or line; "Update graph" changes the page's graph
+  as one undo step.
+- Math symbols (toolbar legacy id `math-symbols`, hidden in practice): grouped
+  symbol grid; tap or keyboard to place in the middle of the view, drag to
+  place at a point (ghost under the pen, cancel off the page); "Teach
+  FineNotes my symbols" practice sheet; "Pop out symbol table" into a floating window
+  (toolbar button shown active while open; place kept for the session).
+
+**Public API added.**
+
+- `ui.floatingWindow(view, options, render(mount)): FloatingWindowHandle` —
+  a host-drawn draggable, resizable, minimisable window over the notebook
+  view (`src/view/floating-window.ts`, also used by Core's graph window) with
+  a `FloatingWindowMount` (`HostMount` plus `isMinimised()`,
+  `contains(target)`). Options: `className` (`finenotes-x-…`), `title`,
+  `label`, `closeLabel?`, `minimise?`, `min?`, `firstPlace?(bounds)`,
+  `place()`, `savePlace(place)`, `toolbarItem?` (own item, shown active),
+  `closed?()`. The handle has `isOpen`, `raise()` and `dispose()`.
+- The `calculator` capability (`src/sdk/calculator.ts`, reserved for the
+  calculator plugin's graph editor): `notebook(view)`,
+  `onSettingsChanged(view, listener)`, `insertScreen(view, expression,
+answer, base)`, `insertText(view, text)`, `drawMath(element, text,
+options?)`, `graph(view): CalculatorGraph` and `graphEditor({editLine,
+editGraph})`. `CalculatorGraph` has `kind`, `angle`, `lines()`,
+  `addLine(text)`, `setLine(id, text)`, `removeLine(id)`, `panel(element,
+{angle, editLine, changed})`, `commit(angle)` and `popOut()`.
+- Preference `calculator` (`CalculatorPreference`, read/write, calculator
+  plugin only), decoded through `parseCalculatorData`.
+- Pure-library allow-list: `src/model/calculator.ts`, `calculus.ts`,
+  `calculator-keys.ts` and `calculator-store.ts` (their import closure is
+  exactly these four; Core's ink math, graphs and settings use them too).
+- Removed: `PickerService.openSymbolWindow` and the `symbol-grid` control
+  kind. `pickers.symbols`, `placeSymbol` and `practiceSymbols` remain (the
+  math-symbols plugin uses them).
+
+**Design.** The plugins own their windows' layout, state and keys. The host
+keeps only what needs the page or the vault: putting a calculation on the
+page with undo (`InkView.insertCalculatorScreen` / `insertCalculation`), the
+graphs (the notebook graph is shared with the graph window and graph elements
+are document content, M7), the math layout shared with the graph window
+(`src/view/math-box.ts`, split out of the old popover), and symbol placement
+and the practice sheet. The host draws the graph pane into a plugin element
+(`src/view/plugin-calculator.ts`, adapting `src/view/calculator-graph.ts`), as
+the template browser does. Edit graph and the graph window's lines reach the
+plugin through `calculator.graphEditor`; with the plugin off they show a notice
+instead of opening a Core calculator.
+
+**Parity mapping.**
+
+| Old                                                                      | New                                                                                       |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `CalculatorPopover` (`src/view/calculator-popover.ts`)                   | `CalculatorWindow` (`src/plugins/calculator/calculator-window.ts`) in `ui.floatingWindow` |
+| `src/model/algebra/*`                                                    | `src/plugins/calculator/algebra/*` (unchanged)                                            |
+| Math layout in the popover (`drawMath`, `renderBox`)                     | `src/view/math-box.ts`, lent as `calculator.drawMath`                                     |
+| Core toolbar button `calculator`, `InkView.toggleCalculator`             | Plugin toolbar item `calculator/button` (`RESERVED_TOOLBAR_ALIASES.calculator`)           |
+| `InkView.calculatorHost` (insert, graph, settings)                       | `calculator` capability (`src/plugin-host/calculator.ts`, `main.ts` ports)                |
+| `saveCalculator` from the popover                                        | `preferences.set("calculator", …)`                                                        |
+| Edit graph / graph window line → `CalculatorPopover`                     | `calculator.graphEditor` → plugin window (`InkView.editGraph`, `calculatorOnLine`)        |
+| `MathSymbolPopover` (`src/view/math-symbol-popover.ts`)                  | `src/plugins/math-symbols/index.ts` in `ui.floatingWindow`                                |
+| `symbol-grid` control (`src/ui/plugin-picker-controls.ts`)               | `renderSymbolTable` (`src/plugins/math-symbols/symbol-table.ts`) in a `mount` control     |
+| `insertion/math-symbols` toolbar item, `pickers.openSymbolWindow`        | `math-symbols/button` (`RESERVED_TOOLBAR_ALIASES["math-symbols"]`), plugin window         |
+| `InkView.togglePluginSymbolWindow`, `Toolbar.setCalculatorActive` (dead) | Removed                                                                                   |
+
+Deliberate differences: the pop-out symbol table now uses the grid code of the
+toolbar menu, so it gains its primary-button check, keyboard placement and
+lost-pointer-capture cancel, and a drag in progress is cancelled when the
+window closes. Edit graph and graph-window lines show a notice while the
+calculator plugin is off. "Update graph" closes the calculator after the
+graph changed; the graph pop-out button shows only for the notebook graph.
+The math-symbols toolbar contribution id is now `math-symbols/button`
+(the legacy id `math-symbols` is unchanged, so saved layouts keep it).
+
+**Tests.** `tests/sdk/calculator-plugin.test.ts` (new): toolbar ownership,
+open/close toggle, place and history in the `calculator` setting, settings
+refresh, Escape, Edit graph and graph-line editing one window at a time,
+disable/enable (window closed, document listeners and the settings watch
+dropped, graph editor withdrawn), preference reservation, capability
+validation (text sizes, bases, math options, graph lines, angles, a second
+graph editor, page graphs that cannot pop out) and the host graph backend.
+`tests/sdk/math-symbols.test.ts` (new): toolbar ownership and alias, the
+ported symbol tap/drag/keyboard/cancel/ghost test, the pop-out window (options,
+place, toggle), disable/enable closing the window and its drag ghost, and
+`ui.floatingWindow` validation, place copying, cleanups and Unsupported.
+`tests/sdk/calculator/algebra/*` are the moved algebra tests;
+`tests/sdk/pickers.test.ts`, `tests/ui/plugin-picker-controls.test.ts`,
+`tests/view/pdf-toolbar.test.ts`, `tests/sdk/reference-services.test.ts` and
+`tests/sdk/import-boundary.test.ts` follow the moves.
+
+**Remaining Core dependencies (host-controlled backends).**
+
+- Ink and text insertion with undo (`InkView.insertCalculatorScreen`,
+  `insertCalculation`, `ink/calculator-ink.ts`): page edits stay in the host.
+- Graphs (`view/calculator-graph.ts`, `view/graph-window.ts`,
+  `model/graph*.ts`, `canvas/graph-*`): graph elements are document content
+  and graph element editing is M7 scope.
+- Math layout (`view/math-box.ts`, `model/calc-display.ts`): shared with the
+  graph window.
+- Symbol list, placement and practice sheet (`model/math-symbols.ts`,
+  `InkView.insertMathSymbol`, `createPracticeFile`): shared with recognition
+  practice, and placement writes ink.
+- Floating window frame (`view/floating-window.ts`, adapted by
+  `ui/plugin-floating-window.ts`): also Core's graph window.
+- Settings storage and the settings tab calculator page; history rename when
+  a notebook moves (`main.ts` `calculatorFileMoved`).
+
+**Rollback.** No stored data changed: the `calculator` and
+`calculatorInkHeight` settings, toolbar legacy ids and the notebook format are
+identical, so reverting this group's change restores the Core calculator and
+symbol window without migration.
+
+M5 Group 3 evidence: `npm test` 352 files passed, 1 skipped; 5,930 tests
+passed, 9 skipped. Typecheck, lint, lint:review, format:check and
+`git diff --check` passed. The production build deployed to the dedicated
+`Development` test vault. Obsidian CLI verification after plugin reload found
+all four migrated toolbar contributions. In the desktop UI, the calculator
+evaluated `1+2` to `3`, saved and displayed its per-notebook history, and
+opened its graph pane; the symbol menu and pop-out showed all 31 symbols and
+closed cleanly; the sticker menu and wide template picker opened. No notebook
+content was edited during this check. The calculator and symbol windows on
+iPad (keyboard, drag, resize, symbol drag onto the page) still need a manual
+check.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

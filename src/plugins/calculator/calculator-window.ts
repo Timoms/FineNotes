@@ -1,6 +1,6 @@
 /**
  * The calculator: a window floating over the notebook, as the graph window
- * does (`floating-window.ts`): moved by its title bar, resized from its
+ * does (the host's `ui.floatingWindow`): moved by its title bar, resized from its
  * corner, opened where it was left, and closed by its cross or a second tap
  * on the toolbar's calculator button, never by a tap on the page, so it
  * stays open beside the notes while you write. It hears a hardware keyboard
@@ -31,13 +31,24 @@
  * Every button carries `clickable-icon`, or Obsidian pads it 20 px on the
  * iPad.
  *
- * The arithmetic is `model/calculator.ts`, the layout of the expression
- * `model/calc-display.ts`, the keypad and typing `model/calculator-keys.ts`,
- * and what is remembered `model/calculator-store.ts`.
+ * The arithmetic is `model/calculator.ts`, the keypad and typing
+ * `model/calculator-keys.ts`, and what is remembered
+ * `model/calculator-store.ts` (allow-listed pure libraries); the working of
+ * ∫, d/dx and equations is this plugin's `algebra/`. The host's `calculator`
+ * capability lays math out, keeps the notebook's graph and puts results on
+ * the page.
  */
 
-import { setIcon } from "obsidian";
-import { type MathBox, layoutWithEnding } from "../model/calc-display";
+import type {
+  CalculatorGraph,
+  CalculatorGraphPanel,
+  CalculatorService,
+  FloatingWindowHandle,
+  FloatingWindowMount,
+  PreferenceService,
+  UiService,
+  ViewContext,
+} from "../../sdk";
 import {
   type AngleMode,
   BASE_LABELS,
@@ -50,7 +61,7 @@ import {
   rational,
   subtract,
   usesVariable,
-} from "../model/calculator";
+} from "../../model/calculator";
 import {
   type CalcAction,
   type CalcKey,
@@ -74,7 +85,7 @@ import {
   toEnd,
   typeKey,
   withCursor,
-} from "../model/calculator-keys";
+} from "../../model/calculator-keys";
 import {
   CALC_WINDOW_MIN,
   type CalcEntry,
@@ -85,12 +96,8 @@ import {
   withEntry,
   withPrefs,
   withoutHistory,
-} from "../model/calculator-store";
-import { type Worked, readable, work } from "../model/algebra/work";
-import type { GraphSpec } from "../model/graph";
-import { MAX_LINES, newLineId, normalizeGraphSpec } from "../model/graph-lines";
-import { GraphPanel, type GraphState, graphChanged, newGraphState } from "./calculator-graph";
-import { FloatingWindow } from "./floating-window";
+} from "../../model/calculator-store";
+import { type Worked, readable, work } from "./algebra/work";
 
 const RESULT_MAX_PX = 32;
 const RESULT_MIN_PX = 15;
@@ -101,22 +108,11 @@ const HOLD_MS = 450;
 /** A tip stays this long after the finger lifts. */
 const TIP_MS = 1200;
 
-/** What the calculator needs from the notebook view. */
-export interface CalculatorHost {
-  /** The notebook's path, which its history is kept under. */
-  path: string;
-  load(): CalculatorData;
-  save(data: CalculatorData): void;
-  /** Put `text` on the page in view as a text box (one undo step); false when it could not. */
-  insert(text: string): boolean;
-  insertScreen?(expression: string | null, answer: string, base: NumberBase): boolean;
-  /**
-   * Put a graph on the page in view (one undo step); false when it could
-   * not. Absent: the graph pane offers no Insert graph.
-   */
-  insertGraph?(spec: GraphSpec): boolean;
-  /** Pop the graph out into its floating window; absent hides the button. */
-  popOutGraph?(): void;
+/** The services the calculator window uses. */
+export interface CalculatorServices {
+  ui: UiService;
+  calculator: CalculatorService;
+  preferences: PreferenceService;
 }
 
 export interface CalculatorOptions {
@@ -124,10 +120,12 @@ export interface CalculatorOptions {
   editLine?: string | null;
   /**
    * Open on the graph pane to edit this graph (a graph on a page); its
-   * Update graph button hands the edited graph to `done` and closes. The
+   * Update graph button commits the edited graph and closes. The
    * calculator's own graph of the notebook is left as it was.
    */
-  editGraph?: { spec: GraphSpec; done: (spec: GraphSpec) => void };
+  editGraph?: CalculatorGraph;
+  /** The window closed, whatever closed it. */
+  closed?: () => void;
 }
 
 /** The answer and the memory outlive the sheet, as on a pocket calculator. */
@@ -135,26 +133,6 @@ const session: { ans: CalcValue; memory: CalcValue } = {
   ans: rational(0n),
   memory: rational(0n),
 };
-/** Each notebook's graph, while the app runs. */
-const graphs = new Map<string, GraphState>();
-
-/** The notebook's graph while the app runs: the pop-up's graph pane and the graph window share it. */
-export function graphStateFor(path: string): GraphState {
-  let state = graphs.get(path);
-  if (!state) {
-    state = newGraphState();
-    graphs.set(path, state);
-  }
-  return state;
-}
-
-/** A graph line laid out as math into `parent` (the graph window's list uses it too). */
-export function drawGraphMath(parent: HTMLElement, text: string): void {
-  const laid = layoutWithEnding(text, 10, { graph: true });
-  if (laid) renderBox(parent, laid.box);
-  else parent.createSpan({ cls: "finenotes-x-calc-raw", text });
-}
-
 /**
  * The size of everything drawn in `el`, its pieces included: an integral's
  * limits and a power's exponent hang outside the box `scrollHeight` sees.
@@ -188,8 +166,12 @@ type Pane = "keys" | "history" | "graph" | "steps";
 /** A symbolic answer on show, with the expression it answers. */
 type Shown = Extract<Worked, { ok: true }> & { expr: string };
 
-export class CalculatorPopover {
-  private readonly frame: FloatingWindow;
+export class CalculatorWindow {
+  private readonly frame: FloatingWindowHandle;
+  private readonly mount: FloatingWindowMount;
+  private readonly calculator: CalculatorService;
+  /** The notebook path the history is kept under. */
+  private readonly path: string;
   private readonly el: HTMLElement;
   /** The window in use: a hardware keyboard types into it (the last tap was inside). */
   private active = true;
@@ -210,8 +192,9 @@ export class CalculatorPopover {
   private shifted = false;
   /** The graph line being typed on the keys: its id, or "new". */
   private editingLine: string | null = null;
-  private graph: GraphPanel | null = null;
-  private readonly graphState: GraphState;
+  private graph: CalculatorGraphPanel | null = null;
+  /** The graph the graph pane shows: the notebook's, or a page's being edited. */
+  private readonly graphModel: CalculatorGraph;
   /** The angle of a graph being edited ({@link CalculatorOptions.editGraph}); its own, not the calculator's. */
   private editAngle: AngleMode | null = null;
   private tip: HTMLElement | null = null;
@@ -234,32 +217,48 @@ export class CalculatorPopover {
   private readonly graphAction: HTMLButtonElement | null;
 
   constructor(
-    container: HTMLElement,
-    private readonly host: CalculatorHost,
+    private readonly view: ViewContext,
+    private readonly services: CalculatorServices,
     private readonly options: CalculatorOptions = {},
   ) {
-    this.data = host.load();
-    const edited = options.editGraph?.spec;
+    const { calculator, preferences, ui } = services;
+    this.calculator = calculator;
+    this.path = calculator.notebook(view);
+    this.data = preferences.get("calculator");
+    const edited = options.editGraph;
     if (edited) {
-      this.graphState = newGraphState(edited);
+      this.graphModel = edited;
       this.editAngle = edited.angle ?? "rad";
       this.pane = "graph";
     } else {
-      this.graphState = graphStateFor(host.path);
+      this.graphModel = calculator.graph(view);
     }
-    this.frame = new FloatingWindow({
-      container,
-      cls: "finenotes-x-calc-window",
-      title: options.editGraph ? "Edit graph" : "Calculator",
-      label: "Calculator",
-      closeLabel: "Close the calculator",
-      min: CALC_WINDOW_MIN,
-      firstPlace: defaultCalcPlace,
-      place: () => this.data.calcWindow ?? null,
-      savePlace: (place) => this.save(withCalcWindow(this.data, place)),
-      onClose: () => this.close(),
-    });
-    this.el = this.frame.body.createDiv({ cls: "finenotes-x-calc" });
+    let lent: FloatingWindowMount | null = null;
+    this.frame = ui.floatingWindow(
+      view,
+      {
+        className: "finenotes-x-calc-window",
+        title: edited ? "Edit graph" : "Calculator",
+        label: "Calculator",
+        closeLabel: "Close the calculator",
+        min: CALC_WINDOW_MIN,
+        firstPlace: defaultCalcPlace,
+        place: () => this.data.calcWindow ?? null,
+        savePlace: (place) => this.save(withCalcWindow(this.data, place)),
+      },
+      (mount) => {
+        lent = mount;
+      },
+    );
+    if (!lent) throw new Error("The calculator window did not open");
+    const mount: FloatingWindowMount = lent;
+    this.mount = mount;
+    // Cleanups run however the window closes, the plugin stopping included.
+    mount.onClose(() => this.teardown());
+    // Settings changed on the settings tab: re-read them, keeping the calculation.
+    const settingsWatch = calculator.onSettingsChanged(view, () => this.refreshPreferences());
+    this.dispose.push(() => settingsWatch.dispose());
+    this.el = mount.element.createDiv({ cls: "finenotes-x-calc" });
 
     const display = this.el.createDiv({ cls: "finenotes-x-calc-display" });
     this.displayEl = display;
@@ -310,22 +309,22 @@ export class CalculatorPopover {
         "finenotes-x-calc-icon is-cursor",
         `${label}: a box counts as one sign`,
       );
-      setIcon(move, icon);
+      this.mount.icon(move, icon);
       move.setAttribute("aria-label", label);
     }
-    if (host.popOutGraph && !options.editGraph) {
+    if (this.graphModel.kind === "notebook") {
       const out = this.button(
         flags,
         "",
         () => {
-          host.popOutGraph?.();
+          this.graphModel.popOut();
           // The graph now has its own window: this one goes back to its keys.
           if (this.pane === "graph") this.showPane("graph");
         },
         "finenotes-x-calc-icon is-popout",
         "Pop the graph out into a window that stays open while you write",
       );
-      setIcon(out, "picture-in-picture-2");
+      this.mount.icon(out, "picture-in-picture-2");
       out.setAttribute("aria-label", "Pop out the graph");
     }
     this.paneButton(flags, "steps", "list-ordered", "Steps");
@@ -358,7 +357,7 @@ export class CalculatorPopover {
     this.insertButtons[0].setAttribute("aria-label", "Insert the sum and its answer on the page");
     this.insertButtons[1].setAttribute("aria-label", "Insert only the answer on the page");
     this.graphAction = null;
-    if (options.editGraph) {
+    if (edited) {
       this.graphAction = this.button(
         actions,
         "Update graph",
@@ -366,7 +365,7 @@ export class CalculatorPopover {
         "finenotes-x-calc-insert",
       );
       this.graphAction.setAttribute("aria-label", "Update the graph on the page");
-    } else if (host.insertGraph) {
+    } else {
       this.graphAction = this.button(
         actions,
         "Insert graph",
@@ -387,38 +386,19 @@ export class CalculatorPopover {
     return !this.closed;
   }
 
-  /** The graph as a plain object (lines, sliders, view, range), for a graph on a page; null when empty. */
-  graphSpec(): GraphSpec | null {
-    const spec =
-      this.graph?.spec() ??
-      normalizeGraphSpec({ ...this.graphState.spec, angle: this.graphAngle() });
-    return (spec.lines ?? []).length === 0 ? null : spec;
-  }
-
-  /** The graph panel while it shows (the gallery measures its frames). */
-  get graphPanel(): GraphPanel | null {
-    return this.graph;
-  }
-
   close(): void {
+    this.frame.dispose();
+  }
+
+  /** The window went away (its cross, Escape, the toolbar button, the plugin stopping). */
+  private teardown(): void {
     if (this.closed) return;
     this.closed = true;
-    this.graph?.destroy();
+    this.graph?.dispose();
+    this.graph = null;
     window.clearTimeout(this.tipTimer);
     for (const d of this.dispose) d();
-    this.frame.destroy();
-  }
-
-  /**
-   * Type `text` into the expression, as a key would. The way in for an
-   * expression from elsewhere (a recognised handwritten one).
-   */
-  type(text: string): void {
-    const wasFresh = this.entry.fresh;
-    this.entry = typeInto(this.entry, text, false);
-    if (wasFresh || this.entry.expr === text) this.exprAns = session.ans;
-    this.error = "";
-    this.refresh();
+    this.options.closed?.();
   }
 
   // --- Building ---------------------------------------------------------------
@@ -463,15 +443,16 @@ export class CalculatorPopover {
         }, HOLD_MS);
       }
     });
+    const guarded = this.mount.guard(run);
     button.addEventListener("pointerup", () => {
       const fire = down && !held && !button.disabled;
       release();
-      if (fire) run();
+      if (fire) guarded();
     });
     button.addEventListener("pointercancel", release);
     button.addEventListener("pointerleave", release);
     button.addEventListener("click", (event) => {
-      if (event.detail === 0 && !button.disabled) run();
+      if (event.detail === 0 && !button.disabled) guarded();
     });
     return button;
   }
@@ -513,13 +494,13 @@ export class CalculatorPopover {
       "finenotes-x-calc-icon",
       label,
     );
-    setIcon(button, icon);
+    this.mount.icon(button, icon);
     button.setAttribute("aria-label", label);
     this.paneButtons.set(pane, button);
   }
 
   private render(): void {
-    this.graph?.destroy();
+    this.graph?.dispose();
     this.graph = null;
     this.hideTip();
     this.bodyEl.empty();
@@ -649,9 +630,8 @@ export class CalculatorPopover {
       if (i > 0) parent.createSpan({ cls: "finenotes-x-calc-step-join", text: joiner });
       const span = parent.createSpan({ cls: "finenotes-x-calc-math" });
       // Whole names (u, k, C) and = at the top, as an answer is written.
-      const laid = layoutWithEnding(line, 10, { relations: true });
-      if (laid) renderBox(span, laid.box);
-      else span.createSpan({ cls: "finenotes-x-calc-raw", text: line });
+      const laid = this.calculator.drawMath(span, line, { relations: true });
+      if (!laid) span.createSpan({ cls: "finenotes-x-calc-raw", text: line });
     });
   }
 
@@ -662,7 +642,7 @@ export class CalculatorPopover {
   }
 
   private renderHistory(): void {
-    const entries = historyOf(this.data, this.host.path);
+    const entries = historyOf(this.data, this.path);
     const list = this.bodyEl.createDiv({ cls: "finenotes-x-calc-history" });
     if (entries.length === 0) {
       list.createDiv({
@@ -682,7 +662,7 @@ export class CalculatorPopover {
       this.bodyEl,
       "Clear history",
       () => {
-        this.save(withoutHistory(this.data, this.host.path));
+        this.save(withoutHistory(this.data, this.path));
         this.render();
       },
       "finenotes-x-calc-clear",
@@ -690,13 +670,12 @@ export class CalculatorPopover {
   }
 
   private renderGraph(): void {
-    this.graph = new GraphPanel(this.bodyEl, this.graphState, {
+    this.graph = this.graphModel.panel(this.bodyEl, {
       angle: () => this.graphAngle(),
       editLine: (id) => this.editLine(id),
       changed: () => this.refresh(),
-      drawMath: (parent, text) => this.drawMath(parent, text, true),
     });
-    this.graph.paintNow();
+    this.graph.paint();
   }
 
   /**
@@ -705,13 +684,15 @@ export class CalculatorPopover {
    * (its boxes), so a tap on one of those can add them to the text.
    */
   private drawMath(parent: HTMLElement, expression: string, graph = false, live = false): boolean {
-    const laid = layoutWithEnding(expression, graph ? 10 : this.data.prefs.base, { graph });
+    const laid = this.calculator.drawMath(parent, expression, {
+      base: graph ? 10 : this.data.prefs.base,
+      graph,
+    });
     if (live) this.displayEnding = laid?.ending ?? "";
     if (!laid) {
       parent.createSpan({ cls: "finenotes-x-calc-raw", text: expression.replace(/[‸]/g, "") });
       return false;
     }
-    renderBox(parent, laid.box);
     return true;
   }
   /** What the display added at the end of the expression to lay it out. */
@@ -845,7 +826,7 @@ export class CalculatorPopover {
     this.shownLine = line;
     this.entry = { expr, cursor: expr.length, fresh: true };
     this.error = "";
-    this.save(withEntry(this.data, this.host.path, line, Date.now()));
+    this.save(withEntry(this.data, this.path, line, Date.now()));
     this.refresh();
     return true;
   }
@@ -869,7 +850,7 @@ export class CalculatorPopover {
     this.shownLine = line;
     this.entry = { expr, cursor: expr.length, fresh: true };
     this.error = "";
-    this.save(withEntry(this.data, this.host.path, line, Date.now()));
+    this.save(withEntry(this.data, this.path, line, Date.now()));
     this.refresh();
     return true;
   }
@@ -895,23 +876,13 @@ export class CalculatorPopover {
 
   // --- Graph lines on the keys ----------------------------------------------------
 
-  private graphLines(): NonNullable<GraphSpec["lines"]> {
-    const spec = this.graphState.spec;
-    if (!spec.lines) spec.lines = [];
-    return spec.lines;
-  }
-
   private addLine(text: string): void {
-    const lines = this.graphLines();
-    if (lines.length >= MAX_LINES || lines.some((l) => l.text === text)) return;
-    lines.push({ id: newLineId(lines), text });
-    this.graphState.spec.expressions = lines.map((l) => l.text);
-    graphChanged(this.graphState);
+    this.graphModel.addLine(text);
   }
 
   /** Type a graph line on the keys: an existing one (by id), or a new one. */
   private editLine(id: string | null): void {
-    const line = id === null ? null : this.graphLines().find((l) => l.id === id);
+    const line = id === null ? null : this.graphModel.lines().find((l) => l.id === id);
     this.editingLine = line ? line.id : "new";
     this.graphTab = true;
     this.shifted = false;
@@ -925,19 +896,15 @@ export class CalculatorPopover {
   /** Plot what is typed: the line edited, or a new one; then back to the graph. */
   private plotLine(): void {
     const text = this.entry.expr.trim();
-    const lines = this.graphLines();
     const id = this.editingLine;
     if (id !== null && id !== "new") {
-      const line = lines.find((l) => l.id === id);
-      if (line) {
-        if (text) line.text = text;
-        else lines.splice(lines.indexOf(line), 1);
+      if (this.graphModel.lines().some((l) => l.id === id)) {
+        if (text) this.graphModel.setLine(id, text);
+        else this.graphModel.removeLine(id);
       }
     } else if (text) {
       this.addLine(text);
     }
-    this.graphState.spec.expressions = lines.map((l) => l.text);
-    graphChanged(this.graphState);
     this.editingLine = null;
     this.entry = { expr: "", cursor: 0, fresh: false };
     this.pane = "graph";
@@ -957,15 +924,10 @@ export class CalculatorPopover {
 
   /** Insert graph, or Update graph: hand the graph over and close. */
   private finishGraph(): void {
-    const spec = this.graphSpec();
-    if (!spec) return;
-    const edit = this.options.editGraph;
-    if (edit) {
-      edit.done(spec);
-      this.close();
-    } else if (this.host.insertGraph?.(spec)) {
-      this.close();
-    }
+    if (this.graphModel.lines().length === 0) return;
+    const committed = this.graphModel.commit(this.graphAngle());
+    // Update graph closes whatever the page made of it; Insert graph only once it is in.
+    if (committed || this.graphModel.kind === "page") this.close();
   }
 
   private toggleAngle(): void {
@@ -1019,9 +981,7 @@ export class CalculatorPopover {
         ? (this.format(this.shown) ?? line.result)
         : line.result;
     const expression = withSum ? line.expr : null;
-    if (this.host.insertScreen) {
-      if (this.host.insertScreen(expression, answer, this.data.prefs.base)) this.close();
-    } else if (this.host.insert(expression ? `${readable(expression)} = ${answer}` : answer)) {
+    if (this.calculator.insertScreen(this.view, expression, answer, this.data.prefs.base)) {
       this.close();
     }
   }
@@ -1036,17 +996,17 @@ export class CalculatorPopover {
     }
     lines.push(`Answer: ${worked.answer.map(readable).join(", ")}`);
     if (worked.note) lines.push(worked.note);
-    if (this.host.insert(lines.join("\n"))) this.close();
+    if (this.calculator.insertText(this.view, lines.join("\n"))) this.close();
   }
 
   private save(data: CalculatorData): void {
     this.data = data;
-    this.host.save(data);
+    this.mount.guard(() => this.services.preferences.set("calculator", data))();
   }
 
   /** Apply preferences changed in the plugin settings without replacing the current calculation. */
-  refreshPreferences(): void {
-    this.data = this.host.load();
+  private refreshPreferences(): void {
+    this.data = this.services.preferences.get("calculator");
     this.refresh();
   }
 
@@ -1069,7 +1029,7 @@ export class CalculatorPopover {
       "is-hidden",
       formatValue(session.memory) === "0" || graphing || editing,
     );
-    const index = this.graphLines().findIndex((l) => l.id === this.editingLine);
+    const index = this.graphModel.lines().findIndex((l) => l.id === this.editingLine);
     this.editChip.setText(
       this.editingLine === "new" ? "New graph line  ✕" : `Graph line ${index + 1}  ✕`,
     );
@@ -1146,7 +1106,7 @@ export class CalculatorPopover {
     }
     if (this.graphAction) {
       this.graphAction.toggleClass("is-hidden", !graphActions);
-      this.graphAction.disabled = this.graphLines().length === 0;
+      this.graphAction.disabled = this.graphModel.lines().length === 0;
     }
   }
 
@@ -1209,27 +1169,33 @@ export class CalculatorPopover {
       from = event.clientX;
       swiped = false;
     });
-    display.addEventListener("pointermove", (event) => {
-      if (from === null || Math.abs(event.clientX - from) < SWIPE_PX) return;
-      from = event.clientX;
-      swiped = true;
-      this.act("back");
-    });
-    display.addEventListener("pointerup", (event) => {
-      const tapped = from !== null && !swiped;
-      from = null;
-      if (!tapped || this.entry.fresh || this.tapSlot(event)) return;
-      // A tap on the display away from every box: the cursor after
-      // everything shown, past the brackets the display draws closed.
-      this.entry = toEnd(this.entry);
-      this.refresh();
-    });
+    display.addEventListener(
+      "pointermove",
+      this.mount.guard((event: PointerEvent) => {
+        if (from === null || Math.abs(event.clientX - from) < SWIPE_PX) return;
+        from = event.clientX;
+        swiped = true;
+        this.act("back");
+      }),
+    );
+    display.addEventListener(
+      "pointerup",
+      this.mount.guard((event: PointerEvent) => {
+        const tapped = from !== null && !swiped;
+        from = null;
+        if (!tapped || this.entry.fresh || this.tapSlot(event)) return;
+        // A tap on the display away from every box: the cursor after
+        // everything shown, past the brackets the display draws closed.
+        this.entry = toEnd(this.entry);
+        this.refresh();
+      }),
+    );
     // A box's 44 px target reaches past the display's edge onto the card.
-    const onCard = (event: PointerEvent): void => {
+    const onCard = this.mount.guard((event: PointerEvent) => {
       const target = event.target as Element | null;
       if (display.contains(target) || target?.closest("button, input, canvas")) return;
       if (!this.entry.fresh) this.tapSlot(event);
-    };
+    });
     this.el.addEventListener("pointerup", onCard);
     this.dispose.push(() => this.el.removeEventListener("pointerup", onCard));
     const end = (): void => {
@@ -1278,11 +1244,11 @@ export class CalculatorPopover {
   private installKeys(): void {
     const onDown = (event: PointerEvent): void => {
       const target = event.target as Node | null;
-      this.active = !!target && this.frame.el.contains(target);
+      this.active = !!target && this.mount.contains(target);
       if (target && this.tip && !this.tip.contains(target)) this.hideTip();
     };
-    const onKey = (event: KeyboardEvent): void => {
-      if (!this.active || this.frame.isMinimised) return;
+    const onKey = this.mount.guard((event: KeyboardEvent) => {
+      if (!this.active || this.mount.isMinimised()) return;
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
@@ -1315,7 +1281,7 @@ export class CalculatorPopover {
         }
       }
       this.press({ label: mapped.insert, insert: mapped.insert, continues: mapped.continues });
-    };
+    });
     // Capture: the drawing surface consumes its own pointer events, and its
     // single-letter shortcuts (P, E, T) must not fire while typing a sum.
     document.addEventListener("pointerdown", onDown, true);
@@ -1345,62 +1311,4 @@ function nearestSlot(root: HTMLElement, x: number, y: number): HTMLElement | nul
     }
   }
   return best;
-}
-
-/** A {@link MathBox} as spans (styles.css, `.gob-m-*`). */
-function renderBox(parent: HTMLElement, box: MathBox): void {
-  switch (box.t) {
-    case "row":
-      for (const item of box.items) renderBox(parent, item);
-      return;
-    case "text":
-      parent.createSpan({ cls: `gob-m-${box.role}`, text: box.s });
-      return;
-    case "slot":
-      parent
-        .createSpan({ cls: box.active ? "gob-m-slot is-active" : "gob-m-slot" })
-        .setAttribute("data-slot", String(box.index ?? ""));
-      return;
-    case "caret":
-      parent.createSpan({ cls: "finenotes-x-calc-caret" });
-      return;
-    case "frac": {
-      const frac = parent.createSpan({ cls: "gob-m-frac" });
-      renderBox(frac.createSpan({ cls: "gob-m-numer" }), box.num);
-      renderBox(frac.createSpan({ cls: "gob-m-denom" }), box.den);
-      return;
-    }
-    case "sup": {
-      const sup = parent.createSpan({ cls: "gob-m-pow" });
-      renderBox(sup.createSpan({ cls: "gob-m-base" }), box.base);
-      renderBox(sup.createSpan({ cls: "gob-m-sup" }), box.exp);
-      return;
-    }
-    case "root": {
-      const root = parent.createSpan({ cls: "gob-m-root" });
-      if (box.index) renderBox(root.createSpan({ cls: "gob-m-index" }), box.index);
-      root.createSpan({ cls: "gob-m-radical", text: "√" });
-      renderBox(root.createSpan({ cls: "gob-m-radicand" }), box.body);
-      return;
-    }
-    case "paren":
-    case "abs": {
-      const [open, close] = box.t === "paren" ? ["(", ")"] : ["|", "|"];
-      const group = parent.createSpan({ cls: "gob-m-group" });
-      group.createSpan({ cls: "gob-m-fence", text: open });
-      renderBox(group.createSpan(), box.body);
-      group.createSpan({ cls: "gob-m-fence", text: close });
-      return;
-    }
-    case "bigop": {
-      const op = parent.createSpan({ cls: "gob-m-bigop" });
-      const limits = op.createSpan({ cls: "gob-m-limits" });
-      if (box.hi) renderBox(limits.createSpan({ cls: "gob-m-hi" }), box.hi);
-      limits.createSpan({ cls: "gob-m-sym", text: box.sym });
-      if (box.lo) renderBox(limits.createSpan({ cls: "gob-m-lo" }), box.lo);
-      renderBox(op.createSpan({ cls: "gob-m-body" }), box.body);
-      if (box.tail) op.createSpan({ cls: "gob-m-var gob-m-tail", text: box.tail });
-      return;
-    }
-  }
 }

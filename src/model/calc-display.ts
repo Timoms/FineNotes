@@ -2,7 +2,7 @@
  * The calculator's natural display: an expression laid out as a textbook
  * writes it (stacked fractions, raised powers, roots with a bar, ∫ and Σ
  * with their limits), as NumWorks and Casio's natural display show it while
- * typing. Pure: this builds a tree of boxes, `view/calculator-popover.ts`
+ * typing. Pure: this builds a tree of boxes, `view/math-box.ts`
  * turns it into spans.
  *
  * A half-typed expression still lays out: what is missing is drawn as an

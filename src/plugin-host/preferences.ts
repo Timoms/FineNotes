@@ -6,6 +6,7 @@
  * Pure: no DOM, no Obsidian.
  */
 
+import { parseCalculatorData } from "../model/calculator-store";
 import { stickerFolderOf } from "../model/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
@@ -56,6 +57,13 @@ export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<
     writable: false,
     decode: storedString,
     accepts: () => false,
+  },
+  // Read back through the store's parser: anything stored, or written, comes out well formed.
+  calculator: {
+    plugin: "calculator",
+    writable: true,
+    decode: (stored) => parseCalculatorData(stored),
+    accepts: (value) => typeof value === "object" && value !== null && !Array.isArray(value),
   },
 };
 

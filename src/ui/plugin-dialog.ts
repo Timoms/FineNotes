@@ -172,7 +172,6 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
     case "preview-choices":
     case "swatches":
     case "menu-list":
-    case "symbol-grid":
       renderPickerControl(parent, control, context);
       return;
     case "mount":

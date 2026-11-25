@@ -27,6 +27,8 @@ import { assistancePlugin } from "./assistance";
 import { insertionPlugin } from "./insertion";
 import { stickersPlugin } from "./stickers";
 import { pageTemplatesPlugin } from "./page-templates";
+import { mathSymbolsPlugin } from "./math-symbols";
+import { calculatorPlugin } from "./calculator";
 import { PEN_PLUGIN_ID, referencePenPlugin } from "./reference-pen";
 import { RULER_PLUGIN_ID, referenceRulerPlugin } from "./reference-ruler";
 import { WATERMARK_PLUGIN_ID, referenceWatermarkPlugin } from "./reference-watermark";
@@ -67,6 +69,8 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     insertionPlugin(),
     stickersPlugin(),
     pageTemplatesPlugin(),
+    mathSymbolsPlugin(),
+    calculatorPlugin(),
     referencePenPlugin(),
     referenceRulerPlugin(),
     referenceWatermarkPlugin(),

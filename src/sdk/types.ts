@@ -167,14 +167,6 @@ export type Control =
       render: (mount: HostMount) => void;
     }
   | {
-      kind: "symbol-grid";
-      id: string;
-      label: string;
-      groups: readonly { label: string; symbols: readonly string[] }[];
-      place: (symbol: string, at: { x: number; y: number } | null) => void | Promise<void>;
-      practice: () => void | Promise<void>;
-    }
-  | {
       kind: "action";
       id: string;
       label: string;
@@ -623,6 +615,63 @@ export interface UiService {
   notice(message: string): void;
   /** Fill a radial pen-menu slot reserved for this plugin; `PermissionDenied` otherwise. */
   companionPalette(palette: CompanionPaletteContribution): Disposable;
+  /**
+   * Open a window floating over the notebook view: moved by its title bar,
+   * sized from its corner, kept inside the view, and closed by its cross.
+   * `render` draws its content into `mount.element`, before
+   * `floatingWindow` returns. The window closes when the handle is disposed,
+   * the view goes away or the plugin stops; `mount.onClose` cleanups run
+   * then, even after the plugin stopped. Needs the `ui` capability; a host
+   * without floating windows refuses with `Unsupported`.
+   */
+  floatingWindow(
+    view: ViewContext,
+    options: FloatingWindowOptions,
+    render: (mount: FloatingWindowMount) => void,
+  ): FloatingWindowHandle;
+}
+
+/** A floating window's frame. */
+export interface FloatingWindowOptions {
+  /**
+   * The window's class, `finenotes-x-…`, and the stem of its parts'
+   * classes (`-bar`, `-title`, `-button`, `-body`, `-grip`) for its styles.
+   */
+  className: string;
+  title: string;
+  /** The window's accessible name. */
+  label: string;
+  /** The close cross's label. */
+  closeLabel?: string;
+  /** Offer Minimise (to a pill a tap opens again). */
+  minimise?: boolean;
+  /** The smallest it may be sized to, px. */
+  min?: { w: number; h: number };
+  /** Where it opens the first time, for a view of `bounds`. */
+  firstPlace?: (bounds: { w: number; h: number }) => FloatingPlace;
+  /** Where it was left; null for {@link firstPlace}. */
+  place: () => FloatingPlace | null;
+  /** It moved, was resized or (un)minimised. */
+  savePlace: (place: FloatingPlace) => void;
+  /** One of the plugin's own toolbar items, shown active while the window is open. */
+  toolbarItem?: ContributionId;
+  /** The window closed, whatever closed it. */
+  closed?: () => void;
+}
+
+/** What a floating window lends its plugin: a mount, and the window's state. */
+export interface FloatingWindowMount extends HostMount {
+  /** Whether the window is folded to its pill. */
+  isMinimised(): boolean;
+  /** Whether `target` is inside the window (its bar included). */
+  contains(target: Node | null): boolean;
+}
+
+export interface FloatingWindowHandle extends Disposable {
+  /** False once the window closed. */
+  readonly isOpen: boolean;
+  /** Show it again where it was: out of its pill, with a small bump. */
+  raise(): void;
 }
 
 /** How a host dialog is shown. */
@@ -1092,6 +1141,7 @@ export interface ServiceMap {
   content: ContentService;
   preferences: PreferenceService;
   templates: TemplateService;
+  calculator: CalculatorService;
 }
 
 export type Capability = keyof ServiceMap;
@@ -1131,3 +1181,4 @@ export interface PluginDefinition {
 import type { AssistanceService, MenuRow, PickerService, PreviewChoice } from "./pickers";
 import type { ContentService, PreferenceService } from "./content";
 import type { TemplateService } from "./templates";
+import type { CalculatorService, FloatingPlace } from "./calculator";

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { agree, derivative, deriveSteps } from "../../../src/model/algebra/derive";
-import { type Expr, print } from "../../../src/model/algebra/expr";
-import { fromCalc } from "../../../src/model/algebra/convert";
-import { antiderivative, integrateSteps } from "../../../src/model/algebra/integrate";
+import { agree, derivative, deriveSteps } from "../../../../src/plugins/calculator/algebra/derive";
+import { type Expr, print } from "../../../../src/plugins/calculator/algebra/expr";
+import { fromCalc } from "../../../../src/plugins/calculator/algebra/convert";
+import {
+  antiderivative,
+  integrateSteps,
+} from "../../../../src/plugins/calculator/algebra/integrate";
 
 const read = (text: string): Expr => fromCalc(text);
 

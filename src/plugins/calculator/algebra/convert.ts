@@ -8,7 +8,12 @@
  * numbers as before.
  */
 
-import { type CalcNode, type CalcValue, isRational, parseExpression } from "../calculator";
+import {
+  type CalcNode,
+  type CalcValue,
+  isRational,
+  parseExpression,
+} from "../../../model/calculator";
 import {
   AlgebraError,
   E,

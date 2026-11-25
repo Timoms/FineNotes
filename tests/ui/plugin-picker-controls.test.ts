@@ -151,33 +151,4 @@ describe("SDK picker content controls", () => {
     expect(row.attrs["aria-checked"]).toBe("false");
     expect(ctx.close).not.toHaveBeenCalled();
   });
-
-  it("preserves symbol tap/drag and keyboard placement, cancels drags, and removes ghosts on deactivation", () => {
-    const place = vi.fn(),
-      practice = vi.fn();
-    const { root, ctx } = render({
-      kind: "symbol-grid",
-      id: "symbols",
-      label: "Symbols",
-      groups: [{ label: "Math", symbols: ["+"] }],
-      place,
-      practice,
-    });
-    const button = root.find("finenotes-x-math-symbol")!;
-    button.dispatch("click", { detail: 0 });
-    expect(place).toHaveBeenLastCalledWith("+", null);
-    button.dispatch("pointerdown", { pointerId: 1, button: 0, clientX: 10, clientY: 10 });
-    button.dispatch("pointermove", { pointerId: 1, clientX: 200, clientY: 100 });
-    button.dispatch("pointerup", { pointerId: 1, clientX: 200, clientY: 100 });
-    expect(place).toHaveBeenLastCalledWith("+", { x: 200, y: 100 });
-    button.dispatch("pointerdown", { pointerId: 2, button: 0, clientX: 10, clientY: 10 });
-    button.dispatch("pointercancel", { pointerId: 2 });
-    expect(place).toHaveBeenCalledTimes(2);
-    button.dispatch("pointerdown", { pointerId: 3, button: 0, clientX: 10, clientY: 10 });
-    expect(root.find("finenotes-x-math-symbol-ghost")).toBeDefined();
-    ctx.dispose();
-    expect(root.find("finenotes-x-math-symbol-ghost")).toBeUndefined();
-    root.find("finenotes-x-math-practice")!.dispatch("click");
-    expect(practice).toHaveBeenCalledOnce();
-  });
 });

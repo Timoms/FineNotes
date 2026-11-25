@@ -37,7 +37,6 @@ export interface PickerService {
     at: { x: number; y: number } | null,
   ): Promise<void>;
   practiceSymbols(view: ViewContext): Promise<void>;
-  openSymbolWindow(view: ViewContext): void;
 }
 
 /** Runs only the host's available, user-configured assistance actions. */

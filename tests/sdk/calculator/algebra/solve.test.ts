@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fromCalc } from "../../../src/model/algebra/convert";
-import { evaluate, print } from "../../../src/model/algebra/expr";
-import { numericRoots, solveEquation } from "../../../src/model/algebra/solve";
+import { fromCalc } from "../../../../src/plugins/calculator/algebra/convert";
+import { evaluate, print } from "../../../../src/plugins/calculator/algebra/expr";
+import { numericRoots, solveEquation } from "../../../../src/plugins/calculator/algebra/solve";
 
 function solve(text: string, angle: "deg" | "rad" = "rad") {
   const [l, r] = text.split("=");

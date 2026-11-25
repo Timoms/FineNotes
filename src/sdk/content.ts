@@ -1,3 +1,4 @@
+import type { CalculatorPreference } from "./calculator";
 import type { Disposable, Point, ViewContext } from "./types";
 
 // ---------------------------------------------------------------- content
@@ -109,6 +110,8 @@ export interface PreferenceMap {
   templateFolder: string;
   /** The template gallery index's address; empty is FineNotes' own gallery. Read only. */
   templateGalleryUrl: string;
+  /** The calculator's switches, every notebook's history and its windows' places. */
+  calculator: CalculatorPreference;
 }
 
 export type PreferenceKey = keyof PreferenceMap;

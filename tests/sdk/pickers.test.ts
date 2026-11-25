@@ -39,7 +39,6 @@ async function setup() {
     symbols: [{ label: "Math", symbols: ["+", "∑"] }],
     placeSymbol: vi.fn(async () => {}),
     practiceSymbols: vi.fn(async () => {}),
-    openSymbolWindow: vi.fn(),
   };
   const ai = {
     read: () => ({
@@ -132,7 +131,7 @@ function control<K extends Control["kind"]>(
 }
 
 describe("production picker plugins", () => {
-  it("preserves image/PDF sources, symbols and the movable window", async () => {
+  it("preserves image and PDF sources", async () => {
     const s = await setup();
     s.toolbar.get("insertion/pdf")!.run("v");
     const pdf = control(s.opened.at(-1)!.controls, "menu-list");
@@ -144,15 +143,7 @@ describe("production picker plugins", () => {
     expect(s.ports.insertImage).toHaveBeenLastCalledWith("v", false, "scan");
     expect(s.toolbar.get("insertion/stickers")).toBeUndefined();
     expect(s.toolbar.get("insertion/sticky-notes")).toBeUndefined();
-    s.toolbar.get("insertion/math-symbols")!.run("v");
-    const symbols = control(s.opened.at(-1)!.controls, "symbol-grid");
-    expect(symbols.groups).toEqual(s.ports.symbols);
-    await symbols.place("∑", { x: 120, y: 80 });
-    await symbols.practice();
-    await control(s.opened.at(-1)!.controls, "action").run();
-    expect(s.ports.placeSymbol).toHaveBeenCalledWith("v", "∑", { x: 120, y: 80 });
-    expect(s.ports.practiceSymbols).toHaveBeenCalledWith("v");
-    expect(s.ports.openSymbolWindow).toHaveBeenCalledWith("v");
+    expect(s.toolbar.get("insertion/math-symbols")).toBeUndefined();
     await s.host.disable("insertion");
     expect(s.toolbar.get("insertion/pdf")).toBeUndefined();
     expect(s.dispose).toHaveBeenCalled();

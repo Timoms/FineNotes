@@ -36,35 +36,6 @@ export function insertionPlugin(): PluginDefinition {
             },
           });
         }
-        ui.toolbar({
-          id: "insertion/math-symbols",
-          legacyToolbarId: "math-symbols",
-          label: "Math symbols",
-          icon: "sigma",
-          hideInPractice: true,
-          showCaret: false,
-          action: {
-            menu: (view) => [
-              {
-                kind: "symbol-grid",
-                id: "symbols",
-                label: "Math symbols",
-                groups: pickers.symbols(view),
-                place: (symbol, at) => pickers.placeSymbol(view, symbol, at),
-                practice: () => pickers.practiceSymbols(view),
-              },
-              {
-                kind: "action",
-                id: "pop-out",
-                label: "Pop out symbol table",
-                icon: "external-link",
-                presentation: "link",
-                closeOnRun: true,
-                run: () => pickers.openSymbolWindow(view),
-              },
-            ],
-          },
-        });
       },
     }),
   };

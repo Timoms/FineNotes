@@ -16,7 +16,6 @@ export interface PickerPorts {
   symbols: readonly { label: string; symbols: readonly string[] }[];
   placeSymbol(view: ViewHandle, symbol: string, at: { x: number; y: number } | null): Promise<void>;
   practiceSymbols(view: ViewHandle): Promise<void>;
-  openSymbolWindow(view: ViewHandle): void;
 }
 
 function current(session: PluginSession, view: ViewContext): void {
@@ -69,10 +68,6 @@ export function pickerProvider(ports: PickerPorts): (session: PluginSession) => 
       practiceSymbols: (view) => {
         check(view);
         return ports.practiceSymbols(view.id);
-      },
-      openSymbolWindow: (view) => {
-        check(view);
-        ports.openSymbolWindow(view.id);
       },
     };
   };

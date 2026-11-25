@@ -421,8 +421,6 @@ export interface ToolbarCallbacks {
   onLock?: () => void;
   onSmartClip?: () => void;
   onPaste?: () => void;
-  /** Open the calculator; `anchor` is the button. */
-  onCalculator?: (anchor: HTMLElement) => void;
   /** Show or hide the movable drawing ruler. */
   favoriteColors?: () => readonly string[];
   favoritePins?: () => unknown;
@@ -589,6 +587,7 @@ const PLUGIN_FOLD_RANK: Readonly<Record<string, number>> = {
   "add-page": FOLD_RANK.addPage,
   ai: FOLD_RANK.ai,
   "math-symbols": FOLD_RANK.mathSymbols,
+  calculator: FOLD_RANK.calculator,
   pdf: FOLD_RANK.pdf,
   image: FOLD_RANK.image,
   stickers: FOLD_RANK.image,
@@ -866,12 +865,6 @@ export class Toolbar {
       item(
         "search",
         this.foldButton(left, FOLD_RANK.search, "search", "Search this notebook", cb.onSearch),
-      ),
-    );
-    keep(
-      item(
-        "calculator",
-        this.foldButton(left, FOLD_RANK.calculator, "calculator", "Calculator", cb.onCalculator),
       ),
     );
     this.penMenuButton = item(
@@ -1872,12 +1865,6 @@ export class Toolbar {
 
   setActionActive(id: ToolbarItemId, active: boolean): void {
     const button = this.itemButtons?.get(id);
-    button?.toggleClass("is-active", active);
-    button?.setAttribute("aria-pressed", String(active));
-  }
-
-  setCalculatorActive(active: boolean): void {
-    const button = this.itemButtons.get("calculator");
     button?.toggleClass("is-active", active);
     button?.setAttribute("aria-pressed", String(active));
   }

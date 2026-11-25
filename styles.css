@@ -12547,6 +12547,11 @@ button.clickable-icon.finenotes-x-math-window-button {
   overflow: hidden;
 }
 
+/* The toolbar menu's symbol table: its rows sit straight in the menu. */
+.finenotes-x-math-symbol-menu {
+  display: contents;
+}
+
 .finenotes-x-math-symbols {
   flex: 1 1 auto;
   min-height: 0;

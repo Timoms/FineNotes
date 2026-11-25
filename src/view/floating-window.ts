@@ -1,9 +1,10 @@
 /**
  * A window floating over the notebook: a title bar to drag it by, buttons
  * on the bar (always a close cross), a corner to resize it from, and an
- * optional minimise to a pill. The graph window (`graph-window.ts`) and the
- * calculator (`calculator-popover.ts`) are both one, so they move, size and
- * stay inside the view the same way.
+ * optional minimise to a pill. The graph window (`graph-window.ts`) is one,
+ * and plugins open them through `ui.floatingWindow`
+ * (`ui/plugin-floating-window.ts`: the calculator, the math symbols), so
+ * they all move, size and stay inside the view the same way.
  *
  * - Its place (position, size, minimised) is the host's to keep; the frame
  *   reads it once, keeps it inside the view through a split view or a
@@ -27,9 +28,8 @@ import {
   defaultPlace,
 } from "../model/calculator-store";
 
-/** Every floating window's class, for bringing one over the others. */
-const FLOATING_WINDOWS =
-  ".finenotes-x-graph-window, .finenotes-x-calc-window, .finenotes-x-math-window";
+/** The class every floating window carries besides its own, for bringing one over the others. */
+const FLOATING_WINDOW = "finenotes-x-floating-window";
 
 export interface FloatingWindowButton {
   icon: string;
@@ -53,8 +53,8 @@ export interface FloatingWindowOptions {
   closeLabel?: string;
   /** The smallest it may be sized to. */
   min?: { w: number; h: number };
-  /** Where it opens the first time, for a view of `bounds`. */
-  firstPlace?: (bounds: { w: number; h: number }) => WindowPlace;
+  /** Where it opens the first time, for a view of `bounds` (undefined: the default place). */
+  firstPlace?: (bounds: { w: number; h: number }) => WindowPlace | undefined;
   place(): WindowPlace | null;
   savePlace(place: WindowPlace): void;
   /** The cross was pressed (the owner closes the window). */
@@ -74,7 +74,7 @@ export class FloatingWindow {
   constructor(private readonly options: FloatingWindowOptions) {
     const { cls } = options;
     this.min = options.min ?? WINDOW_MIN;
-    this.el = options.container.createDiv({ cls });
+    this.el = options.container.createDiv({ cls: `${cls} ${FLOATING_WINDOW}` });
     this.el.setAttribute("role", "dialog");
     this.el.setAttribute("aria-label", options.label);
     this.el.dataset.ignoreSwipe = "true";
@@ -113,7 +113,7 @@ export class FloatingWindow {
   /** Over the other floating windows of the view (the last one touched is on top). */
   bringToFront(): void {
     const { container } = this.options;
-    for (const other of Array.from(container.querySelectorAll(FLOATING_WINDOWS))) {
+    for (const other of Array.from(container.querySelectorAll(`.${FLOATING_WINDOW}`))) {
       if (other !== this.el) other.removeClass("is-front");
     }
     this.el.addClass("is-front");
