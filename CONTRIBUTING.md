@@ -35,8 +35,10 @@ npm run build        # production build
 
 To try your build in a vault:
 
-1. Put the plugin folder's path (`<vault>/.obsidian/plugins/finenotes-x`) in a
-   `.deploy-target` file at the repo root. The file is gitignored.
+1. Use a dedicated test vault with disposable notebooks. Put the plugin
+   folder's path (`<vault>/.obsidian/plugins/finenotes-x`) in a `.deploy-target`
+   file at the repo root. The file is gitignored. Check `OBSIDIAN_PLUGIN_DIR`
+   too: it overrides that file. Verify the resolved destination before building.
 2. Build: every build is then copied into that folder. `npm run deploy`
    re-copies the last build; it refuses a `main.js` older than `src/`, and
    warns when the folder is not named after the plugin id.
@@ -127,17 +129,30 @@ request) so two people do not build the same thing.
 
 Releases are cut by the maintainer, following [RELEASE.md](RELEASE.md).
 
-## Tool UI: Intelligent Strip
+## Tool UI: attached expansions
 
-All new drawing tools must render their options in the attached right Intelligent
-Strip (`Toolbar.buildOptions`). Reuse the existing tool renderers and route deeper
-settings through `Toolbar.openPopover`, which now shows an inline detail view
-with Back navigation. Do not create new floating toolbar popouts. Tool-owned
-components use `Toolbar.openIntelligentTool` and must supply cleanup so switching
-toolkits removes listeners and observers. The main menu strip selects tools;
-the Intelligent Strip owns their settings. Keep its glass styling and theme
-contrast consistent, including the fixed black/white theme-ink swatch.
+Plugins define their options through the public
+[Plugin SDK](docs/architecture/PLUGIN_SDK_SPEC.md); FineNotes owns rendering,
+placement, focus, dismissal and cleanup. Reuse the shared `ToolbarExpansion`
+instead of introducing another popup system or restoring the removed Intelligent
+Strip APIs.
 
-The Intelligent Strip is attached beside the main menu strip (centered below it outside fullscreen). Keep one shared width and use the active tool icon for collapse; do not introduce left-edge or separately floating tool settings. Back controls use accessible arrow icons.
+An expansion belongs to its actual invoking control, including grouped,
+overflow and page/sidebar controls. Keep the control and panel visually joined
+without moving neighbouring toolbar items. Expand upward when there is not
+enough room below, or sideways from vertical rails. Constrain the panel to the
+available viewport and scroll its content rather than clipping it. Nested
+options unfold inline beneath their control, without a Back button. Preserve
+the production controls, saved settings, theme contrast and theme-ink swatch.
+
+For visual changes, unit tests are necessary but not visual acceptance. Verify
+the loaded plugin folder and artifact hashes, reload the plugin, and inspect
+the actual Obsidian DOM, computed styles and rendered screenshots. On versions
+with the developer CLI, check `obsidian help` for `dev:dom`, `dev:css`,
+`dev:errors`, `dev:cdp` and `dev:screenshot`; do not assume they are available.
+An offscreen Electron window can return a stale screenshot: confirm that the
+capture shows the currently open menu before accepting it. Retain screenshots,
+geometry, test commands and results, and distinguish desktop checks from
+unverified touch, stylus and mobile-keyboard behaviour.
 
 Pencil hover must never draw or change tool state by itself. Tool previews dwell for 500 ms; commit only on interaction, dispose timers on exit/unload, and keep all controls tappable without hover.
