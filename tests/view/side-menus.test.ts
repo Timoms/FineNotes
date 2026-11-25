@@ -100,6 +100,7 @@ describe("custom submenu actions", () => {
         },
       ),
       setToolbarItems: vi.fn(),
+      closeAllExpansions: vi.fn(),
       syncActive: vi.fn(),
     });
     toolbar.buildPluginItems();
@@ -110,6 +111,7 @@ describe("custom submenu actions", () => {
     expect(toolbar.pluginActionAnchor).toBeNull();
     items = [];
     toolbar.refreshPluginItems();
+    expect(toolbar.closeAllExpansions).toHaveBeenCalledOnce();
     expect(button.remove).toHaveBeenCalledOnce();
     expect(toolbar.itemButtons.has("bookmark-page")).toBe(false);
     expect(toolbar.foldable).toHaveLength(0);

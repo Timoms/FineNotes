@@ -38,6 +38,8 @@ export interface ToolPorts {
   openOptions(options: {
     view: ViewHandle;
     anchor: ContributionId;
+    /** A sidebar or other host control invoking the contribution. Never exposed to plugins. */
+    invoker?: HTMLElement;
     title: string;
     controls: readonly Control[];
     guard: GuardedCall;

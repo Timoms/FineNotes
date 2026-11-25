@@ -167,6 +167,26 @@ Text menus intentionally attach to their invoking item/control, replacing the
 old detached pill presentation. The toolbar still supplies shared anchoring,
 viewport/keyboard fitting, dismissal and focus restoration.
 
+The `pickers` capability supplies current/recent template choices and opaque
+page targets, cover design/colour choices, sticker collections/favourites,
+sticky-note insertion, image/PDF sources and symbol insertion/practice/pop-out.
+Host-produced previews preserve the complete private backdrop, including
+custom paper properties, without exposing editable notebook objects to plugins.
+Every edit rechecks the current view/document and host protection rules; a
+sticker file read cannot insert into a replacement notebook. File and camera
+requests remain synchronous inside the source-selection gesture.
+The separate `assistance` capability returns the configured action availability
+and reasons and rechecks them before execution or word-check toggling.
+
+Shared `preview-choices`, `swatches`, `menu-list`, `sticker-picker`,
+`sticky-note-picker` and `symbol-grid` controls draw content only. Plugins own
+definitions; the expansion owns anchoring, nesting, fitting and dismissal.
+`ui.openToolbarMenu` supports dynamic plugin actions without private DOM access;
+IDs remain plugin-owned and open menus are scoped resources.
+Page action contributions accept exactly one of `run` and `menu`. Menu actions
+use their actual invoking control; the `add-page` slot serves the sidebar's
+last-page tile without duplicating that entry in its action list.
+
 Proposed TypeScript contracts, not implemented declarations. Draft SDK version
 `0.1.0`; do not advertise API stability until reference contract tests pass.
 The examples below are interface sketches, not compiled prototypes.

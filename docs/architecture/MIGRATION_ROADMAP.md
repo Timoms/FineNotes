@@ -11,8 +11,8 @@ custom and page-thumbnail actions use their invoking control. The thumbnail
 action menu now uses the shared host expansion instead of the native menu.
 Legacy strip code and the wider M4.5 parity gates remain in place.
 
-M4.5b is not yet complete. External pickers still depend on view-owned definitions
-and legacy strip presentation; these remain to migrate before the M4.5c removal gate.
+M4.5b consumer implementation is complete; its final quality gates and consumer
+audit are recorded below before the M4.5c removal gate.
 The current-page bookmark action in More and the sidebar bookmark entry and
 ribbon are SDK-backed and use an undoable document operation. Current-page
 and sidebar copy-link actions also use the SDK and work in protected notebooks.
@@ -44,6 +44,16 @@ shutdown. Formatting stays open for repeated changes and refreshes the same
 invoking control. Text-box target updates refresh SDK menus without rebuilding
 or blurring the editor. Options now expand from their owning item rather than
 the old detached text pill; no notebook codec or stored content changes.
+The assistance, insertion and page-template plugins now own the remaining
+external menu definitions: AI sections and switches, image/PDF sources,
+stickers/favourites, sticky-note type/colour/opacity, symbols and practice,
+page insertion positions/current/recent templates, and cover designs/colours.
+The full template dialog, attachment pipeline and undoable page/cover commands
+remain host-controlled. Sidebar menus resolve their actual invoking action,
+including the last-page tile. Symbol content is integrated; an explicit pop-out
+retains the movable/minimisable symbol window and its saved placement.
+No production caller uses the legacy strip's external-content entry points.
+Dormant popup classes, strip shell and shared CSS names remain for M4.5c.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

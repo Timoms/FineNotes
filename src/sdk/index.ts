@@ -7,3 +7,4 @@ export type * from "./types";
 export { PluginHostError, isPluginHostError } from "./errors";
 export { SDK_VERSION, satisfiesRange } from "./version";
 export { isContributionIdOf, checkContributionId } from "./ids";
+export type * from "./pickers";

@@ -182,6 +182,8 @@ import { eraserProvider } from "./plugin-host/eraser";
 import { penProvider } from "./plugin-host/pen";
 import { shapeProvider } from "./plugin-host/shape";
 import { textProvider } from "./plugin-host/text";
+import { assistanceProvider, pickerProvider } from "./plugin-host/pickers";
+import { MATH_SYMBOL_GROUPS } from "./model/math-symbols";
 import { PageActionRegistry } from "./plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { LayerRegistry } from "./plugin-host/layers";
@@ -282,6 +284,7 @@ export default class GoodObsidianPlugin extends Plugin {
     (message) => new Notice(message),
     (view, epoch, index, section) =>
       this.pluginViews.get(view)?.pluginSectionAt(view, epoch, index, section) ?? null,
+    (options) => this.openPluginOptions(options),
   );
   private readonly openPluginOptions: ToolPorts["openOptions"] = (options) => {
     const view = this.pluginViews.get(options.view);
@@ -608,9 +611,40 @@ export default class GoodObsidianPlugin extends Plugin {
    * into FineNotes; nothing is discovered in or loaded from the vault.
    */
   private async startPlugins(): Promise<void> {
+    const requireView = (id: ViewHandle): InkView => {
+      const view = this.pluginViews.get(id);
+      if (!view) throw new Error("The notebook view no longer exists");
+      return view;
+    };
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        pickers: pickerProvider({
+          ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
+          templates: (view, epoch, page) =>
+            requireView(view).pluginTemplateChoices(view, epoch, page),
+          cover: (view, epoch, page) => requireView(view).pluginCoverChoices(view, epoch, page),
+          changeTemplate: (view, epoch, page) =>
+            requireView(view).changePluginTemplate(view, epoch, page),
+          stickers: (view) => requireView(view).pluginStickerState(),
+          insertSticker: (view, choice) => requireView(view).insertPluginSticker(choice),
+          saveStickerFavorites: (view, ids) => requireView(view).savePluginStickerFavorites(ids),
+          insertStickyNote: (view, type, color, opacity) =>
+            requireView(view).insertPluginStickyNote(type, color, opacity),
+          imageSources: (view, pdf) => requireView(view).pluginImageSources(pdf),
+          insertImage: (view, pdf, id) => requireView(view).insertPluginImage(pdf, id),
+          symbols: MATH_SYMBOL_GROUPS,
+          placeSymbol: (view, symbol, at) => requireView(view).insertMathSymbol(symbol, at),
+          practiceSymbols: async () => {
+            await this.createPracticeFile(SYMBOL_PRACTICE_SET);
+          },
+          openSymbolWindow: (view) => requireView(view).togglePluginSymbolWindow(),
+        }),
+        assistance: assistanceProvider({
+          read: (view) => this.pluginViews.get(view)?.readPluginAssistance() ?? null,
+          run: (view, id) => requireView(view).runPluginAssistance(id),
+          toggle: (view, id, on) => requireView(view).togglePluginAssistance(id, on),
+        }),
         commands: this.pluginCommands.provider,
         document: documentProvider({
           currentPage: (view, epoch) =>

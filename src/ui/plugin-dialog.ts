@@ -25,6 +25,7 @@ import {
   renderPreviewSize,
   renderTextMenuTrigger,
 } from "./plugin-text-controls";
+import { renderPickerControl } from "./plugin-picker-controls";
 
 type ChoiceGraphic = Extract<Control, { kind: "choice-cards" }>["choices"][number]["graphic"];
 
@@ -94,6 +95,7 @@ export function obsidianDialogs(app: App, owner: Component): DialogPort {
 }
 
 interface RenderContext {
+  overlayHost?: HTMLElement;
   app: App;
   owner: Component;
   guard: GuardedCall;
@@ -116,6 +118,14 @@ export function renderControls(
 function renderControl(parent: HTMLElement, control: Control, context: RenderContext): void {
   const { guard } = context;
   switch (control.kind) {
+    case "preview-choices":
+    case "swatches":
+    case "menu-list":
+    case "sticker-picker":
+    case "sticky-note-picker":
+    case "symbol-grid":
+      renderPickerControl(parent, control, context);
+      return;
     case "markdown": {
       const body = parent.createDiv({ cls: "finenotes-x-plugin-markdown" });
       void MarkdownRenderer.render(context.app, control.markdown, body, "", context.owner);

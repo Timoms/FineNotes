@@ -18,7 +18,7 @@
 
 import { SetFurniture, furnitureText } from "../model/furniture";
 import { SetPageTab, nextTabColor } from "../model/page-tabs";
-import { StickerPicker, SAVED_STICKERS_COLLECTION } from "./sticker-modal";
+import { SAVED_STICKERS_COLLECTION } from "./sticker-modal";
 import { STICKERS, stickerFileName, stickerFolderOf, stickerSvg } from "../model/stickers";
 import {
   STICKY_NOTE_COLORS,
@@ -26,7 +26,7 @@ import {
   stickyNoteFileName,
   stickyNoteSvg,
 } from "../model/sticky-notes";
-import { StickyNotePicker } from "./sticky-note-picker";
+import type { AssistanceSnapshot, CoverChoices, StickerSelection, TemplateChoices } from "../sdk";
 import { readShapeToolStyle } from "../model/shape-style";
 import { notebookKeyScope } from "./notebook-keys";
 import { rememberWheelColor } from "../model/color-wheel";
@@ -160,19 +160,13 @@ import {
   saveImageAttachment,
 } from "./image-import";
 import { copyPictureToSystemClipboard } from "./picture-clipboard";
-import {
-  ImageMenuPopover,
-  type ImageMenuContext,
-  type InsertImageOptions,
-  imageMenuEntries,
-} from "./image-menu";
+import { type ImageMenuContext, type InsertImageOptions, imageMenuEntries } from "./image-menu";
 import { isImagePath, mimeForExtension, normalizeMime } from "../canvas/image-raster";
 import { newImageElement, placeImageBox } from "../model/images";
 import type { ImageElement, PageSection } from "../model/document";
 import { ScanSheet } from "./scan-sheet";
 import type { ScanItem } from "./scan-io";
 import { type SavedItem, buildScanInsert, scanFileName } from "../model/scan-commands";
-import { AiMenuPopover } from "./ai-menu";
 import {
   type CalculatorHost,
   CalculatorPopover,
@@ -288,7 +282,15 @@ import type { WordPopover } from "./word-popover";
 import { nextDeviceStep } from "../recognition/device-reading";
 import type { LinkableNote } from "../search/link-choices";
 import { type PageGeometry, type SyntheticBackdrop, isCoverRuling } from "../model/document";
-import { paperTemplateFor, parseRecent, pushRecent } from "../model/templates";
+import {
+  COVER_COLORS,
+  COVER_SECTIONS,
+  paperLabel,
+  paperTemplateFor,
+  parseRecent,
+  popoverTemplates,
+  pushRecent,
+} from "../model/templates";
 import { SetSingle, changeCover } from "../model/notebook-commands";
 import { resolveAttachmentFolder } from "../model/attachment-folders";
 import { relinkDocument } from "../model/moved-files";
@@ -324,8 +326,7 @@ import { ContentsTitleModal } from "./contents-title-modal";
 import { TaskModal } from "./task-modal";
 import { sanitizeTextStyle, textStyleOf } from "../model/text-style";
 import { DEFAULT_SHAPE_COLOR, parseHexColor, recentColorsOf } from "../model/colors";
-import { AddPagePopover, TemplatePickerModal } from "./template-picker";
-import { CoverPopover } from "./cover-picker";
+import { paintTemplatePreview, TemplatePickerModal } from "./template-picker";
 import { type PaperTheme, paperTheme } from "../canvas/backdrop";
 import { lassoFilterOf, lassoModeOf } from "../canvas/lasso";
 import { eraserFilterOf } from "../ink/stroke-eraser";
@@ -528,9 +529,6 @@ export class InkView extends TextFileView {
   /** The ⋯ panel, while open. */
   /** The keyboard shortcuts pop-up, while it shows. */
   private shortcuts: ShortcutsModal | null = null;
-  private addPagePopover: { popover: AddPagePopover; anchor: HTMLElement } | null = null;
-  private coverPopover: { popover: CoverPopover; anchor: HTMLElement } | null = null;
-  private aiMenu: AiMenuPopover | null = null;
   private calculator: CalculatorPopover | null = null;
   private mathSymbols: MathSymbolPopover | null = null;
   private mathSymbolPlace: WindowPlace | null = null;
@@ -587,7 +585,6 @@ export class InkView extends TextFileView {
   private chatPanel: AskChatPanel | null = null;
   /** The page sidebar was shut when a pinch opened the overview: shut it again after. */
   private sidebarForOverview = false;
-  private imageMenu: { popover: ImageMenuPopover; anchor: HTMLElement } | null = null;
   /** Recording, replay and audio transcription (0.5); see note-audio.ts. */
   private audio: NoteAudio | null = null;
   /** The current tool, colour, size and so on, shared with the toolbar and the surface. */
@@ -1114,6 +1111,11 @@ export class InkView extends TextFileView {
       canBookmark: true,
       tabbed: page.tab !== undefined,
       canTab: this.surface?.document.single !== true && !this.isPractice,
+      canAdd: this.surface?.document.single !== true && !this.isPractice,
+      canChangeTemplate:
+        !this.isPractice && (page.backdrop.kind === "pdf" || !isCoverRuling(page.backdrop.kind)),
+      canChangeCover:
+        !this.isPractice && page.backdrop.kind !== "pdf" && isCoverRuling(page.backdrop.kind),
     };
   }
 
@@ -1356,6 +1358,7 @@ export class InkView extends TextFileView {
   /** A plugin tool's options, in a popover under its toolbar item. */
   openPluginOptions(options: {
     anchor: string;
+    invoker?: HTMLElement;
     title: string;
     controls: readonly Control[];
     guard: GuardedCall;
@@ -1372,6 +1375,7 @@ export class InkView extends TextFileView {
     };
     const render = (body: HTMLElement, controls: readonly Control[], owner: Component): void => {
       renderControls(body, controls, {
+        overlayHost: this.contentEl,
         app: this.app,
         owner,
         guard: options.guard,
@@ -1411,10 +1415,13 @@ export class InkView extends TextFileView {
     });
     let body: HTMLElement | null = null;
     try {
-      body = toolbar.openPluginPopover(options.anchor, options.title, () => {
+      const closed = (): void => {
         owner.unload();
         options.closed();
-      });
+      };
+      body = options.invoker
+        ? toolbar.openPluginSubmenu(options.anchor, options.invoker, options.title, closed)
+        : toolbar.openPluginPopover(options.anchor, options.title, closed);
       if (!body) {
         owner.unload();
         options.closed();
@@ -1564,14 +1571,6 @@ export class InkView extends TextFileView {
     this.sidebar = null;
     this.shortcuts?.close();
     this.shortcuts = null;
-    this.addPagePopover?.popover.close();
-    this.addPagePopover = null;
-    this.coverPopover?.popover.close();
-    this.coverPopover = null;
-    this.imageMenu?.popover.close();
-    this.imageMenu = null;
-    this.aiMenu?.close();
-    this.aiMenu = null;
     this.calculator?.close();
     this.calculator = null;
     this.mathSymbols?.close();
@@ -1984,17 +1983,8 @@ export class InkView extends TextFileView {
 
   // --- AI menu --------------------------------------------------------------
 
-  /** Open the AI menu on `anchor`; a second tap on the same button closes it. */
-  private openAiMenu(anchor: HTMLElement): void {
-    const open = this.aiMenu;
-    this.aiMenu = null;
-    if (open?.isOpen) {
-      open.close();
-      if (open.anchorEl === anchor) {
-        this.toolbar?.closeIntelligentTool("ai");
-        return;
-      }
-    }
+  readPluginAssistance(): AssistanceSnapshot | null {
+    if (!this.surface) return null;
     const doc = this.doc;
     const items = buildAiMenu({
       setup: this.plugin.aiSetup(),
@@ -2004,24 +1994,18 @@ export class InkView extends TextFileView {
       device: this.deviceReading(),
       transcribing: this.plugin.speech.running?.percent,
     });
-    const setup = this.plugin.aiSetup();
-    const container = this.toolbar?.openIntelligentTool("ai", "AI", anchor, () => {
-      this.aiMenu?.close();
-      this.aiMenu = null;
-    });
-    this.aiMenu = new AiMenuPopover(
-      anchor,
-      items,
-      (id) => {
-        this.toolbar?.closeIntelligentTool("ai");
-        this.aiActions()[id]?.();
-      },
-      aiKeyFolded(setup),
-      (id, on) => {
-        if (id === "check-words") void this.plugin.setWordChecking(on);
-      },
-      container,
-    );
+    return { items, keyFolded: aiKeyFolded(this.plugin.aiSetup()) };
+  }
+
+  runPluginAssistance(id: string): void {
+    const action = this.aiActions()[id];
+    if (!action) throw new Error("Unknown assistance action");
+    action();
+  }
+
+  async togglePluginAssistance(id: string, on: boolean): Promise<void> {
+    if (id !== "check-words") throw new Error("Unknown assistance switch");
+    await this.plugin.setWordChecking(on);
   }
 
   /**
@@ -2038,21 +2022,15 @@ export class InkView extends TextFileView {
     this.calculator = new CalculatorPopover(this.contentEl, this.calculatorHost());
   }
 
-  /** Toggle the movable table of handwritten symbols beside the calculator. */
-  private toggleMathSymbols(anchor: HTMLElement): void {
+  /** The optional movable symbol window; its toolbar menu uses the shared expansion. */
+  togglePluginSymbolWindow(): void {
     const open = this.mathSymbols;
     this.mathSymbols = null;
     if (open?.isOpen) {
       open.close();
-      this.toolbar?.closeIntelligentTool("math-symbols");
       return;
     }
-    const container =
-      this.toolbar?.openIntelligentTool("math-symbols", "Math symbols", anchor, () => {
-        this.mathSymbols?.close();
-        this.mathSymbols = null;
-      }) ?? this.contentEl;
-    this.mathSymbols = new MathSymbolPopover(container, {
+    this.mathSymbols = new MathSymbolPopover(this.contentEl, {
       onOpenChange: (open) => this.toolbar?.setActionActive("math-symbols", open),
       place: (symbol, at) => void this.insertMathSymbol(symbol, at),
       practice: () => void this.plugin.createPracticeFile(SYMBOL_PRACTICE_SET),
@@ -2062,10 +2040,7 @@ export class InkView extends TextFileView {
   }
 
   /** Insert a palette glyph at its drop point, preferring the writer's practice sample. */
-  private async insertMathSymbol(
-    symbol: string,
-    at: { x: number; y: number } | null,
-  ): Promise<void> {
+  async insertMathSymbol(symbol: string, at: { x: number; y: number } | null): Promise<void> {
     const surface = this.surface;
     if (!surface || this.isProtected()) return;
     const dropped = at ? surface.pagePointAtClient(at.x, at.y) : null;
@@ -3304,7 +3279,6 @@ export class InkView extends TextFileView {
         onUndo: () => this.surface?.undo(),
         onRedo: () => this.surface?.redo(),
         onClear: () => this.clearPage(),
-        onAddPage: (anchor) => this.openAddPage(anchor, this.surface?.currentPage ?? 0, "after"),
         onPenTypeChange: () => {
           this.toolbar?.syncActive();
           this.surface?.refreshPenCursor();
@@ -3343,13 +3317,7 @@ export class InkView extends TextFileView {
         },
         onSmartClip: () => this.surface?.startSmartClip(),
         onPaste: () => this.surface?.pasteFromClipboard(),
-        onStickers: (anchor) => this.openStickerMenu(anchor),
-        onStickyNotes: (anchor) => this.openStickyNoteMenu(anchor),
-        onInsertImage: (anchor) => this.openImageMenu(anchor),
-        onInsertPdf: (anchor) => this.openImageMenu(anchor, true),
-        onAi: (anchor) => this.openAiMenu(anchor),
         onCalculator: () => this.toggleCalculator(),
-        onMathSymbols: (anchor) => this.toggleMathSymbols(anchor),
         favoriteColors: () => this.settings.recentPenColors ?? this.settings.recentColors,
         favoritePins: () => this.settings.colorWheelPins,
         onFavoritePins: (pins) => {
@@ -3446,14 +3414,18 @@ export class InkView extends TextFileView {
         // A tapped thumbnail glides to its page, as GoodNotes does; from the
         // overview, which covered the page, it is simply there.
         onSelectPage: (index, fromOverview) => this.surface?.goToPage(index, !fromOverview),
-        onPageAction: (action, index, anchor) => this.pageAction(action, index, anchor),
+        onPageAction: (action, index) => this.pageAction(action, index),
         pageActions: (index) => this.plugin.pluginPageActions.items(this.pluginView, index),
         sectionActions: (index, section) =>
           this.plugin.pluginPageActions.sectionItems(this.pluginView, index, section),
         onPageMenu: (anchor, entries) => this.toolbar?.openActionMenu(anchor, entries),
         onSelectSection: (index, section, fromOverview) =>
           this.surface?.goToPagePoint(index, section.y, !fromOverview),
-        onAddPage: (anchor) => this.openAddPage(anchor, this.doc.pages.length - 1, "last"),
+        onAddPage: (anchor) =>
+          this.plugin.pluginPageActions
+            .items(this.pluginView, this.doc.pages.length - 1)
+            .find((action) => action.slot === "add-page")
+            ?.run(anchor),
         onClose: () => {
           if (this.sidebar?.isOpen) this.toggleSidebar();
         },
@@ -4356,10 +4328,7 @@ export class InkView extends TextFileView {
     // A practice file has the pen and the eraser, and nothing else.
     this.toolbar?.setPractice(practice);
     this.surface?.setPractice(practice ? deviceKind() : null);
-    if (single || practice) {
-      this.addPagePopover?.popover.close();
-      this.addPagePopover = null;
-    }
+    if (single || practice) this.toolbar?.closePluginPopover("page-templates/button");
   }
 
   /** A practice file says no to anything but writing; true when it did. */
@@ -4872,7 +4841,7 @@ export class InkView extends TextFileView {
    * One entry of a thumbnail's "…" menu. Each is a single undoable command on
    * the surface's stack, like every other edit.
    */
-  private pageAction(action: PageAction, index: number, anchor: HTMLElement): void {
+  private pageAction(action: PageAction, index: number): void {
     if (this.isProtected()) return;
     const surface = this.surface;
     if (!surface) return;
@@ -4880,15 +4849,8 @@ export class InkView extends TextFileView {
     const page = doc.pages[index];
     if (!page) return;
     switch (action) {
-      case "add-before":
-      case "add-after":
-        this.openAddPage(anchor, index, action === "add-before" ? "before" : "after");
-        return;
       case "change-template":
         this.openTemplatePicker("change", index, "after");
-        return;
-      case "change-cover":
-        this.openCoverPicker(anchor, index);
         return;
       case "convert-to-notebook":
         this.convertToNotebook();
@@ -5162,22 +5124,10 @@ export class InkView extends TextFileView {
     return true;
   }
 
-  private runStripAction(id: MoreActionId, anchor: HTMLElement): void {
+  private runStripAction(id: MoreActionId, _anchor: HTMLElement): void {
     const surface = this.surface;
     if (!surface || !this.stripActionEnabled(id)) return;
     const index = surface.currentPage;
-    const page = surface.document.pages[index];
-    const actions: Partial<Record<MoreActionId, PageAction>> = {
-      "page-template":
-        page.backdrop.kind !== "pdf" && isCoverRuling(page.backdrop.kind)
-          ? "change-cover"
-          : "change-template",
-    };
-    const action = actions[id];
-    if (action) {
-      this.pageAction(action, index, anchor);
-      return;
-    }
     switch (id) {
       case "save-template":
         void this.savePageAsTemplate(index);
@@ -5277,44 +5227,51 @@ export class InkView extends TextFileView {
    * Open GoodNotes' "Add Page" popover on `anchor`, for page `ref`. A second
    * tap on the same control closes it.
    */
-  private openAddPage(anchor: HTMLElement, ref: number, position: InsertPosition): void {
-    const open = this.addPagePopover;
-    this.addPagePopover = null;
-    if (open?.popover.isOpen) {
-      open.popover.close();
-      if (open.anchor === anchor) {
-        this.toolbar?.closeIntelligentTool("add-page");
-        return;
-      }
-    }
-    if (this.isProtected() || this.refuseSinglePage()) return;
-    const at = Math.max(0, Math.min(this.doc.pages.length - 1, ref));
-    const page = this.doc.pages[at];
-    if (!page) return;
-    const container = this.toolbar?.openIntelligentTool("add-page", "Add page", anchor, () => {
-      this.addPagePopover?.popover.close();
-      this.addPagePopover = null;
-    });
-    const popover = new AddPagePopover(
-      anchor,
-      {
-        // A cover is not paper: next to one, offer the notebook's paper.
-        current: paperTemplateFor(this.doc.pages, at),
-        geometry: page.geometry,
-        recent: this.loadRecentTemplates(),
-        position,
-        onPick: (backdrop, at) => {
-          this.toolbar?.closeIntelligentTool("add-page");
-          this.addTemplatePage(backdrop, page.geometry, at, ref);
-        },
-        onMore: (at) => {
-          this.toolbar?.closeIntelligentTool("add-page");
-          this.openTemplatePicker("add", ref, at);
-        },
+  pluginPickersReady(): boolean {
+    return this.surface !== null && this.file !== null;
+  }
+
+  changePluginTemplate(view: string, epoch: number, id: string): void {
+    const index = this.pluginPageIndex(view, epoch, id);
+    if (index < 0) throw new Error("The template target page is no longer available");
+    this.openTemplatePicker("change", index, "after");
+  }
+
+  private pluginPreview(
+    backdrop: SyntheticBackdrop,
+    geometry: PageGeometry,
+    width: number,
+  ): string {
+    const canvas = createEl("canvas");
+    paintTemplatePreview(canvas, backdrop, geometry, width);
+    return canvas.toDataURL();
+  }
+
+  pluginTemplateChoices(view: string, epoch: number, id: string): TemplateChoices {
+    const doc = this.doc;
+    const index = this.pluginPageIndex(view, epoch, id);
+    const page = doc.pages[index];
+    if (!page || doc.single || this.isPractice) throw new Error("This page cannot add pages");
+    const cards = popoverTemplates(paperTemplateFor(doc.pages, index), this.loadRecentTemplates());
+    const resolve = (): number => {
+      const current = this.doc === doc ? doc.pages.indexOf(page) : -1;
+      if (current < 0) throw new Error("The template target page is no longer available");
+      return current;
+    };
+    return {
+      choices: cards.map((card, i) => ({
+        id: String(i),
+        label: card.label,
+        description: paperLabel(card.backdrop),
+        image: this.pluginPreview(card.backdrop, page.geometry, 64),
+      })),
+      add: (choice, position) => {
+        const card = cards[Number(choice)];
+        if (!card || String(Number(choice)) !== choice) throw new Error("Unknown template");
+        this.addTemplatePage(card.backdrop, page.geometry, position, resolve());
       },
-      container,
-    );
-    this.addPagePopover = { popover, anchor };
+      more: (position) => this.openTemplatePicker("add", resolve(), position),
+    };
   }
 
   /** The full template picker, to add a page or to change page `ref`'s template. */
@@ -5503,43 +5460,62 @@ export class InkView extends TextFileView {
    * (the backdrop through `SetBackdrop`, the title recoloured to match). A
    * second tap on the same button closes it.
    */
-  private openCoverPicker(anchor: HTMLElement, index: number): void {
-    const open = this.coverPopover;
-    this.coverPopover = null;
-    if (open?.popover.isOpen) {
-      open.popover.close();
-      if (open.anchor === anchor) {
-        this.toolbar?.closeIntelligentTool("cover");
-        return;
-      }
-    }
-    if (this.isProtected()) return;
+  pluginCoverChoices(view: string, epoch: number, id: string): CoverChoices {
+    const doc = this.doc;
+    const index = this.pluginPageIndex(view, epoch, id);
     const page = this.doc.pages[index];
-    if (!page || page.backdrop.kind === "pdf" || !isCoverRuling(page.backdrop.kind)) return;
-    const container = this.toolbar?.openIntelligentTool("cover", "Change cover", anchor, () => {
-      this.coverPopover?.popover.close();
-      this.coverPopover = null;
-    });
-    const popover = new CoverPopover(
-      anchor,
-      {
-        backdrop: page.backdrop,
-        geometry: page.geometry,
-        onPick: (backdrop) => {
-          if (!this.surface || this.isProtected()) return;
-          const now = page.backdrop;
-          const same =
-            now.kind !== "pdf" &&
-            now.kind === backdrop.kind &&
-            now.paperColor === backdrop.paperColor;
-          if (same) return;
-          const command = changeCover(page, backdrop);
-          if (command) this.surface.applyCommand(command);
-        },
+    const check = (): SyntheticBackdrop => {
+      if (
+        !page ||
+        this.doc !== doc ||
+        !doc.pages.includes(page) ||
+        page.backdrop.kind === "pdf" ||
+        !isCoverRuling(page.backdrop.kind)
+      )
+        throw new Error("The cover page is no longer available");
+      return page.backdrop;
+    };
+    check();
+    const previews = new Map<string, string>();
+    return {
+      read: () => {
+        const backdrop = check();
+        const color = backdrop.paperColor ?? COVER_COLORS[0].color;
+        return {
+          selected: backdrop.kind,
+          color,
+          colors: COVER_COLORS.map((choice) => ({ label: choice.label, color: choice.color })),
+          choices: COVER_SECTIONS.flatMap((section) =>
+            section.templates.map((template) => {
+              const key = `${template.ruling}/${color}/${page.geometry.width}/${page.geometry.height}`;
+              let image = previews.get(key);
+              if (!image) {
+                image = this.pluginPreview(
+                  { kind: template.ruling, paperColor: color },
+                  page.geometry,
+                  56,
+                );
+                previews.set(key, image);
+              }
+              return {
+                id: template.ruling,
+                label: template.name.replace(/ cover$/, ""),
+                group: section.title,
+                image,
+              };
+            }),
+          ),
+        };
       },
-      container,
-    );
-    this.coverPopover = { popover, anchor };
+      change: (design, color) => {
+        const now = check();
+        if (!this.surface || this.isProtected()) return;
+        if (!isCoverRuling(design)) throw new Error("Unknown cover design");
+        if (now.kind === design && now.paperColor === color) return;
+        const command = changeCover(page, { kind: design, paperColor: color });
+        if (command) this.surface.applyCommand(command);
+      },
+    };
   }
 
   private addTemplatePage(
@@ -5566,78 +5542,57 @@ export class InkView extends TextFileView {
    * it. Entries come from `imageMenuEntries()`, so a feature that registered
    * one (see image-menu.ts) appears here without this view knowing of it.
    */
-  private openStickerMenu(anchor: HTMLElement): void {
-    if (this.isProtected() || !this.file) return;
-    if (this.toolbar?.closeIntelligentTool("stickers")) return;
-    const container = this.toolbar?.openIntelligentTool("stickers", "Stickers", anchor, () =>
-      picker?.destroy(),
-    );
-    if (!container) return;
+  pluginStickerState(): { folder: string; favorites: string[] } {
     const favorites = Array.isArray(this.settings.stickerFavorites)
       ? this.settings.stickerFavorites.filter((id): id is string => typeof id === "string")
       : [];
+    return { folder: stickerFolderOf(this.settings.stickerFolder), favorites };
+  }
+
+  async savePluginStickerFavorites(ids: readonly string[]): Promise<void> {
+    this.settings.stickerFavorites = [...ids];
+    await this.plugin.saveSettings();
+  }
+
+  async insertPluginSticker(choice: StickerSelection): Promise<void> {
+    if (this.isProtected() || !this.file) return;
+    const surface = this.surface;
+    const file = this.file;
     const context = this.imageMenuContext();
-    const picker = new StickerPicker(
-      this.app,
-      stickerFolderOf(this.settings.stickerFolder),
-      container.createDiv(),
-      (choice) => {
-        this.toolbar?.closeIntelligentTool("stickers");
-        void (async () => {
-          if (choice.kind === "builtin") {
-            await context.insertBytes(
-              new TextEncoder().encode(stickerSvg(choice.sticker, choice.color)).buffer,
-              "image/svg+xml",
-              stickerFileName(choice.sticker, choice.color),
-            );
-          } else {
-            await context.insertBytes(
-              await this.app.vault.readBinary(choice.file),
-              mimeForExtension(choice.file.extension) ?? "image/png",
-              choice.file.basename,
-            );
-          }
-        })().catch((error: unknown) => {
-          console.error("FineNotes: sticker insertion failed", error);
-          new Notice("Couldn't insert that sticker.");
-        });
-      },
-      favorites,
-      (ids) => {
-        this.settings.stickerFavorites = ids;
-        void this.plugin.saveSettings();
-      },
-    );
-  }
-
-  private openStickyNoteMenu(anchor: HTMLElement): void {
-    if (this.isProtected() || !this.file) return;
-    if (this.toolbar?.closeIntelligentTool("sticky-notes")) return;
-    const container = this.toolbar?.openIntelligentTool(
-      "sticky-notes",
-      "Sticky Notes",
-      anchor,
-      () => picker?.destroy(),
-    );
-    if (!container) return;
-    const picker = new StickyNotePicker(container.createDiv(), (type, color, opacity) => {
-      this.toolbar?.closeIntelligentTool("sticky-notes");
-      void this.insertQuickSticky(color, null, type, opacity);
-    });
-  }
-
-  private openImageMenu(anchor: HTMLElement, pdf = false): void {
-    const open = this.imageMenu;
-    this.imageMenu = null;
-    if (open?.popover.isOpen) {
-      open.popover.close();
-      if (open.anchor === anchor) {
-        this.toolbar?.closeIntelligentTool("image");
-        return;
+    try {
+      if (choice.kind === "builtin") {
+        const sticker = STICKERS.find((item) => item.id === choice.id);
+        if (!sticker) throw new Error("Unknown sticker");
+        await context.insertBytes(
+          new TextEncoder().encode(stickerSvg(sticker, choice.color)).buffer,
+          "image/svg+xml",
+          stickerFileName(sticker, choice.color),
+        );
+      } else {
+        const folder = stickerFolderOf(this.settings.stickerFolder);
+        const image = this.app.vault.getFileByPath(choice.path);
+        if (!image || !image.path.startsWith(`${folder}/`) || !isImagePath(image.path))
+          throw new Error("Unknown sticker file");
+        const bytes = await this.app.vault.readBinary(image);
+        if (this.surface !== surface || this.file !== file || this.isProtected()) return;
+        await context.insertBytes(
+          bytes,
+          mimeForExtension(image.extension) ?? "image/png",
+          image.basename,
+        );
       }
+    } catch (error) {
+      console.error("FineNotes: sticker insertion failed", error);
+      new Notice("Couldn't insert that sticker.");
     }
-    if (this.isProtected() || !this.file) return;
-    const entries = pdf
+  }
+
+  insertPluginStickyNote(type: StickyNoteType, color: string, opacity: number): Promise<void> {
+    return this.insertQuickSticky(color, null, type, opacity);
+  }
+
+  private pluginImageEntries(pdf: boolean) {
+    return pdf
       ? [
           { id: "files", icon: "file-text", label: "From files", run: () => this.importPdf() },
           {
@@ -5648,30 +5603,23 @@ export class InkView extends TextFileView {
           },
         ]
       : imageMenuEntries();
-    const container = this.toolbar?.openIntelligentTool(
-      "image",
-      pdf ? "Insert PDF" : "Insert image",
-      anchor,
-      () => {
-        this.imageMenu?.popover.close();
-        this.imageMenu = null;
-      },
-    );
-    const popover = new ImageMenuPopover(
-      anchor,
-      entries.map((entry) => ({
-        ...entry,
-        run: (context: ImageMenuContext) => {
-          this.toolbar?.closeIntelligentTool("image");
-          const run: (ctx: ImageMenuContext) => void = entry.run;
-          run(context);
-        },
-      })),
-      this.imageMenuContext(),
-      pdf ? "Insert PDF" : "Insert image",
-      container,
-    );
-    this.imageMenu = { popover, anchor };
+  }
+
+  pluginImageSources(pdf: boolean) {
+    return this.pluginImageEntries(pdf).map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      icon: entry.icon,
+      enabled: true,
+    }));
+  }
+
+  insertPluginImage(pdf: boolean, source: string): void {
+    if (this.isProtected() || !this.file) return;
+    const entry = this.pluginImageEntries(pdf).find((item) => item.id === source);
+    if (!entry) throw new Error("Unavailable image source");
+    const run: (context: ImageMenuContext) => void = entry.run;
+    run(this.imageMenuContext());
   }
 
   private imageMenuContext(): ImageMenuContext {

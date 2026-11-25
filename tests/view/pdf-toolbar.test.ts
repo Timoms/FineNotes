@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { Toolbar } = await import("../../src/view/toolbar");
 describe("PDF toolbar button", () => {
-  it("places PDF after the media tools and wires the import action", () => {
+  it("keeps migrated media in their saved slots and invokes their SDK actions", () => {
     const importPdf = vi.fn();
     const buttons: Array<{
       label: string;
@@ -11,12 +11,30 @@ describe("PDF toolbar button", () => {
       addClass: ReturnType<typeof vi.fn>;
     }> = [];
     const state = Object.assign(Object.create(Toolbar.prototype) as object, {
-      callbacks: { onInsertImage: vi.fn(), onInsertPdf: importPdf },
+      callbacks: {
+        pluginItems: () => [
+          { id: "insertion/image", legacyToolbarId: "image", label: "Insert image", icon: "image" },
+          {
+            id: "insertion/stickers",
+            legacyToolbarId: "stickers",
+            label: "Stickers",
+            icon: "sticker",
+          },
+          {
+            id: "insertion/sticky-notes",
+            legacyToolbarId: "sticky-notes",
+            label: "Sticky Notes",
+            icon: "sticky-note",
+          },
+          { id: "insertion/pdf", legacyToolbarId: "pdf", label: "Insert PDF", icon: "file-text" },
+        ],
+        onPluginItem: importPdf,
+      },
       // A group makes the tool indicator as its first child.
       barEl: { createDiv: () => ({ createDiv: () => ({}) }) },
-      addToolButton: vi.fn(() => ({ addClass: vi.fn(), dataset: {} })),
       itemButtons: new Map(),
       foldable: [],
+      pluginActionAnchor: null,
       watchCrowding: vi.fn(),
       applyToolbarItems: vi.fn(),
       refreshSavedPens: vi.fn(),
@@ -50,7 +68,9 @@ describe("PDF toolbar button", () => {
     expect(pdf.parent).toBe(buttons[image].parent);
     expect(pdf.addClass).not.toHaveBeenCalledWith("clickable-icon");
     pdf.handler?.(pdf);
-    expect(importPdf).toHaveBeenCalledWith(pdf);
+    expect(importPdf).toHaveBeenCalledWith("insertion/pdf");
+    expect(state.itemButtons.get("pdf")).toBe(pdf);
+    expect(state.pluginActionAnchor).toBeNull();
   });
 });
 

@@ -44,7 +44,10 @@ describe("toolbar editor preview", () => {
   });
 
   it("adds new plugin actions to the catalogue, off the strip, and hides those of stopped plugins", () => {
-    const contributed = [{ id: "demo/go", label: "Go", icon: "star" }];
+    const contributed = [
+      { id: "demo/go", label: "Go", icon: "star" },
+      { id: "pen/button", legacyToolbarId: "pen", label: "Pen", icon: "pen" },
+    ];
     const editor = new ToolbarEditorModal(
       {} as never,
       [

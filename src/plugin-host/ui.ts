@@ -48,6 +48,14 @@ export interface PluginToolbarItem {
 
 /** Existing layout ids reserved for specific migrated built-in contributions. */
 export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> = {
+  ai: "assistance/button",
+  image: "insertion/image",
+  pdf: "insertion/pdf",
+  stickers: "insertion/stickers",
+  "sticky-notes": "insertion/sticky-notes",
+  "math-symbols": "insertion/math-symbols",
+  "add-page": "page-templates/button",
+  "page-template": "page-templates/change",
   "bookmark-page": "page-bookmarks/button",
   "copy-page-link": "page-links/button",
   "clear-page": "page-clearing/button",
@@ -143,6 +151,10 @@ export interface UiPorts {
 /** The `ui` capability provider, for the plugin host. */
 export function uiProvider(ports: UiPorts): (session: PluginSession) => UiService {
   return (session) => ({
+    openToolbarMenu: (view, id, title, controls) => {
+      checkContributionId(session.pluginId, id);
+      return openOwnedOptions(ports, session, view, id, title, controls);
+    },
     toolbar: (item) => addToolbarItem(ports, session, item),
     pageAction: (item) => {
       if (!ports.pageActions)
@@ -224,6 +236,40 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
   });
 }
 
+function openOwnedOptions(
+  ports: UiPorts,
+  session: PluginSession,
+  view: ViewContext,
+  id: ContributionId,
+  title: string,
+  controls: readonly Control[],
+): Disposable {
+  if (!session.isCurrent(view))
+    throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+  if (!ports.openOptions)
+    throw new PluginHostError("Unsupported", session.pluginId, "No toolbar menu host");
+  checkControls(session, controls);
+  let handle: Disposable | null = null;
+  let closed = false;
+  const menu = ports.openOptions({
+    view: view.id,
+    anchor: id,
+    title,
+    controls,
+    guard: session.guard,
+    closed: () => {
+      closed = true;
+      handle?.dispose();
+    },
+  });
+  if (closed) {
+    menu.dispose();
+    return { dispose: () => {} };
+  }
+  handle = view.resources.add(menu);
+  return handle;
+}
+
 function addToolbarItem(
   ports: UiPorts,
   session: PluginSession,
@@ -294,23 +340,14 @@ function addToolbarItem(
       }
       const context = session.viewContext(view);
       if (!context) return;
-      const controls = build(context);
-      checkControls(session, controls);
-      let handle: Disposable | null = null;
-      let closed = false;
-      const menu = openOptions({
-        view: context.id,
-        anchor: item.id,
-        title: item.optionsTitle ?? item.label,
-        controls,
-        guard: session.guard,
-        closed: () => {
-          closed = true;
-          handle?.dispose();
-        },
-      });
-      if (closed) menu.dispose();
-      else handle = context.resources.add(menu);
+      openOwnedOptions(
+        ports,
+        session,
+        context,
+        item.id,
+        item.optionsTitle ?? item.label,
+        build(context),
+      );
     })();
   };
   return session.contribute(() => {
@@ -321,7 +358,7 @@ function addToolbarItem(
       label: item.label,
       icon: item.icon,
       hideInPractice: item.hideInPractice,
-      hasOptions: selectable !== null,
+      hasOptions: selectable !== null || "menu" in action,
       showCaret: item.showCaret,
       selectable: "selectable" in action,
       showOptions: selectable
@@ -361,6 +398,49 @@ function addToolbarItem(
 /** Reject controls the host cannot draw sensibly. */
 export function checkControls(session: PluginSession, controls: readonly Control[]): void {
   for (const control of controls) {
+    if (control.kind === "menu-list") {
+      const ids = new Set<string>();
+      for (const group of control.groups) {
+        for (const row of group.items) {
+          if (
+            !row.id ||
+            ids.has(row.id) ||
+            !row.label.trim() ||
+            !row.icon.trim() ||
+            typeof row.enabled !== "boolean" ||
+            (row.on !== undefined && (typeof row.on !== "boolean" || !control.toggle))
+          )
+            throw new PluginHostError("InvalidInput", session.pluginId, "Invalid menu row");
+          ids.add(row.id);
+        }
+      }
+    }
+    if (
+      control.kind === "swatches" &&
+      (!control.choices.length ||
+        control.choices.some(
+          (choice) => !choice.label.trim() || !/^#[0-9a-f]{6}$/i.test(choice.color),
+        ))
+    )
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid color swatches");
+    if (
+      control.kind === "symbol-grid" &&
+      control.groups.some(
+        (group) =>
+          !group.label.trim() ||
+          group.symbols.some(
+            (symbol) => typeof symbol !== "string" || !symbol || symbol.length > 128,
+          ),
+      )
+    )
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid symbol grid");
+    if (
+      control.kind === "sticker-picker" &&
+      (!control.folder.trim() ||
+        !Array.isArray(control.favorites) ||
+        control.favorites.some((id) => typeof id !== "string"))
+    )
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid sticker picker");
     if (
       control.kind === "preview-size" &&
       (![control.min, control.max, control.steps].every(Number.isFinite) ||

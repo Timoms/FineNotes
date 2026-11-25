@@ -80,7 +80,7 @@ import type { BackdropPainter, ImagePainter } from "../canvas/renderer";
 import { renderPageThumbnail } from "../canvas/renderer";
 import { type PageTexts, furnitureText } from "../model/furniture";
 import type { PaperTheme } from "../canvas/backdrop";
-import { type InkDocument, type Page, isCoverRuling } from "../model/document";
+import { type InkDocument, type Page } from "../model/document";
 import { releaseCanvas } from "./image-import";
 import { pageSignature } from "../model/page-signature";
 import {
@@ -1594,8 +1594,6 @@ export class PageSidebar {
   }
 
   private showMenu(index: number, anchor: HTMLElement): void {
-    const backdrop = this.doc?.pages[index]?.backdrop;
-    const cover = !!backdrop && backdrop.kind !== "pdf" && isCoverRuling(backdrop.kind);
     const entries: ToolbarMenuEntry[] = [];
     const add = (
       label: string,
@@ -1613,14 +1611,16 @@ export class PageSidebar {
     const separator = (): void => {
       entries.push({ separator: true });
     };
-    const actions = this.callbacks.pageActions(index);
+    const actions = this.callbacks
+      .pageActions(index)
+      .filter((action) => action.slot !== "add-page");
     const addAction = (action: PageActionItem): void => {
       entries.push({
         label: action.label,
         icon: action.icon,
         warning: action.warning,
         disabled: action.disabled,
-        run: () => action.run(),
+        run: (invoker) => action.run(invoker),
       });
     };
     if (this.fixed) {
@@ -1647,18 +1647,13 @@ export class PageSidebar {
       add("Convert to notebook", "book-open", "convert-to-notebook");
       separator();
     } else {
-      add("Add page before", "file-plus", "add-before");
-      add("Add page after", "file-plus-2", "add-after");
+      for (const action of actions.filter((item) => item.section === "add")) addAction(action);
       separator();
       for (const action of actions.filter((item) => item.section === "after-add"))
         addAction(action);
     }
     // A cover is not paper: it changes design and colour, not template.
-    if (cover) {
-      add("Change cover", "palette", "change-cover");
-    } else {
-      add("Change template", "layout-template", "change-template");
-    }
+    for (const action of actions.filter((item) => item.section === "template")) addAction(action);
     for (const action of actions.filter((item) => item.section === "after-template"))
       addAction(action);
     separator();

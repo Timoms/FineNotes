@@ -52,7 +52,11 @@ describe("plugin menu mounting", () => {
       ),
       closePluginPopover: vi.fn(),
     };
-    const view = Object.assign(Object.create(InkView.prototype), { toolbar, app: {} });
+    const view = Object.assign(Object.create(InkView.prototype), {
+      toolbar,
+      app: {},
+      pluginOptionsUpdates: new Map(),
+    });
     const closed = vi.fn();
     view.openPluginOptions({
       anchor: "example/menu",
@@ -101,7 +105,11 @@ describe("plugin menu mounting", () => {
       ),
       closePluginPopover: vi.fn(() => closeChild()),
     };
-    const view = Object.assign(Object.create(InkView.prototype), { toolbar, app: {} });
+    const view = Object.assign(Object.create(InkView.prototype), {
+      toolbar,
+      app: {},
+      pluginOptionsUpdates: new Map(),
+    });
     view.openPluginOptions({
       anchor: "example/menu",
       title: "Menu",
@@ -123,7 +131,11 @@ describe("plugin menu mounting", () => {
       openPluginSubmenu: vi.fn(() => null),
       closePluginPopover: vi.fn(),
     };
-    const view = Object.assign(Object.create(InkView.prototype), { toolbar, app: {} });
+    const view = Object.assign(Object.create(InkView.prototype), {
+      toolbar,
+      app: {},
+      pluginOptionsUpdates: new Map(),
+    });
     view.openPluginOptions({
       anchor: "example/menu",
       title: "Menu",
@@ -141,7 +153,11 @@ describe("plugin menu mounting", () => {
     const unload = vi.spyOn(Component.prototype, "unload");
     const closed = vi.fn();
     const toolbar = { openPluginPopover: vi.fn(() => null) };
-    const view = Object.assign(Object.create(InkView.prototype), { toolbar, app: {} });
+    const view = Object.assign(Object.create(InkView.prototype), {
+      toolbar,
+      app: {},
+      pluginOptionsUpdates: new Map(),
+    });
 
     view.openPluginOptions({
       anchor: "example/menu",

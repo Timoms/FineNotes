@@ -416,8 +416,6 @@ export interface ToolbarCallbacks {
    */
   sizePreviewScales?: () => { pen: number; eraser: number };
   /** "Erase highlighter only" / "Erase pen only" changed. Hosts persist it. */
-  /** Add a page; `anchor` is the button, for a popover to hang from. */
-  onAddPage?: (anchor: HTMLElement) => void;
   onToggleThumbnails?: () => void;
   onSearch?: () => void;
   // --- 0.5 (contracts/api.md v7).
@@ -425,17 +423,8 @@ export interface ToolbarCallbacks {
   onLock?: () => void;
   onSmartClip?: () => void;
   onPaste?: () => void;
-  onStickers?: (anchor: HTMLElement) => void;
-  onStickyNotes?: (anchor: HTMLElement) => void;
-  onInsertImage?: (anchor: HTMLElement) => void;
-  /** Import whole or selected PDF pages. */
-  onInsertPdf?: (anchor: HTMLElement) => void;
-  /** Open the AI menu (transcribe, ask, generate an image); `anchor` is the button. */
-  onAi?: (anchor: HTMLElement) => void;
   /** Open the calculator; `anchor` is the button. */
   onCalculator?: (anchor: HTMLElement) => void;
-  /** Open the draggable handwritten math-symbol table. */
-  onMathSymbols?: (anchor: HTMLElement) => void;
   /** Show or hide the movable drawing ruler. */
   favoriteColors?: () => readonly string[];
   favoritePins?: () => unknown;
@@ -599,6 +588,22 @@ const FOLD_RANK = {
   thumbnails: 13,
 } as const;
 
+const PLUGIN_FOLD_RANK: Readonly<Record<string, number>> = {
+  select: FOLD_RANK.select,
+  shape: FOLD_RANK.shape,
+  text: FOLD_RANK.text,
+  eraser: FOLD_RANK.image,
+  "eraser-stroke": FOLD_RANK.image,
+  "eraser-line": FOLD_RANK.image,
+  "add-page": FOLD_RANK.addPage,
+  ai: FOLD_RANK.ai,
+  "math-symbols": FOLD_RANK.mathSymbols,
+  pdf: FOLD_RANK.pdf,
+  image: FOLD_RANK.image,
+  stickers: FOLD_RANK.image,
+  "sticky-notes": FOLD_RANK.image,
+};
+
 /** How many stroke widths tier 2 shows before the "more" chevron. */
 const QUICK_WIDTHS = 3;
 
@@ -711,6 +716,7 @@ export class Toolbar {
   private recordButton: HTMLButtonElement | null = null;
   /** The add-page button. */
   private addPageButton: HTMLButtonElement | null = null;
+  private addPageVisible = true;
   /** Bar buttons a practice file hides: everything but the pen, the eraser and the page's own. */
   private beyondWriting: HTMLElement[] = [];
   /** A practice file: only what writing needs ({@link setPractice}). */
@@ -899,17 +905,10 @@ export class Toolbar {
         this.foldButton(left, FOLD_RANK.search, "search", "Search this notebook", cb.onSearch),
       ),
     );
-    keep(item("ai", this.foldButton(left, FOLD_RANK.ai, "sparkles", "AI", cb.onAi)));
     keep(
       item(
         "calculator",
         this.foldButton(left, FOLD_RANK.calculator, "calculator", "Calculator", cb.onCalculator),
-      ),
-    );
-    keep(
-      item(
-        "math-symbols",
-        this.foldButton(left, FOLD_RANK.mathSymbols, "sigma", "Math symbols", cb.onMathSymbols),
       ),
     );
     this.penMenuButton = item(
@@ -980,27 +979,6 @@ export class Toolbar {
         this.foldButton(tools, FOLD_RANK.image, "clipboard-paste", "Paste", cb.onPaste),
       ),
     );
-    keep(
-      item(
-        "image",
-        this.foldButton(tools, FOLD_RANK.image, "image", "Insert image", cb.onInsertImage),
-      ),
-    );
-    keep(
-      item(
-        "stickers",
-        this.foldButton(tools, FOLD_RANK.image, "sticker", "Stickers", cb.onStickers),
-      ),
-    );
-    keep(
-      item(
-        "sticky-notes",
-        this.foldButton(tools, FOLD_RANK.image, "sticky-note", "Sticky Notes", cb.onStickyNotes),
-      ),
-    );
-    keep(
-      item("pdf", this.foldButton(tools, FOLD_RANK.pdf, "file-text", "Insert PDF", cb.onInsertPdf)),
-    );
     // The note's recordings live in the page sidebar's Files tab, as in
     // GoodNotes; the mic only starts and stops one.
     this.recordButton = item(
@@ -1027,10 +1005,6 @@ export class Toolbar {
     // (bookmark, duplicate, go to page, clear, delete), then, rightmost,
     // the note's own settings.
     const doc = this.barEl.createDiv({ cls: "finenotes-x-bar-group finenotes-x-bar-doc" });
-    this.addPageButton = item(
-      "add-page",
-      this.foldButton(doc, FOLD_RANK.addPage, "plus", "Add page", cb.onAddPage),
-    );
     keep(
       item("share", this.foldButton(doc, FOLD_RANK.share, "share", "Export as PDF", cb.onShare)),
     );
@@ -1094,15 +1068,7 @@ export class Toolbar {
           ? this.barButton(this.barEl, spec.icon, spec.label, handler)
           : this.foldButton(
               this.barEl,
-              tool === "select"
-                ? FOLD_RANK.select
-                : tool === "shape"
-                  ? FOLD_RANK.shape
-                  : tool === "text"
-                    ? FOLD_RANK.text
-                    : spec.legacyToolbarId?.startsWith("eraser")
-                      ? FOLD_RANK.image
-                      : 0,
+              PLUGIN_FOLD_RANK[spec.legacyToolbarId ?? ""] ?? 0,
               spec.icon,
               spec.label,
               handler,
@@ -1123,6 +1089,10 @@ export class Toolbar {
       if (spec.hideInPractice) {
         this.beyondWriting.push(button);
         button.toggle(!this.practice);
+      }
+      if (spec.legacyToolbarId === "add-page") {
+        this.addPageButton = button;
+        button.toggle(this.addPageVisible && !this.practice);
       }
       if (spec.hasOptions) {
         button.setAttribute("aria-haspopup", "dialog");
@@ -1153,9 +1123,11 @@ export class Toolbar {
 
   /** Plugins added or removed actions: rebuild their buttons and lay the strip out again. */
   refreshPluginItems(): void {
+    this.closeAllExpansions();
     for (const [id, button] of this.itemButtons) {
       if (!isPluginToolbarItem(id) && !(id in RESERVED_TOOLBAR_ALIASES)) continue;
       this.itemButtons.delete(id);
+      if (this.addPageButton === button) this.addPageButton = null;
       for (const tool of ["pen", "select", "laser", "shape", "text"] as const) {
         if (this.toolButtons.get(tool) !== button) continue;
         this.toolButtons.delete(tool);
@@ -3512,6 +3484,7 @@ export class Toolbar {
    * so this follows the document rather than being fixed at construction.
    */
   setAddPageVisible(visible: boolean): void {
+    this.addPageVisible = visible;
     this.addPageButton?.toggle(visible);
     this.fitBar(this.indicatorTool);
   }

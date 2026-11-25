@@ -5204,6 +5204,37 @@ button.finenotes-x-import-help-toggle.clickable-icon {
   gap: 4px;
 }
 
+.finenotes-x-plugin-previews {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.finenotes-x-plugin-menu-fold > summary {
+  min-height: var(--gob-touch);
+  padding: 8px 6px;
+  cursor: pointer;
+}
+
+.finenotes-x-plugin-picker .finenotes-x-sticker-scroll {
+  box-sizing: border-box;
+  width: 100%;
+  height: min(360px, 50vh);
+  padding: 4px;
+}
+
+.finenotes-x-plugin-picker .finenotes-x-sticker-colors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(30px, 1fr));
+  gap: 3px;
+}
+
+.finenotes-x-plugin-picker .finenotes-x-sticker-swatch {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+
 .finenotes-x-plugin-toolbar-row > .finenotes-x-popover-divider {
   flex-basis: 100%;
 }

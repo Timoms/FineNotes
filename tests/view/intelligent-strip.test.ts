@@ -450,8 +450,8 @@ describe("Intelligent Strip", () => {
   it("anchors sidebar page actions to the chosen menu item", () => {
     const { host, toolbar } = make();
     const more = host.createEl("button");
-    const onPageAction = vi.fn((action: string, _index: number, anchor: HTMLElement) => {
-      toolbar.openIntelligentTool(action, "Page", anchor, vi.fn());
+    const onPageAction = vi.fn((anchor: HTMLElement) => {
+      toolbar.openPluginSubmenu("page-templates/add-before", anchor, "Add page", vi.fn());
     });
     const sidebar = Object.assign(Object.create(PageSidebar.prototype), {
       doc: { pages: [{ backdrop: { kind: "plain" } }, { backdrop: { kind: "plain" } }] },
@@ -459,7 +459,15 @@ describe("Intelligent Strip", () => {
       single: false,
       callbacks: {
         onPageAction,
-        pageActions: () => [],
+        pageActions: () => [
+          {
+            id: "page-templates/add-before",
+            section: "add",
+            label: "Add page before",
+            icon: "file-plus",
+            run: onPageAction,
+          },
+        ],
         onPageMenu: (anchor: HTMLElement, entries: unknown[]) =>
           toolbar.openActionMenu(anchor, entries),
       },
@@ -475,7 +483,7 @@ describe("Intelligent Strip", () => {
       );
     expect(addBefore).toBeDefined();
     addBefore.dispatch("click");
-    expect(onPageAction).toHaveBeenCalledWith("add-before", 0, addBefore);
+    expect(onPageAction).toHaveBeenCalledWith(addBefore);
     expect(toolbar.expansion.activeAnchor).toBe(addBefore);
     toolbar.closePopover();
     expect(toolbar.popover).toBe(menu);

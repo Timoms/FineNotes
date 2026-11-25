@@ -116,6 +116,8 @@ export interface PluginHostOptions {
 
 /** Every capability the SDK defines; the type makes it complete. */
 const KNOWN_CAPABILITIES: Record<Capability, true> = {
+  pickers: true,
+  assistance: true,
   commands: true,
   ui: true,
   storage: true,

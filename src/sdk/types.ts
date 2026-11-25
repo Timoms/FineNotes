@@ -125,6 +125,59 @@ export interface CommandService {
  */
 export type Control =
   | {
+      kind: "preview-choices";
+      id: string;
+      label: string;
+      read: () => { choices: readonly PreviewChoice[]; selected?: string };
+      change: (id: string) => void;
+      closeOnChange?: boolean;
+    }
+  | {
+      kind: "swatches";
+      id: string;
+      label: string;
+      choices: readonly { label: string; color: string }[];
+      read: () => string;
+      change: (color: string) => void;
+    }
+  | {
+      kind: "menu-list";
+      id: string;
+      label: string;
+      groups: readonly {
+        label?: string;
+        badge?: string;
+        folded?: boolean;
+        description?: string;
+        items: readonly MenuRow[];
+      }[];
+      run: (id: string) => void;
+      toggle?: (id: string, on: boolean) => void | Promise<void>;
+    }
+  | {
+      kind: "sticker-picker";
+      id: string;
+      label: string;
+      folder: string;
+      favorites: readonly string[];
+      change: (choice: StickerSelection) => void | Promise<void>;
+      saveFavorites: (ids: readonly string[]) => void | Promise<void>;
+    }
+  | {
+      kind: "sticky-note-picker";
+      id: string;
+      label: string;
+      change: (type: "note" | "index-tab", color: string, opacity: number) => void | Promise<void>;
+    }
+  | {
+      kind: "symbol-grid";
+      id: string;
+      label: string;
+      groups: readonly { label: string; symbols: readonly string[] }[];
+      place: (symbol: string, at: { x: number; y: number } | null) => void | Promise<void>;
+      practice: () => void | Promise<void>;
+    }
+  | {
       kind: "action";
       id: string;
       label: string;
@@ -432,13 +485,15 @@ export interface ToolbarContribution {
 export interface PageActionContribution {
   id: ContributionId;
   /** One action may also be invoked by the page thumbnail's ribbon. */
-  slot?: "page-ribbon" | "contents-title" | "contents-remove";
+  slot?: "page-ribbon" | "contents-title" | "contents-remove" | "add-page";
   /** Position relative to the sidebar's page-detail actions. */
   section?:
     | "primary"
     | "contents"
     | "after-contents"
     | "after-details"
+    | "add"
+    | "template"
     | "after-add"
     | "after-template"
     | "destructive";
@@ -454,7 +509,9 @@ export interface PageActionContribution {
     disabled?: boolean;
     contentsLabel?: string;
   } | null;
-  run(view: ViewContext, page: PageSnapshot): void | Promise<void>;
+  run?(view: ViewContext, page: PageSnapshot): void | Promise<void>;
+  /** Item-attached options, resolved against the same opaque page identity. */
+  menu?(view: ViewContext, page: PageSnapshot): readonly Control[];
 }
 
 /** An action on a heading within a page's contents. */
@@ -466,6 +523,13 @@ export interface SectionActionContribution {
 }
 
 export interface UiService {
+  /** Show owned controls at the currently invoking toolbar/control anchor. */
+  openToolbarMenu(
+    view: ViewContext,
+    id: ContributionId,
+    title: string,
+    controls: readonly Control[],
+  ): Disposable;
   /** Throws `DuplicateContribution` for a taken id. */
   toolbar(item: ToolbarContribution): Disposable;
   /** Contribute an action to the sidebar's page menu. */
@@ -560,6 +624,9 @@ export interface PageSnapshot {
   readonly canBookmark: boolean;
   readonly tabbed: boolean;
   readonly canTab: boolean;
+  readonly canAdd?: boolean;
+  readonly canChangeTemplate?: boolean;
+  readonly canChangeCover?: boolean;
 }
 
 /** A view-scoped handle and title for a heading in a page. */
@@ -930,6 +997,8 @@ export interface DecorationService {
  * be declared in the manifest before `service()` hands the service out.
  */
 export interface ServiceMap {
+  pickers: PickerService;
+  assistance: AssistanceService;
   commands: CommandService;
   ui: UiService;
   storage: StorageService;
@@ -980,3 +1049,10 @@ export interface PluginDefinition {
   manifest: PluginManifest;
   create(): FineNotesPlugin;
 }
+import type {
+  AssistanceService,
+  MenuRow,
+  PickerService,
+  PreviewChoice,
+  StickerSelection,
+} from "./pickers";

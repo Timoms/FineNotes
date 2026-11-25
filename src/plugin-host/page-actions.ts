@@ -10,15 +10,19 @@ import type {
 } from "../sdk";
 import type { PageSection } from "../model/document";
 import type { PluginSession } from "./host";
+import type { ToolPorts } from "./tools";
+import { checkControls } from "./ui";
 
 export interface PageActionItem {
   readonly id: string;
-  readonly slot?: "page-ribbon" | "contents-title" | "contents-remove";
+  readonly slot?: "page-ribbon" | "contents-title" | "contents-remove" | "add-page";
   readonly section?:
     | "primary"
     | "contents"
     | "after-contents"
     | "after-details"
+    | "add"
+    | "template"
     | "after-add"
     | "after-template"
     | "destructive";
@@ -28,7 +32,7 @@ export interface PageActionItem {
   readonly disabled?: boolean;
   readonly contentsLabel?: string;
   readonly showInPractice?: boolean;
-  run(): void;
+  run(anchor?: HTMLElement): void;
 }
 
 interface Entry {
@@ -58,13 +62,20 @@ export class PageActionRegistry {
       index: number,
       section: PageSection,
     ) => SectionSnapshot | null,
+    private readonly openOptions?: ToolPorts["openOptions"],
   ) {}
 
   register(session: PluginSession, action: PageActionContribution): Disposable {
     checkContributionId(session.pluginId, action.id);
+    if ((typeof action.run === "function") === (typeof action.menu === "function"))
+      throw new PluginHostError(
+        "InvalidInput",
+        session.pluginId,
+        "A page action needs one handler or menu",
+      );
     if (
       action.slot !== undefined &&
-      !["page-ribbon", "contents-title", "contents-remove"].includes(action.slot)
+      !["page-ribbon", "contents-title", "contents-remove", "add-page"].includes(action.slot)
     )
       throw new PluginHostError("InvalidInput", session.pluginId, "Unknown page action slot");
     if (
@@ -72,6 +83,8 @@ export class PageActionRegistry {
       action.section !== "primary" &&
       action.section !== "after-contents" &&
       action.section !== "after-details" &&
+      action.section !== "add" &&
+      action.section !== "template" &&
       action.section !== "contents" &&
       action.section !== "after-add" &&
       action.section !== "after-template" &&
@@ -183,7 +196,7 @@ export class PageActionRegistry {
           section: action.section,
           showInPractice: action.showInPractice,
           ...appearance,
-          run: () => {
+          run: (anchor?: HTMLElement) => {
             if (this.entries.get(action.id) !== entry || !session.isCurrent(context)) {
               this.notice("FineNotes: this page action is no longer available.");
               return;
@@ -199,7 +212,27 @@ export class PageActionRegistry {
                 this.notice("FineNotes: this page action is no longer available.");
                 return;
               }
-              return action.run(context, { ...current });
+              if (!action.menu) return action.run?.(context, { ...current });
+              if (!this.openOptions || !anchor)
+                throw new PluginHostError("Unsupported", session.pluginId, "No page menu invoker");
+              const controls = action.menu(context, { ...current });
+              checkControls(session, controls);
+              let handle: Disposable | null = null;
+              let closed = false;
+              const menu = this.openOptions({
+                view,
+                anchor: action.id,
+                invoker: anchor,
+                title: availability.label,
+                controls,
+                guard: session.guard,
+                closed: () => {
+                  closed = true;
+                  handle?.dispose();
+                },
+              });
+              if (closed) menu.dispose();
+              else handle = context.resources.add(menu);
             })();
           },
         };

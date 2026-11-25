@@ -1503,6 +1503,12 @@ describe("reference plugins", () => {
       "selection",
       "laser",
       "eraser",
+      "pen",
+      "shape",
+      "text",
+      "assistance",
+      "insertion",
+      "page-templates",
       ...REFERENCE_PLUGIN_IDS,
     ]);
   });
