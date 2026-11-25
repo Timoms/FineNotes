@@ -37,7 +37,9 @@ To try your build in a vault:
 
 1. Put the plugin folder's path (`<vault>/.obsidian/plugins/finenotes-x`) in a
    `.deploy-target` file at the repo root. The file is gitignored.
-2. Build: every build is then copied into that folder.
+2. Build: every build is then copied into that folder. `npm run deploy`
+   re-copies the last build; it refuses a `main.js` older than `src/`, and
+   warns when the folder is not named after the plugin id.
 3. Reload Obsidian.
 
 CI runs lint, the review lint, the type check, the tests and the build on every
