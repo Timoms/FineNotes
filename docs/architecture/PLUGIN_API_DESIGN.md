@@ -96,9 +96,9 @@ the existing move, duplicate and delete actions through undoable document
 operations. `page-contents` owns page-title and heading actions and uses the host's
 existing contents dialog, with view-bound cleanup; the Contents tab's entry controls
 open their actions at the invoking control. Heading handles identify the original
-heading object and are rechecked before editing. Other page actions remain in the
-existing implementation; this is not a
-migration of the whole page menu.
+heading object and are rechecked before editing. Page insertion, template and
+cover actions are provided by the page-template plugin. The host composes the
+page menu and resolves each action's actual invocation control.
 
 The bundled pen plugin owns the pen/highlighter menu using a view-scoped `pen`
 service and host-rendered controls. The host retains input, the existing pen
@@ -119,8 +119,9 @@ Intelligent Strip, but still share its detail markup and styling. The lasso mode
 cards and laser note are also plugin-defined; their gestures and actions remain in the host.
 The eraser plugin supplies its mode entries and size/filter menus through the
 public SDK; erasing, undo and persisted settings remain host-owned.
-The view owns the AI,
-math-symbol, add-page, cover, sticker, sticky-note and image/PDF integrations.
+The assistance, insertion and page-template plugins own AI, math-symbol,
+add-page, cover, sticker, sticky-note and image/PDF menu definitions through
+public SDK services. The view retains the actual host operations and full dialogs.
 The reference pen uses the SDK but is mounted through the same toolbar
 presentation. `floating-window.ts` also detects the legacy strip class to
 disable window dragging and resizing when embedded; removing that dependency

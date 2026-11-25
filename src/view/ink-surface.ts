@@ -2751,10 +2751,16 @@ export class InkSurface {
    */
   setPractice(device: string | null): void {
     this.practice = device === null ? null : { device };
-    if (this.practice && !isPracticeTool(this.toolState.tool)) {
+    if (this.practice && !this.toolAvailable(this.toolState.tool)) {
       this.setTool("pen");
-      this.callbacks.onToolChange?.("pen");
+      this.callbacks.onToolChange?.(this.toolState.tool);
     }
+  }
+
+  private toolAvailable(tool: ActiveTool): boolean {
+    return (
+      this.callbacks.isToolAvailable?.(tool) !== false && (!this.practice || isPracticeTool(tool))
+    );
   }
 
   setTool(tool: ActiveTool): void {
@@ -2771,8 +2777,18 @@ export class InkSurface {
     // were stored as opaque pen ink in the highlighter's colour and width.
     // (An explicit highlighter, the H key, stays the highlighter.)
     if (tool === "pen" && this.toolState.penType === "highlighter") tool = "highlighter";
-    // A practice file has the pen and the eraser only.
-    if (this.practice && !isPracticeTool(tool)) tool = "pen";
+    if (!this.toolAvailable(tool)) {
+      const fallbacks: readonly ActiveTool[] = this.practice
+        ? ["pen", "eraser"]
+        : [
+            "select",
+            "laser",
+            this.toolState.penType === "highlighter" ? "highlighter" : "pen",
+            "eraser",
+          ];
+      // With no available tool, selection is a neutral state; penDown refuses edits.
+      tool = fallbacks.find((candidate) => this.toolAvailable(candidate)) ?? "select";
+    }
     // The toolbar shares `toolState` and has already written the new tool
     // into it, so the one being replaced is read from `toolSeen`.
     if (tool === "text" && this.toolSeen !== "text") this.toolBeforeText = this.toolSeen;
@@ -2872,7 +2888,7 @@ export class InkSurface {
     );
     if (tool === this.toolState.tool) return;
     this.setTool(tool);
-    this.callbacks.onToolChange?.(tool);
+    this.callbacks.onToolChange?.(this.toolState.tool);
   }
 
   /**
@@ -3096,7 +3112,7 @@ export class InkSurface {
       );
       if (this.practice && !isPracticeTool(tool)) return;
       this.setTool(tool);
-      this.callbacks.onToolChange?.(tool);
+      this.callbacks.onToolChange?.(this.toolState.tool);
       return;
     }
     switch (action) {
@@ -5441,6 +5457,10 @@ export class InkSurface {
     this.penAt = sample;
     this.settlePendingReturn(sample);
     if (this.callbacks.isLocked?.()) return;
+    if (!this.toolAvailable(this.gestureTool())) {
+      this.activePage = null;
+      return;
+    }
     if (this.dismissUsedSelection()) return;
     // Whatever this gesture commits is timestamped with its pen-down.
     this.penDownAt = this.clock();
@@ -10717,7 +10737,7 @@ export class InkSurface {
     if (!view) return false;
     const back = this.toolState.tool;
     this.setTool("select");
-    this.callbacks.onToolChange?.("select");
+    this.callbacks.onToolChange?.(this.toolState.tool);
     this.holdTextBox(view, back, true);
     return true;
   }
@@ -10801,7 +10821,7 @@ export class InkSurface {
     this.releaseHeldText();
     if (back && back !== "select" && this.toolState.tool === "select") {
       this.setTool(back);
-      this.callbacks.onToolChange?.(back);
+      this.callbacks.onToolChange?.(this.toolState.tool);
     }
   }
 
@@ -10926,7 +10946,7 @@ export class InkSurface {
   private returnFromParked(back: ActiveTool | null): void {
     if (!back || back === "select") return;
     this.setTool(back);
-    this.callbacks.onToolChange?.(back);
+    this.callbacks.onToolChange?.(this.toolState.tool);
   }
 
   /**
@@ -10946,7 +10966,7 @@ export class InkSurface {
     const graph = graphAt(page, p);
     if (!graph) return false;
     this.setTool("select");
-    this.callbacks.onToolChange?.("select");
+    this.callbacks.onToolChange?.(this.toolState.tool);
     this.select(page.id, { strokes: [], images: [], textBoxes: [], graphs: [graph] });
     return true;
   }
@@ -11036,7 +11056,7 @@ export class InkSurface {
     );
     if (!image) return false;
     this.setTool("select");
-    this.callbacks.onToolChange?.("select");
+    this.callbacks.onToolChange?.(this.toolState.tool);
     this.setImageSelection(page.id, image);
     return true;
   }
@@ -11946,10 +11966,10 @@ export class InkSurface {
       this.completeToolUse("text");
       return;
     }
-    let back = this.toolBeforeText && this.toolBeforeText !== "text" ? this.toolBeforeText : "pen";
-    if (this.callbacks.isToolAvailable?.(back) === false) back = "pen";
+    const back =
+      this.toolBeforeText && this.toolBeforeText !== "text" ? this.toolBeforeText : "pen";
     this.setTool(back);
-    this.callbacks.onToolChange?.(back);
+    this.callbacks.onToolChange?.(this.toolState.tool);
   }
 
   /**

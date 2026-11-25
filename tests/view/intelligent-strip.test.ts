@@ -8,6 +8,7 @@ const { renderControls } = await import("../../src/ui/plugin-dialog");
 afterEach(() => vi.unstubAllGlobals());
 
 class Element extends FakeEl {
+  focus = vi.fn();
   ownerDocument = {
     defaultView: null,
     addEventListener: vi.fn(),
@@ -668,6 +669,52 @@ describe("Intelligent Strip", () => {
     expect(anchor.focus).toHaveBeenCalledOnce();
     expect(closed).toHaveBeenCalledOnce();
     expect(toolbar.expansionParents).toHaveLength(0);
+  });
+  it("anchors inline colour controls to the overflow/custom invoker rather than a hidden original", () => {
+    const { host, toolbar } = make();
+    const original = host.createEl("button");
+    const invoker = host.createEl("button");
+    toolbar.state = { color: "#123456" };
+    toolbar.syncActive = vi.fn();
+    toolbar.itemButtons.set("colorwheel", original);
+    toolbar.toggleQuickColor(invoker);
+    expect(invoker.find("finenotes-x-inline-color-track")).toBeDefined();
+    expect(original.find("finenotes-x-inline-color-track")).toBeUndefined();
+    toolbar.quickColorClose();
+    expect(invoker.attrs["aria-expanded"]).toBe("false");
+  });
+  it("navigates the active SDK menu with arrows/Home/End without stealing slider keys", () => {
+    const { host, toolbar } = make();
+    const anchor = Object.assign(host.createEl("button"), { tagName: "BUTTON" });
+    toolbar.pluginActionAnchor = anchor;
+    const body = toolbar.openPluginPopover("example/menu", "Plugin", vi.fn());
+    const first = Object.assign(body.createEl("button"), {
+      tagName: "BUTTON",
+      getClientRects: () => [{}],
+      focus: vi.fn(),
+    });
+    const folded = Object.assign(body.createEl("summary"), {
+      tagName: "SUMMARY",
+      getClientRects: () => [{}],
+      focus: vi.fn(),
+    });
+    const hidden = Object.assign(body.createEl("button"), {
+      tagName: "BUTTON",
+      getClientRects: () => [],
+      focus: vi.fn(),
+    });
+    toolbar.popover.querySelectorAll = () => [first, folded, hidden];
+    toolbar.disposers = [];
+    toolbar.installDismiss();
+    anchor.dispatch("keydown", { key: "ArrowUp" });
+    expect(folded.focus).toHaveBeenCalledOnce();
+    first.dispatch("keydown", { key: "Home" });
+    expect(first.focus).toHaveBeenCalledOnce();
+    first.dispatch("keydown", { key: "End" });
+    expect(folded.focus).toHaveBeenCalledTimes(2);
+    expect(hidden.focus).not.toHaveBeenCalled();
+    const range = Object.assign(body.createEl("input"), { tagName: "INPUT" });
+    expect(range.dispatch("keydown", { key: "ArrowDown" }).defaultPrevented).toBe(false);
   });
   it("closes a plugin menu and its descendants when its root is activated again", () => {
     const { host, toolbar } = make();

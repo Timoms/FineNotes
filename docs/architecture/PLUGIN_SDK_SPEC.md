@@ -54,7 +54,7 @@ in print/PDF export and thumbnails (the watermark saves its choice but cannot
 honour it yet — M6); stroke snapping to an overlay edge and multi-touch
 gestures (the ruler — M9); per-document storage (M6); an activation timeout.
 
-**M4.5 requirement (in progress):** replace the Intelligent Strip
+**M4.5b runtime (implemented; legacy removal is M4.5c):** replace the Intelligent Strip
 presentation with host-owned expansion connected to the originating toolbar
 item, including when that item is grouped. Plugins supply submenu definitions
 and controls via public SDK contracts; the host handles layout, animation,
@@ -66,7 +66,7 @@ before legacy presentation code is removed. See the consumer inventory in
 
 The draft `ToolbarContribution.action.menu` callback supplies controls for an
 independently contributed menu in its current view. It uses the same host
-presentation port and lifecycle scope as tool options. The experimental runtime
+presentation port and lifecycle scope as tool options. The runtime
 mount attaches options to the invoking control, including controls inside More
 and custom submenus. Nested surfaces use the same host expansion component and
 leave their parent menu mounted until the child closes. A `submenu` control
@@ -75,15 +75,19 @@ an inline expandable section. Its content is validated with its parent and
 its rendered resources are released when the submenu closes. Activating an
 open menu's trigger closes it and its descendants. The host tracks closures
 that occur while a menu is opening without retaining the closed menu's handle.
-The reference pen's preset options exercise this API. Legacy strip presentation
-paths remain, and full M4.5 feature parity and device testing are not yet
-complete. Visual viewport resizing and panning are covered by DOM tests, but
+The production plugins and reference pen's preset options exercise this API.
+No production consumer calls the retained legacy external-content entry points;
+the obsolete shell, popup classes and shared CSS names await M4.5c removal.
+Visual viewport resizing and panning are covered by DOM tests, but
 physical touch, stylus and Obsidian's mobile keyboard behavior have not been
 verified. The expansion also follows Obsidian's reported keyboard height while
 a menu text field is focused, including when its visual viewport does not
-resize. The `Control` union does not yet provide a complete contract for all
-existing interactive pickers. M4.5 must resolve these gaps through justified
-reusable interfaces and verify them, not present the sketches below as shipped APIs.
+resize. The `Control` union supplies content-only specialized picker controls;
+plugins own their definitions while host services own editing and persistence.
+Arrow/Home/End navigation visits visible menu buttons and collapsible group
+headings, without intercepting native slider, text-field or select keys.
+Inline colour controls also resolve the actual overflow/custom invoker rather
+than a hidden original toolbar item.
 For constrained space, allow upward expansion when there is insufficient room
 below. Actions opened from page/sidebar controls use the same expansion
 attached to the invoking control, rather than routing to a toolbar item.
@@ -129,7 +133,10 @@ markup and styling; physical stylus and touch behavior remains unverified.
 
 The `nativeTools` capability exposes host-controlled pen, shape, text, selection, laser and eraser tools,
 with per-view ownership that survives document changes. When an active owner
-stops, the host selects an available non-writing tool if the pen is disabled.
+stops, the host prefers an available non-writing tool if the pen is disabled.
+Automatic returns and text-session restoration also resolve tool availability.
+Practice permits only available pen/eraser tools; if neither remains, the host
+keeps a neutral selection state and rejects drawing input until a tool is enabled.
 The `selection`
 capability exposes the persistent lasso mode. The bundled selection plugin
 supplies the four existing mode cards; the bundled laser plugin supplies the

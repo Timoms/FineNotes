@@ -3,7 +3,8 @@
 ## Scope
 
 The initial architecture pass was documentation-only. M0–M4 were subsequently
-approved and implemented; M4.5 is authorized but not yet verified. M5–M11
+approved and implemented; M4.5a/b are implemented and automatically verified.
+M4.5c legacy removal and manual device verification remain. M5–M11
 remain subject to further approval. A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -17,11 +18,11 @@ The current-page bookmark action in More and the sidebar bookmark entry and
 ribbon are SDK-backed and use an undoable document operation. Current-page
 and sidebar copy-link actions also use the SDK and work in protected notebooks.
 The sidebar tab, clear-strokes, move, duplicate and delete actions are SDK-backed
-and undoable; other page actions remain to be migrated. Clearing now targets
+and undoable. Clearing now targets
 page identity even when stored IDs repeat. Page contents add, rename and remove
 actions, including heading actions, use the SDK and the view-bound host title
-dialog. More, custom submenus and page-action menus use the shared expansion
-surface; their remaining legacy actions are not yet plugin-owned. The ruler menu is supplied by a bundled plugin through a host-owned
+dialog. More, custom submenus and page-action menus compose SDK contributions
+on the shared expansion surface. The ruler menu is supplied by a bundled plugin through a host-owned
 instrument service. SDK menus use their own expansion surface but still share
 legacy detail markup and styling. The selection plugin provides the existing
 lasso mode cards and the laser plugin supplies its informational note;
@@ -54,6 +55,44 @@ including the last-page tile. Symbol content is integrated; an explicit pop-out
 retains the movable/minimisable symbol window and its saved placement.
 No production caller uses the legacy strip's external-content entry points.
 Dormant popup classes, strip shell and shared CSS names remain for M4.5c.
+
+### M4.5b final audit and verification
+
+Local migration groups: `1eecd35` (page/sidebar, More/custom and page actions),
+`da1ff7b` (pen/highlighter), `9c1f615` (shape/table), `34cafcc` (text),
+`57bac2a` (external pickers). The final audit also fixes inline colour anchoring,
+adds visible-menu keyboard navigation and prevents automatic tool returns or
+practice coercion from reactivating a disabled drawing plugin.
+
+The source audit finds only the definitions of `openIntelligentTool` and
+`closeIntelligentTool`, not production callers. `AiMenuPopover`, `AddPagePopover`,
+`CoverPopover` and `ImageMenuPopover` are no longer instantiated in production.
+The shared toolbar `openPopover` primitive still hosts SDK, page-action and
+custom layout expansions; it uses the integrated anchor architecture, not a
+second popup system. Shared strip-named CSS, retained shell/build helpers and
+dormant popup classes are cleanup work for M4.5c. Content-only sticker/sticky
+pickers, full dialogs, calculator windows, symbol pop-outs and spelling
+correction are intentionally retained features, not legacy submenu consumers.
+
+Final automated evidence:
+
+- `npm test`: 348 files passed, 1 skipped; 5,872 tests passed, 9 skipped.
+- `npm run typecheck`, `npm run lint`, `npm run lint:review`,
+  `npm run format:check` and `git diff --check`: passed.
+- `npx vitest run tests/model/goldens.test.ts tests/model/serialize-fixtures.test.ts tests/canvas/renderer-golden.test.ts tests/ink/freehand-golden.test.ts tests/ink/stroke-builder-golden.test.ts tests/view/plugin-pickers.test.ts tests/view/plugin-text.test.ts tests/sdk/import-boundary.test.ts`:
+  8 files / 87 tests passed. This includes notebook encode/decode goldens,
+  fixture round trips, rendering, actual undo/JSON restoration and SDK boundaries.
+- `env -u OBSIDIAN_PLUGIN_DIR -u FINENOTES_BUNDLE_GRAPE npm run build` in
+  session-local staging with copied build inputs, no `.deploy-target` and
+  shared read-only dependency use: passed. No vault deployment or real notebook
+  access was performed.
+
+Open manual gates: actual Obsidian desktop/mobile visual layout and focus,
+touch/stylus tap/drag/hold and dismissal, pressure/tilt/hover/barrel input,
+mobile keyboards and physical constrained-screen layouts. Headless regression
+tests do not certify these interactions or hardware performance. Earlier
+welcome-sticker fixture warnings were reproduced on clean HEAD before the
+anchor changes and were not caused by this migration.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

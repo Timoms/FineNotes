@@ -1299,7 +1299,7 @@ export class Toolbar {
       if (!initial) this.quickColorClose();
       return;
     }
-    const button = this.itemButtons.get("colorwheel") ?? anchor;
+    const button = anchor;
     button.addClass("is-color-expanded");
     button.setAttribute("aria-expanded", "true");
     const track = button.createSpan({
@@ -3101,6 +3101,31 @@ export class Toolbar {
       this.closeAllExpansions();
     };
     const onKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented) return;
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key) && this.popover) {
+        const target = event.target as HTMLElement | null;
+        if (
+          target &&
+          ["BUTTON", "SUMMARY"].includes(target.tagName) &&
+          (this.popover.contains(target) || target === this.popoverTrigger)
+        ) {
+          const controls = Array.from(
+            this.popover.querySelectorAll<HTMLElement>("button:not(:disabled), summary"),
+          ).filter((control) => control.getClientRects().length > 0);
+          if (controls.length) {
+            const index = controls.findIndex(
+              (control) => control === this.host.ownerDocument.activeElement,
+            );
+            let next = 0;
+            if (event.key === "End") next = controls.length - 1;
+            else if (event.key === "ArrowUp") next = (index > 0 ? index : controls.length) - 1;
+            else if (event.key === "ArrowDown") next = (index + 1) % controls.length;
+            event.preventDefault();
+            controls[next]?.focus();
+          }
+        }
+        return;
+      }
       if (event.key !== "Escape" || (!this.popover && !this.expansion.isOpen)) return;
       event.preventDefault();
       event.stopPropagation();

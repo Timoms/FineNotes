@@ -226,7 +226,29 @@ describe("secondary tool integration", () => {
     disabled.toolBeforeText = "eraser";
     Object.assign(disabled.callbacks, { isToolAvailable: () => false });
     run(disabled, "handBackFromText");
-    expect(disabled.toolState.tool).toBe("pen");
+    expect(disabled.toolState.tool).toBe("select");
+  });
+  it("does not reactivate a disabled pen on automatic returns or practice-tool coercion", () => {
+    const normal = surface("eraser");
+    Object.assign(normal.callbacks, {
+      isToolAvailable: (tool: ActiveTool) => tool !== "pen" && tool !== "highlighter",
+    });
+    run(normal, "completeToolUse", "gesture");
+    expect(normal.toolState.tool).toBe("select");
+    expect(normal.callbacks.onToolChange).toHaveBeenLastCalledWith("select");
+    const practice = surface("pen");
+    practice.practice = { device: "fixture" };
+    Object.assign(practice.callbacks, { isToolAvailable: (tool: ActiveTool) => tool === "eraser" });
+    run(practice, "setTool", "select");
+    expect(practice.toolState.tool).toBe("eraser");
+    Object.assign(practice.callbacks, { isToolAvailable: () => false });
+    run(practice, "setTool", "pen");
+    expect(practice.toolState.tool).toBe("select");
+    practice.gestureOf = vi.fn();
+    practice.settlePendingReturn = vi.fn();
+    run(practice, "penDown", { x: 10, y: 10 });
+    expect(practice.gestureOf).not.toHaveBeenCalled();
+    expect(practice.activePage).toBeNull();
   });
   it("returns after text blur rather than requiring a second outside tap when enabled", () => {
     for (const enabled of [false, true]) {

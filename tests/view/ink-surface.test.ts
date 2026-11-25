@@ -278,8 +278,9 @@ function press(
     (...args: unknown[]): void => {
       calls.push(args.length > 0 ? `${name}(${args.map(String).join(",")})` : name);
     };
+  const toolState = { tool: "pen" };
   const surface = surfaceWith({
-    toolState: { tool: "pen" },
+    toolState,
     cropping: scene.cropping ? {} : null,
     pressMenu: scene.pressMenu ? {} : null,
     direction: scene.row ? "horizontal" : "vertical",
@@ -307,7 +308,10 @@ function press(
     nextPage: record("nextPage"),
     previousPage: record("previousPage"),
     scrollStep: record("scrollStep"),
-    setTool: record("setTool"),
+    setTool: (tool: string) => {
+      toolState.tool = tool;
+      record("setTool")(tool);
+    },
     setHand: record("setHand"),
   });
   let prevented = false;
