@@ -63,7 +63,7 @@ comparison before its removal:
 | Laser                     | The bundled laser plugin supplies the informational note; the host retains the fading, unsaved trail and input.                                                                                  |
 | Text                      | The bundled text plugin supplies presets, colour, size preview, fonts, formatting, alignment, spacing, lists, fill, border, pin and delete through the host text service.                        |
 | Ruler                     | The bundled ruler plugin supplies type, theme, unit, snapping and hide controls; its host-owned instrument retains gestures and saved settings.                                                  |
-| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested Back behavior.                                                                                                      |
+| Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested levels unfolding inline.                                                                                            |
 | AI and math symbols       | Plugin-owned assistance sections, availability reasons and switches; the insertion plugin supplies symbol tap/drag, practice and optional movable-window actions.                                |
 | Add page and cover        | Plugin-owned page actions and toolbar menus supply insertion position, current/recent previews, full templates, cover design groups and colours. Actual page-control invokers anchor expansions. |
 | Stickers and sticky notes | The insertion plugin supplies host-rendered sticker collections/favourites and sticky-note type/colour/opacity controls.                                                                         |
@@ -142,7 +142,7 @@ M4.5 regression gates must cover:
   active, hover, disabled and expanded states; no overlap with neighbours.
 - Placement and scrolling at each viewport edge, including the approved
   upward fallback and expansions from page/sidebar controls.
-- Nested controls and Back, Escape, outside dismissal, keyboard navigation,
+- Nested controls unfolding inline, Escape, outside dismissal, keyboard navigation,
   focus restoration and editing without blurring an active text box.
 - Changing tools, editing a layout, closing or replacing a view, plugin
   disable/reload and failure: close the expansion and release its resources.

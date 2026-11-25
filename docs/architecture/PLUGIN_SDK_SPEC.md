@@ -93,6 +93,27 @@ below. Actions opened from page/sidebar controls use the same expansion
 attached to the invoking control, rather than routing to a toolbar item.
 Overflow and vertical strips must retain a visible, usable anchor.
 
+**M4.5 visual recovery (implemented, verified in Obsidian 1.15):**
+`ToolbarExpansion` wraps the invoking control and its panel in one anchor that
+keeps the control's place in the bar. The panel floats out of the bar beside
+the control: below it on a top bar, above it near the bottom edge, and to the
+side on a vertical rail. A tab behind the control runs into the panel's edge,
+so the two read as one component. The bar and its group keep their size and
+neighbours. Panels are 280px by default and widen to their content up to the
+room available. They are clamped to the viewport, the status bar and the
+on-screen keyboard, and scroll inside when content is taller than the room.
+A panel narrower than its tab is centred under the control. Nested levels
+(a submenu, a More entry, a custom submenu) unfold inline as a well after
+the control that opened them, so there is no Back button. Panels are named by
+`aria-labelledby` (a toolbar title, or the entry text), not `aria-label`.
+Obsidian shows the nearest `aria-label` as a tooltip, so toolbars and groups
+set `--no-tooltip` while their controls keep their tooltips. Moving a focused
+control into or out of an anchor keeps its focus, and Escape closes the open
+expansion and restores focus to its control even while focus rests on the
+page. The reference watermark's toolbar item now unfolds its settings as a
+toolbar `menu`; its command still opens them in a dialog. Geometry, focus and
+the stylesheet contract are covered in `tests/view/toolbar-expansion.test.ts`.
+
 The `document` capability exposes the current page snapshot and an undoable
 bookmark edit. Page handles are host-minted and scoped to the view and document
 generation; stored page IDs are not necessarily unique. Edits reject stale
@@ -437,8 +458,8 @@ export interface UiService {
 }
 ```
 
-Groups render as headed sections; submenu controls open nested host-owned
-expansions with Back, not plugin floating popouts. Toolbar _layout_ containers
+Groups render as headed sections; submenu controls unfold nested host-owned
+expansions inline beneath their control, not plugin floating popouts. Toolbar _layout_ containers
 are host-owned and keep current capacity/overflow/order settings; they are not
 another plugin API. IDs whose plugin is disabled are kept dormant in persisted
 layouts and restored on enable. Existing built-in aliases preserve hotkeys/layouts;
