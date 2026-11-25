@@ -1698,7 +1698,9 @@ describe("reference plugins", () => {
       let repaints = 0;
       h.layers.subscribe("v1", () => repaints++);
       h.toolbar.get("reference-watermark/button")?.run("v1");
-      const controls = h.dialogs[0]!.controls;
+      expect(h.dialogs).toHaveLength(0);
+      expect(h.options[0]).toMatchObject({ view: "v1", title: "Watermark" });
+      const controls = h.options[0]!.controls;
       const text = controls.find((control) => control.id === "text");
       if (text?.kind !== "text") throw new Error("no text control");
       text.change("ENTWURF");
@@ -1710,6 +1712,9 @@ describe("reference plugins", () => {
         enabled: true,
       });
       h.host.closeView("v1");
+      expect(h.options[0]!.disposed).toBe(true);
+      h.run("reference-watermark/settings");
+      expect(h.dialogs[0]).toMatchObject({ title: "Watermark", disposed: false });
       await h.host.disable("reference-watermark");
       expect(h.dialogs[0]!.disposed).toBe(true);
       expect(h.host.liveResourceCount()).toBe(0);

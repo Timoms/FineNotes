@@ -227,11 +227,13 @@ export function referenceWatermarkPlugin(): PluginDefinition {
             ui.openDialog(null, "Watermark", settingControls(store));
           },
         });
+        // From the palette there is no control to attach to, so the command
+        // opens a dialog; the toolbar item unfolds the same controls below it.
         context.service("ui").toolbar({
           id: "reference-watermark/button",
           label: "Watermark",
           icon: "stamp",
-          action: { command: "reference-watermark/settings" },
+          action: { menu: () => settingControls(store) },
         });
       },
     }),
