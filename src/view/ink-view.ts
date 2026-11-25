@@ -1781,7 +1781,7 @@ export class InkView extends TextFileView {
     const theme = this.shownPaper();
     this.contentEl.toggleClass("theme-dark", theme.night === true);
     this.contentEl.toggleClass("theme-light", theme.night !== true);
-    this.toolbar?.refreshIntelligentTheme();
+    this.toolbar?.refreshExpansionTheme();
     if (surface.paperTheme === theme) return;
     surface.setPaperTheme(theme);
     this.updateSidebarRendering();
@@ -3336,6 +3336,7 @@ export class InkView extends TextFileView {
         toolbarItems: () => this.settings.toolbarItems,
         pluginItems: () => this.plugin.pluginToolbar.items(),
         onPluginItem: (id) => this.plugin.runPluginToolbarItem(id, this.pluginView),
+        onPluginOptions: (id) => this.plugin.pluginToolbar.get(id)?.showOptions?.(this.pluginView),
         pluginItemActive: (id) =>
           this.plugin.pluginToolbar.get(id)?.isActive?.(this.pluginView) ?? false,
         onEditToolbar: () =>
@@ -3550,7 +3551,6 @@ export class InkView extends TextFileView {
         onPinchOverview: (snapshot) => this.openOverviewFromPinch(snapshot),
         onTextEditing: (style) => this.updatePluginTextTarget(style),
         onTextAnchor: (rect) => this.toolbar?.setTextAnchor(rect),
-        textPillState: () => this.toolbar?.textPillState ?? "-",
         // A copied picture also goes to the system clipboard, for other apps;
         // one pasted from there comes in as any other picture does.
         onCopyImage: (image) => copyPictureToSystemClipboard(this.app, image),

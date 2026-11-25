@@ -104,11 +104,9 @@ import {
   reservedPenColors,
 } from "../model/colors";
 import { chosenWidth, widthStops } from "../model/pen-widths";
-import { PANEL_SLIDE_MS, prefersReducedMotion, springCurve } from "./motion";
+import { prefersReducedMotion, springCurve } from "./motion";
 import {
   EASE_OUT_FALLBACK,
-  POPOVER_IN,
-  POPOVER_OUT,
   SPRING_FALLBACK,
   type Spring,
   TOOL_INDICATOR,
@@ -457,6 +455,8 @@ export interface ToolbarCallbacks {
     hideInPractice?: boolean;
   }[];
   onPluginItem?: (id: string) => void;
+  /** Open a plugin item's own options (the radial menu opens the pen's). */
+  onPluginOptions?: (id: string) => void;
   /** Whether a plugin item stands for the tool in hand (a plugin's drawing tool). */
   pluginItemActive?: (id: string) => boolean;
   /** The options pill was placed (it may have moved); `chromeSpans` says where. */
@@ -515,17 +515,8 @@ export interface ToolbarOptions {
   reservedColors?: readonly string[];
 }
 
-/** Minimum gap between the pill and the edge of the page area, in CSS px. */
-const EDGE_INSET = 8;
 /** How often a floating text pill looks for the keyboard (see `watchKeyboard`). */
 const KEYBOARD_WATCH_MS = 250;
-/**
- * How much of a text box, in screen px, must still show for its pill to stay
- * by it (or half the box, if that is less); less, and the pill leaves too.
- */
-const TEXT_BOX_MIN_SHOWN = 16;
-/** How far the text pill floats from its box, in screen px. */
-const TEXT_PILL_GAP = 10;
 
 /**
  * A text box on screen, client px: where the text pill floats
@@ -607,16 +598,8 @@ const PLUGIN_FOLD_RANK: Readonly<Record<string, number>> = {
 /** How many stroke widths tier 2 shows before the "more" chevron. */
 const QUICK_WIDTHS = 3;
 
-/** The pill changing width and place for a new tool: GoodNotes' 0.3 s `ease`. */
-const PILL_MORPH_MS = 300;
-/** A new tool's controls fading in. */
-const PILL_FADE_MS = 150;
-
 /** Under Reduce Motion a slide or a grow becomes this fade. */
 const REDUCED_FADE_MS = 150;
-
-/** How far a popover travels as it grows from its anchor, px. */
-const POPOVER_RISE = 6;
 
 /** Where the tool indicator and each tool button's contents are on screen, before a pick. */
 interface ToolPlaces {
@@ -624,26 +607,18 @@ interface ToolPlaces {
   contents: Map<Element, number>;
 }
 
-/** The options pill's box in host px, for gliding it from one place to the next. */
-interface PillBox {
-  left: number;
-  width: number;
-}
-
 interface ExpansionParent {
   optionsEl: HTMLElement;
   expansion: ToolbarExpansion;
   optionsVisible: boolean;
-  intelligentCollapsed: boolean;
+  expansionCollapsed: boolean;
   popover: HTMLElement | null;
   popoverKind: string | null;
   popoverTrigger: HTMLElement | null;
   popoverIsRoot: boolean;
   popoverRender: (() => void) | null;
-  popoverFitObserver: ResizeObserver | null;
   popoverKeyboard: DialogKeyboard | null;
   pluginPopoverClosed: (() => void) | null;
-  intelligentDispose: (() => void) | null;
   submenuAnchor: HTMLElement | null;
   stripMore: HTMLElement | null;
   stripMoreDispose: (() => void) | null;
@@ -730,20 +705,12 @@ export class Toolbar {
    * held or being typed in: the pill floats beside it (`setTextAnchor`).
    */
   private textAnchor: TextAnchor | null = null;
-  /** What `anchoredPlace` decided last, in words, for the debug HUD (`textPillState`). */
-  private pillDecision = "toolbar";
   /** While anchored: re-places the pill when the keyboard comes or goes (no event says so). */
   private keyboardWatch = 0;
   private keyboardSeen = 0;
 
   private popover: HTMLElement | null = null;
   private popoverKind: string | null = null;
-  /** The open popover growing in, and the timer that ends it (and gives back its blur). */
-  private popoverGrow: Animation | null = null;
-  private popoverGrowTimer = 0;
-  private popoverFitObserver: ResizeObserver | null = null;
-  /** Popovers still closing, each removed by its own timer, never on `finish`. */
-  private readonly leavingPopovers = new Map<HTMLElement, number>();
   /** Redraws the open text popover's body in place after a change it made. */
   private popoverRender: (() => void) | null = null;
   /**
@@ -762,9 +729,6 @@ export class Toolbar {
    * the state object and changes its tool before `setState` is called.
    */
   private optionsTool: ActiveTool;
-  /** What the pill shows ("text" or a tool); a change fades the new controls in. */
-  private pillKind: string | null = null;
-  private pillMorph: Animation | null = null;
   /** The button under a pointer that is down on a bar, drawn pressed. */
   private pressed: HTMLElement | null = null;
   private palette: string[];
@@ -795,10 +759,10 @@ export class Toolbar {
     this.barEl.setAttribute("aria-label", "Handwriting tools");
     // The pill always floats over the page (styles.css, `.is-floating`).
     this.optionsEl = host.createDiv({
-      cls: "finenotes-x-options is-floating is-intelligent-strip",
+      cls: "finenotes-x-options is-floating is-tool-expansion",
     });
     this.optionsEl.setAttribute("role", "toolbar");
-    this.optionsEl.setAttribute("aria-label", "Intelligent Strip");
+    this.optionsEl.setAttribute("aria-label", "Tool options");
     this.optionsEl.setAttribute("tabindex", "-1");
     this.expansion = new ToolbarExpansion(host, this.optionsEl);
 
@@ -913,8 +877,8 @@ export class Toolbar {
     );
     this.penMenuButton = item(
       "pencil-menu",
-      this.foldButton(left, FOLD_RANK.penMenu, "circle-dot", "Radial menu", () =>
-        this.tapPenMenu(),
+      this.foldButton(left, FOLD_RANK.penMenu, "circle-dot", "Radial menu", (button) =>
+        this.tapPenMenu(button),
       ),
     );
     keep(this.penMenuButton);
@@ -1406,7 +1370,7 @@ export class Toolbar {
     if (!initial) track.focus();
   }
 
-  private intelligentCollapsed = true;
+  private expansionCollapsed = true;
   private hoverOriginal: ToolbarState | null = null;
   private hoverAnchor: HTMLElement | null = null;
   private hoverTimer: number | null = null;
@@ -1421,7 +1385,7 @@ export class Toolbar {
     if (!this.hoverOriginal) return;
     this.state = this.hoverOriginal;
     this.hoverOriginal = null;
-    this.intelligentCollapsed = hide;
+    this.expansionCollapsed = hide;
     this.buildOptions();
     this.syncActive();
   }
@@ -1479,7 +1443,6 @@ export class Toolbar {
       this.barEl.removeEventListener("pointercancel", clear);
     });
   }
-  private intelligentDispose: (() => void) | null = null;
   private pluginActionAnchor: HTMLElement | null = null;
   private popoverTrigger: HTMLElement | null = null;
   private popoverIsRoot = false;
@@ -1491,37 +1454,33 @@ export class Toolbar {
       optionsEl: this.optionsEl,
       expansion: this.expansion,
       optionsVisible: this.optionsVisible,
-      intelligentCollapsed: this.intelligentCollapsed,
+      expansionCollapsed: this.expansionCollapsed,
       popover: this.popover,
       popoverKind: this.popoverKind,
       popoverTrigger: this.popoverTrigger,
       popoverIsRoot: this.popoverIsRoot,
       popoverRender: this.popoverRender,
-      popoverFitObserver: this.popoverFitObserver,
       popoverKeyboard: this.popoverKeyboard,
       pluginPopoverClosed: this.pluginPopoverClosed,
-      intelligentDispose: this.intelligentDispose,
       submenuAnchor: this.submenuAnchor,
       stripMore: this.stripMore,
       stripMoreDispose: this.stripMoreDispose,
     });
     const options = this.host.createDiv({
-      cls: `finenotes-x-options is-floating ${plugin ? "is-plugin-expansion" : "is-intelligent-strip"} is-intelligent-hidden`,
+      cls: `finenotes-x-options is-floating ${plugin ? "is-plugin-expansion" : "is-tool-expansion"} is-expansion-hidden`,
       attr: { role: "toolbar", "aria-label": "Tool options", tabindex: "-1" },
     });
     this.optionsEl = options;
     this.expansion = new ToolbarExpansion(this.host, options);
     this.optionsVisible = false;
-    this.intelligentCollapsed = true;
+    this.expansionCollapsed = true;
     this.popover = null;
     this.popoverKind = null;
     this.popoverTrigger = null;
     this.popoverIsRoot = false;
     this.popoverRender = null;
-    this.popoverFitObserver = null;
     this.popoverKeyboard = null;
     this.pluginPopoverClosed = null;
-    this.intelligentDispose = null;
     this.submenuAnchor = null;
     this.stripMore = null;
     this.stripMoreDispose = null;
@@ -1542,26 +1501,13 @@ export class Toolbar {
     }
     this.closePopover();
     this.closeStripMore();
-    if (this.expansion.isOpen) this.setIntelligentVisible(false);
+    if (this.expansion.isOpen) this.setExpansionVisible(false);
   }
 
   private closeExpansionLevel(): void {
     if (this.popover) this.closePopover();
     else if (this.stripMore) this.closeStripMore();
-    else this.setIntelligentVisible(false);
-  }
-
-  /** Dock tool-owned content; cleanup runs before another toolkit replaces it. */
-  closeIntelligentTool(kind: string): boolean {
-    const found =
-      this.popoverKind === kind ||
-      this.expansionParents.some((parent) => parent.popoverKind === kind);
-    if (!found) return false;
-    while (this.expansionParents.some((parent) => parent.popoverKind === kind)) {
-      this.closeExpansionLevel();
-    }
-    if (this.popoverKind === kind) this.closePopover();
-    return true;
+    else this.setExpansionVisible(false);
   }
 
   /**
@@ -1623,22 +1569,6 @@ export class Toolbar {
       this.closeExpansionLevel();
     }
     if (matches(this.popoverKind, this.popover)) this.closePopover();
-  }
-
-  openIntelligentTool(
-    kind: string,
-    title: string,
-    anchor: HTMLElement,
-    dispose: () => void,
-  ): HTMLElement {
-    const body = this.openPopover(kind, anchor);
-    if (kind === "stickers" && !this.expansionParents.length)
-      this.popover?.querySelector(".finenotes-x-strip-back")?.remove();
-    body.addClass("finenotes-x-intelligent-external");
-    body.setAttribute("aria-label", title);
-    body.createDiv({ cls: "finenotes-x-popover-title", text: title });
-    this.intelligentDispose = dispose;
-    return body;
   }
 
   openActionMenu(anchor: HTMLElement, entries: ToolbarMenuEntry[]): void {
@@ -1725,7 +1655,6 @@ export class Toolbar {
         cls: "finenotes-x-popover-label",
         text: "Add actions in Customize menu strip",
       });
-    this.keepPopoverInside(anchor);
   }
 
   private closeStripMore(): void {
@@ -1738,7 +1667,7 @@ export class Toolbar {
     this.stripMore?.remove();
     this.stripMore = null;
     if (!this.popover) this.optionsEl?.removeClass("has-strip-detail");
-    if (hideTools && this.isExpansionPanel()) this.setIntelligentVisible(false);
+    if (hideTools) this.setExpansionVisible(false);
   }
 
   private toggleStripMore(anchor: HTMLElement): void {
@@ -1761,7 +1690,7 @@ export class Toolbar {
       attr: { role: "menu", "aria-label": "More actions" },
     });
     const controls = panel.createDiv({ cls: "finenotes-x-strip-menu-controls" });
-    this.setIntelligentVisible(true);
+    this.setExpansionVisible(true);
     this.optionsEl.addClass("has-strip-detail");
     const customize = controls.createEl("button", {
       cls: "finenotes-x-strip-customize clickable-icon",
@@ -1927,9 +1856,15 @@ export class Toolbar {
     this.disposers.push(() => this.barEl.removeEventListener("contextmenu", open));
   }
 
-  private tapPenMenu(): void {
-    this.tapTool("pen", this.penToolButton ?? this.barEl);
-    this.showOptions(true);
+  /** Take the main pen in hand and open the pen plugin's options under the tapped button. */
+  private tapPenMenu(button: HTMLElement): void {
+    if (!this.readPluginPen().mainSelected) this.tapTool("pen", this.penToolButton ?? this.barEl);
+    this.pluginActionAnchor = button;
+    try {
+      this.callbacks.onPluginOptions?.(RESERVED_TOOLBAR_ALIASES.pen);
+    } finally {
+      this.pluginActionAnchor = null;
+    }
   }
 
   setActionActive(id: ToolbarItemId, active: boolean): void {
@@ -1944,7 +1879,7 @@ export class Toolbar {
     button?.setAttribute("aria-pressed", String(active));
   }
 
-  refreshIntelligentTheme(): void {
+  refreshExpansionTheme(): void {
     const color = this.host.closest(".finenotes-x-view")?.hasClass("theme-dark")
       ? "#ffffff"
       : "#000000";
@@ -2348,7 +2283,7 @@ export class Toolbar {
     this.drawingTool = drawingToolOf(this.drawingTool, current);
     if (tool === current && !leavingFavorite && this.optionsEl.contains(button)) {
       this.beginNestedExpansion(button);
-      this.intelligentCollapsed = false;
+      this.expansionCollapsed = false;
       this.buildOptions(true);
       this.syncActive();
       return;
@@ -2365,7 +2300,7 @@ export class Toolbar {
         this.callbacks.onToolChange(tool);
       }
       this.optionsVisible = false;
-      this.intelligentCollapsed = true;
+      this.expansionCollapsed = true;
       this.buildOptions();
     }
     this.syncActive();
@@ -2397,36 +2332,23 @@ export class Toolbar {
 
   /** Rebuild the options pill for whatever tool is active. */
   private buildOptions(preserveNested = false): void {
-    // Where the pill is now, mid-glide or not, so it can glide from there.
-    const before = this.pillBox();
-    this.stopPillMorph();
     if (!preserveNested && this.expansionParents.length) this.closeAllExpansions();
     else {
       this.closePopover();
       this.closeStripMore();
     }
     this.optionsEl.empty();
-    const heading = this.optionsEl.createDiv({
-      cls: "finenotes-x-intelligent-heading",
-      text: `${this.state.tool === "highlighter" ? "Marker" : this.state.tool[0].toUpperCase() + this.state.tool.slice(1)} tools`,
-    });
-    heading.setAttribute("role", "heading");
     this.optionsVisible = true;
 
     // A text box being edited shows the text options whatever the tool is:
     // styling the box under the caret is what the pill is for right then.
     const text = this.state.tool === "text" || (this.textTarget !== null && !this.hoverOriginal);
-    if (text) heading.setText("Text tools");
     this.optionsEl.toggleClass("is-text", text);
     this.optionsEl.toggleClass("is-wide-toolkit", text || this.state.tool === "select");
     // Production tool menus are SDK contributions, not this retained strip.
-    this.intelligentCollapsed = true;
+    this.expansionCollapsed = true;
     this.optionsEl.removeClass("is-collapsed");
-    this.setIntelligentVisible(!this.intelligentCollapsed);
-    // Highlighter is a pen type: the same controls, so nothing to fade.
-    const kind = text ? "text" : this.state.tool === "highlighter" ? "pen" : this.state.tool;
-    this.morphPill(before, PILL_MORPH_MS, kind !== this.pillKind);
-    this.pillKind = kind;
+    this.setExpansionVisible(!this.expansionCollapsed);
   }
 
   /**
@@ -2494,7 +2416,7 @@ export class Toolbar {
     const spec = PEN_TYPES.find((type) => type.id === pen.type) ?? PEN_TYPES[0];
     if (this.practice && spec.tool === "highlighter") return;
     this.quickColorClose?.();
-    this.intelligentCollapsed = true;
+    this.expansionCollapsed = true;
     const switchingTool = this.state.tool !== spec.tool;
     if (switchingTool) {
       this.drawingTool = drawingToolOf(this.drawingTool, spec.tool);
@@ -2875,71 +2797,25 @@ export class Toolbar {
       kind.startsWith("plugin:") || kind.startsWith("submenu-") || kind === "page-actions";
     if (!nested) this.closeAllExpansions();
     if (nested || plugin) this.beginNestedExpansion(anchor, plugin);
-    if (this.isExpansionPanel()) {
-      if (!nested && !plugin) this.expansion.open(anchor);
-      this.setIntelligentVisible(true);
-      this.optionsEl.scrollTop = 0;
-      const panel = this.optionsEl.createDiv({ cls: "finenotes-x-popover is-strip-detail" });
-      this.optionsEl.addClass("has-strip-detail");
-      const back = panel.createEl("button", {
-        cls: "finenotes-x-strip-back",
-        attr: { "aria-label": "Back to tools", title: "Back to tools" },
-      });
-      iconOrText(back, "arrow-left", "←");
-      back.addEventListener("click", (event) => {
-        const trigger = this.closePopover();
-        if (event.detail === 0) trigger?.focus();
-      });
-      const body = panel.createDiv({ cls: "finenotes-x-popover-body" });
-      this.popover = panel;
-      this.popoverKind = kind;
-      this.popoverTrigger = anchor;
-      this.popoverIsRoot = true;
-      return body;
-    }
-    // Appended to the host, not to a bar: either bar would clip it.
-    const popover = this.host.createDiv({ cls: "finenotes-x-popover" });
-    popover.setAttribute("role", "dialog");
-    // Removed with the popover, so its listeners need no disposer.
-    this.keepFocus(popover, false);
-    const body = popover.createDiv({ cls: "finenotes-x-popover-body" });
-    if (kind !== "pens") {
-      body.addEventListener("click", (event) => {
-        const target = event.target as HTMLElement | null;
-        if (!target?.closest("button")) return;
-        queueMicrotask(() => {
-          if (this.popover === popover) this.closePopover();
-        });
-      });
-      body.addEventListener("change", (event) => {
-        const target = event.target as HTMLElement | null;
-        if (!target?.matches("select, input[type=range], input[type=color]")) return;
-        queueMicrotask(() => {
-          if (this.popover === popover) this.closePopover();
-        });
-      });
-    }
-
-    const hostBox = this.host.getBoundingClientRect();
-    const anchorBox = anchor.getBoundingClientRect();
-    popover.setCssStyles({
-      left: `${Math.round(anchorBox.left - hostBox.left + anchorBox.width / 2)}px`,
-      top: `${Math.round(anchorBox.bottom - hostBox.top + 8)}px`,
+    if (!nested && !plugin) this.expansion.open(anchor);
+    this.setExpansionVisible(true);
+    this.optionsEl.scrollTop = 0;
+    const panel = this.optionsEl.createDiv({ cls: "finenotes-x-popover is-strip-detail" });
+    this.optionsEl.addClass("has-strip-detail");
+    const back = panel.createEl("button", {
+      cls: "finenotes-x-strip-back",
+      attr: { "aria-label": "Back to tools", title: "Back to tools" },
     });
-
-    this.popover = popover;
+    iconOrText(back, "arrow-left", "←");
+    back.addEventListener("click", (event) => {
+      const trigger = this.closePopover();
+      if (event.detail === 0) trigger?.focus();
+    });
+    const body = panel.createDiv({ cls: "finenotes-x-popover-body" });
+    this.popover = panel;
     this.popoverKind = kind;
-    this.growPopover(popover);
-    if (typeof ResizeObserver === "function") {
-      this.popoverFitObserver = new ResizeObserver(() => {
-        if (this.popover === popover) this.keepPopoverInside(anchor);
-      });
-      this.popoverFitObserver.observe(popover);
-    }
-    const frame = this.host.ownerDocument.defaultView;
-    frame?.requestAnimationFrame(() => {
-      if (this.popover === popover) this.keepPopoverInside(anchor);
-    });
+    this.popoverTrigger = anchor;
+    this.popoverIsRoot = true;
     return body;
   }
 
@@ -2951,132 +2827,22 @@ export class Toolbar {
     const root = this.popoverIsRoot;
     this.popoverIsRoot = false;
     this.popoverTrigger = null;
-    const dispose = this.intelligentDispose;
-    const hideExternalTools = dispose !== null;
-    this.intelligentDispose = null;
-    dispose?.();
     this.submenuAnchor?.removeClass("is-active");
     this.submenuAnchor?.setAttribute("aria-expanded", "false");
     this.submenuAnchor = null;
-    this.popoverFitObserver?.disconnect();
-    this.popoverFitObserver = null;
     this.popoverKeyboard?.end();
     this.popoverKeyboard = null;
-    if (this.popover?.hasClass("is-strip-detail")) {
+    if (this.popover) {
       this.popover.remove();
       this.optionsEl.removeClass("has-strip-detail");
-    } else if (this.popover) this.shrinkPopover(this.popover);
+    }
     this.popover = null;
     this.popoverKind = null;
     this.popoverRender = null;
-    if ((root || hideRulerTools || hideExternalTools || pluginClosed) && this.isExpansionPanel())
-      this.setIntelligentVisible(false);
+    if (root || hideRulerTools || pluginClosed) this.setExpansionVisible(false);
     // Last, once the popover is gone: the plugin side may close it again.
     pluginClosed?.();
     return trigger;
-  }
-
-  /**
-   * A popover grows from its anchor: scale 0.96 to 1, a fade and a 6 px
-   * drop, on the house spring (0.3 s, no bounce). Its blur is off while it
-   * moves (`is-moving`; a blurred layer is never faded) and comes back on a
-   * timer as long as the spring. Under Reduce Motion it only fades.
-   */
-  private growPopover(popover: HTMLElement): void {
-    if (typeof popover.animate !== "function") return;
-    popover.addClass("is-moving");
-    const reduced = prefersReducedMotion();
-    const duration = reduced ? REDUCED_FADE_MS : springMs(POPOVER_IN);
-    this.popoverGrow = reduced
-      ? popover.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: "ease-out" })
-      : popover.animate(
-          [
-            { opacity: 0, scale: "0.96", translate: `0 ${-POPOVER_RISE}px` },
-            { opacity: 1, scale: "1", translate: "0 0" },
-          ],
-          { duration, easing: this.curve(POPOVER_IN) },
-        );
-    window.clearTimeout(this.popoverGrowTimer);
-    this.popoverGrowTimer = window.setTimeout(() => {
-      this.popoverGrowTimer = 0;
-      // At rest by now, whatever the animation clock says (it can lag).
-      this.popoverGrow?.cancel();
-      this.popoverGrow = null;
-      if (this.popover === popover) popover.removeClass("is-moving");
-    }, duration);
-  }
-
-  /**
-   * A closing popover shrinks back towards its anchor in 0.2 s, starting
-   * from wherever its grow had got to, so a quick close never jumps. It
-   * takes no taps meanwhile and is removed on a timer, never on `finish`.
-   */
-  private shrinkPopover(popover: HTMLElement): void {
-    const grow = this.popoverGrow;
-    this.popoverGrow = null;
-    window.clearTimeout(this.popoverGrowTimer);
-    this.popoverGrowTimer = 0;
-    if (typeof popover.animate !== "function") {
-      popover.remove();
-      return;
-    }
-    // Read before cancelling: mid-grow, these are the values on screen.
-    const seen = getComputedStyle(popover);
-    const from = { opacity: seen.opacity, scale: seen.scale, translate: seen.translate };
-    grow?.cancel();
-    popover.addClass("is-moving");
-    popover.addClass("is-leaving");
-    const reduced = prefersReducedMotion();
-    const duration = reduced ? REDUCED_FADE_MS : springMs(POPOVER_OUT);
-    const to = reduced
-      ? { opacity: 0 }
-      : { opacity: 0, scale: "0.96", translate: `0 ${-POPOVER_RISE}px` };
-    popover.animate([reduced ? { opacity: from.opacity } : from, to], {
-      duration,
-      easing: reduced ? "ease-in" : this.curve(POPOVER_OUT),
-      fill: "forwards",
-    });
-    const timer = window.setTimeout(() => {
-      this.leavingPopovers.delete(popover);
-      popover.remove();
-    }, duration);
-    this.leavingPopovers.set(popover, timer);
-  }
-
-  /**
-   * Slide the open popover sideways until it is inside the host. It hangs
-   * centred under its anchor, and the Table button sits at the far end of a
-   * pill centred on the page, so in portrait on an iPad (an ~820 px pane)
-   * the ~370 px picker would hang some 60 px off the right edge.
-   */
-  private keepPopoverInside(anchor: HTMLElement): void {
-    const popover = this.popover;
-    if (!popover || popover.hasClass("is-strip-detail")) return;
-    const hostBox = this.host.getBoundingClientRect();
-    const anchorBox = anchor.getBoundingClientRect();
-    const box = popover.getBoundingClientRect();
-    if (getComputedStyle(this.barEl).flexDirection === "column") {
-      const rail =
-        anchor.closest?.<HTMLElement>(".finenotes-x-options, .finenotes-x-popover") ?? this.barEl;
-      const bar = rail.getBoundingClientRect();
-      popover.addClass("is-side-popover");
-      popover.setCssStyles({
-        maxHeight: `${Math.max(80, hostBox.height - 20)}px`,
-        maxWidth: `${Math.max(160, bar.left - hostBox.left - 20)}px`,
-        transform: "none",
-        left: `${Math.max(10, bar.left - hostBox.left - popover.offsetWidth - 4)}px`,
-        top: `${Math.max(10, Math.min(anchorBox.top - hostBox.top, hostBox.height - popover.offsetHeight - 10))}px`,
-      });
-      return;
-    }
-    let shift = 0;
-    if (box.right > hostBox.right - EDGE_INSET) shift = hostBox.right - EDGE_INSET - box.right;
-    if (box.left + shift < hostBox.left + EDGE_INSET) shift = hostBox.left + EDGE_INSET - box.left;
-    // A popover with an arrow keeps it pointing at the anchor.
-    popover.setCssProps({ "--gob-popover-arrow": `${Math.round(-shift)}px` });
-    if (shift === 0) return;
-    const centre = anchorBox.left - hostBox.left + anchorBox.width / 2;
-    popover.setCssStyles({ left: `${Math.round(centre + shift)}px` });
   }
 
   /** Dismiss the popover on an outside press or Escape. */
@@ -3134,7 +2900,7 @@ export class Toolbar {
       let restored: HTMLElement | null = null;
       if (this.popover) restored = this.closePopover();
       else if (this.stripMore) this.closeStripMore();
-      else this.setIntelligentVisible(false);
+      else this.setExpansionVisible(false);
       if (restored?.isConnected) restored.focus();
       else if (trigger?.isConnected) trigger.focus();
       else if (owner?.isConnected) owner.focus();
@@ -3149,13 +2915,6 @@ export class Toolbar {
   }
 
   // --- Placing the options pill --------------------------------------------
-
-  /** Where tier 1 ends, in host coordinates: the pill hangs below it. */
-  private barBottom(): number {
-    const hostBox = this.host.getBoundingClientRect();
-    const barBox = this.barEl.getBoundingClientRect();
-    return barBox.bottom - hostBox.top + EDGE_INSET;
-  }
 
   /**
    * Pin the pill directly under the tool bar, centred over the page area
@@ -3174,176 +2933,14 @@ export class Toolbar {
   chromeSpans(): Array<{ top: number; bottom: number }> {
     const spans = [this.barEl.getBoundingClientRect()];
     const pill = this.optionsEl;
-    if (!pill.hasClass("is-offscreen") && !pill.hasClass("is-hidden")) {
+    if (!pill.hasClass("is-hidden")) {
       spans.push(pill.getBoundingClientRect());
     }
     return spans.map(({ top, bottom }) => ({ top, bottom }));
   }
 
   private placePill(): void {
-    if (this.isExpansionPanel()) {
-      this.expansion.place();
-      return;
-    }
-    // A glide in progress would be measured as the pill's size.
-    this.stopPillMorph();
-    this.fitTextPill();
-    const hostBox = this.host.getBoundingClientRect();
-    const pill = this.optionsEl.getBoundingClientRect();
-    const side = getComputedStyle(this.barEl).flexDirection === "column";
-    this.optionsEl.toggleClass("is-side-options", side);
-    if (side) {
-      const bar = this.barEl.getBoundingClientRect();
-      const active = this.barEl.querySelector<HTMLElement>(
-        ".finenotes-x-tool.is-active:not(.is-user-hidden)",
-      );
-      const anchorTop = active?.getBoundingClientRect().top ?? bar.top;
-      this.optionsEl.setCssStyles({
-        maxHeight: `${hostBox.height - 20}px`,
-        maxWidth: `${Math.max(160, bar.left - hostBox.left - 20)}px`,
-        left: `${Math.max(10, bar.left - hostBox.left - this.optionsEl.offsetWidth - 4)}px`,
-        top: `${Math.max(10, Math.min(anchorTop - hostBox.top, hostBox.height - this.optionsEl.offsetHeight - 10))}px`,
-      });
-      return;
-    }
-    this.optionsEl.setCssStyles({ maxHeight: "", maxWidth: "" });
-    const anchored = this.anchoredPlace(hostBox, pill);
-    this.optionsEl.toggleClass("is-anchored", anchored !== null);
-    this.optionsEl.toggleClass("is-offscreen", anchored === "hidden");
-    if (anchored === "hidden") return;
-    if (anchored) {
-      this.optionsEl.setCssStyles({
-        left: `${Math.round(anchored.left)}px`,
-        top: `${Math.round(anchored.top)}px`,
-      });
-      return;
-    }
-    const inset = Math.min(this.leftInset, Math.max(0, hostBox.width - pill.width));
-    const span = Math.max(1, hostBox.width - inset);
-    const minLeft = inset + EDGE_INSET;
-    const maxLeft = Math.max(minLeft, hostBox.width - pill.width - EDGE_INSET);
-    const left = Math.min(maxLeft, Math.max(minLeft, inset + (span - pill.width) / 2));
-    this.optionsEl.setCssStyles({
-      left: `${Math.round(left)}px`,
-      top: `${Math.round(this.barBottom())}px`,
-    });
-  }
-
-  /**
-   * Where the text pill floats by its box (host px), as GoodNotes' text bar
-   * does: under a selected box, over one being typed in, centred on it, and
-   * on the other side when the first has no room (the keyboard's top counts
-   * as the screen's bottom), kept inside the page area and below the tool
-   * bar. `null` when there is no box, the
-   * pill is not the text pill, or the box leaves no room either side (a box
-   * as tall as the screen): the pill then stays under the tool bar.
-   */
-  private anchoredPlace(
-    hostBox: DOMRect,
-    pill: DOMRect,
-  ): { left: number; top: number } | "hidden" | null {
-    const anchor = this.textAnchor;
-    this.pillDecision = "toolbar";
-    if (!anchor || !this.textTarget || !this.optionsEl.hasClass("is-text")) return null;
-    if (pill.width === 0 || pill.height === 0) return null;
-    const minTop = this.barBottom();
-    // The keyboard covers the bottom of the window, whatever the host's height.
-    const windowBottom =
-      (this.host.ownerDocument.defaultView?.innerHeight ?? Infinity) - keyboardHeight();
-    // The part of the screen the box can be seen in: below the tool bar,
-    // above the keyboard, inside the page.
-    const visibleTop = Math.max(minTop, (anchor.clipTop ?? -Infinity) - hostBox.top);
-    const visibleBottom = Math.min(
-      hostBox.height,
-      windowBottom - hostBox.top,
-      (anchor.clipBottom ?? Infinity) - hostBox.top,
-    );
-    const maxBottom = visibleBottom - EDGE_INSET;
-    // A box scrolled (mostly) out of sight takes its pill with it, as in
-    // GoodNotes: no bar left on screen beside a box that is not. With the
-    // Text tool pinned the pill stays, under the tool bar.
-    const boxTop = anchor.top - hostBox.top;
-    const boxBottom = anchor.bottom - hostBox.top;
-    const shown = Math.min(boxBottom, visibleBottom) - Math.max(boxTop, visibleTop);
-    const gone = shown < Math.min(TEXT_BOX_MIN_SHOWN, (boxBottom - boxTop) / 2);
-    // GoodNotes' bars leave while the page moves and come back, by their
-    // box, once it settles: never a bar sliding about the screen, or one a
-    // frame behind its box.
-    if (gone || anchor.moving === true) {
-      if (this.state.textPinned === true) {
-        this.pillDecision = "toolbar (pinned)";
-        return null;
-      }
-      this.pillDecision = gone ? "hidden (box out of view)" : "hidden (page moving)";
-      return "hidden";
-    }
-    const below = anchor.bottom - hostBox.top + TEXT_PILL_GAP;
-    const above = anchor.top - hostBox.top - TEXT_PILL_GAP - pill.height;
-    const fitsBelow = below + pill.height <= maxBottom && below >= minTop;
-    const fitsAbove = above >= minTop && above + pill.height <= maxBottom;
-    // GoodNotes: under a selected box, over one being typed in (the keyboard
-    // is coming up under it); the other side when the first has no room.
-    const order = anchor.typing === true ? [fitsAbove, fitsBelow] : [fitsBelow, fitsAbove];
-    const tops = anchor.typing === true ? [above, below] : [below, above];
-    let top: number;
-    if (order[0]) top = tops[0];
-    else if (order[1]) top = tops[1];
-    else {
-      this.pillDecision = "toolbar (no room by the box)";
-      return null;
-    }
-    this.pillDecision = top === below ? "below the box" : "above the box";
-    const inset = Math.min(this.leftInset, Math.max(0, hostBox.width - pill.width));
-    const minLeft = inset + EDGE_INSET;
-    const maxLeft = Math.max(minLeft, hostBox.width - pill.width - EDGE_INSET);
-    const centre = (anchor.left + anchor.right) / 2 - hostBox.left;
-    const left = Math.min(maxLeft, Math.max(minLeft, centre - pill.width / 2));
-    return { left, top };
-  }
-
-  /** The floating pill's box in host px, or `null` while it is not shown. */
-  private pillBox(): PillBox | null {
-    const box = this.optionsEl.getBoundingClientRect();
-    if (box.width === 0) return null;
-    return { left: box.left - this.host.getBoundingClientRect().left, width: box.width };
-  }
-
-  /**
-   * Glide the pill from `before` to where it now rests, as GoodNotes' options
-   * bar does between tools: its width and place change over 0.3 s while it
-   * stays centred, and with `fresh` the new controls fade in. The pill's own
-   * `width: max-content` and inline `left` take over when the glide ends.
-   */
-  private morphPill(before: PillBox | null, durationMs: number, fresh: boolean): void {
-    if (this.isExpansionPanel()) return;
-    if (!before || prefersReducedMotion()) return;
-    const after = this.pillBox();
-    if (!after) return;
-    if (fresh) {
-      for (const child of Array.from(this.optionsEl.children)) {
-        child.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: PILL_FADE_MS,
-          easing: "ease-out",
-        });
-      }
-    }
-    if (Math.abs(after.width - before.width) < 1 && Math.abs(after.left - before.left) < 1) return;
-    const morph = this.optionsEl.animate(
-      [
-        { width: `${before.width}px`, left: `${before.left}px` },
-        { width: `${after.width}px`, left: `${after.left}px` },
-      ],
-      { duration: durationMs, easing: "ease" },
-    );
-    this.pillMorph = morph;
-    morph.onfinish = () => {
-      if (this.pillMorph === morph) this.pillMorph = null;
-    };
-  }
-
-  private stopPillMorph(): void {
-    this.pillMorph?.cancel();
-    this.pillMorph = null;
+    this.expansion.place();
   }
 
   /**
@@ -3358,15 +2955,15 @@ export class Toolbar {
     this.closeAllExpansions();
   }
 
-  private setIntelligentVisible(visible: boolean): void {
+  private setExpansionVisible(visible: boolean): void {
     if (visible && !this.expansion.isOpen) {
       const tool = this.state.tool === "highlighter" ? "pen" : this.state.tool;
       const anchor = this.itemButtons.get(tool);
       if (anchor?.isConnected) this.expansion.open(anchor);
     }
-    this.intelligentCollapsed = !visible;
+    this.expansionCollapsed = !visible;
     this.optionsVisible = visible;
-    this.optionsEl.toggleClass("is-intelligent-hidden", !visible);
+    this.optionsEl.toggleClass("is-expansion-hidden", !visible);
     this.optionsEl.removeClass("is-collapsed");
     if (!visible) {
       this.expansion.close();
@@ -3376,33 +2973,8 @@ export class Toolbar {
     this.applyPosition();
   }
 
-  private isExpansionPanel(): boolean {
-    return (
-      this.optionsEl.hasClass("is-intelligent-strip") ||
-      this.optionsEl.hasClass("is-plugin-expansion")
-    );
-  }
-
   private showOptions(visible: boolean): void {
-    if (this.isExpansionPanel()) {
-      this.setIntelligentVisible(visible);
-      return;
-    }
-    this.optionsEl.toggleClass("is-collapsed", !visible);
-    if (visible) this.applyPosition();
-  }
-
-  /**
-   * On a narrow pane (an iPad in portrait or Split View) the text pill drops
-   * the pin's label and narrows its dropdowns rather than overflow; anything
-   * still too wide scrolls inside the pill instead of leaving the screen.
-   */
-  private fitTextPill(): void {
-    const pill = this.optionsEl;
-    pill.removeClass("is-compact");
-    if (!pill.hasClass("is-text")) return;
-    const room = this.host.getBoundingClientRect().width - this.leftInset - 2 * EDGE_INSET;
-    if (pill.scrollWidth > room) pill.addClass("is-compact");
+    this.setExpansionVisible(visible);
   }
 
   // --- Host-facing state ----------------------------------------------------
@@ -3451,11 +3023,6 @@ export class Toolbar {
     }, KEYBOARD_WATCH_MS);
   }
 
-  /** What the text pill did last: where it went, or why it hid (the debug HUD shows it). */
-  get textPillState(): string {
-    return this.pillDecision;
-  }
-
   setTextTarget(style: TextStyle | null): void {
     const next = style ? textStyleOf(style) : null;
     const same =
@@ -3487,11 +3054,8 @@ export class Toolbar {
    */
   setLeftInset(width: number): void {
     if (width === this.leftInset) return;
-    const before = this.pillBox();
     this.leftInset = width;
     this.applyPosition();
-    // The pill moves with the page as the panel slides, not ahead of it.
-    this.morphPill(before, PANEL_SLIDE_MS, false);
   }
 
   /**
@@ -3731,14 +3295,8 @@ export class Toolbar {
     this.quickColorClose?.();
     this.closeAllExpansions();
     this.hideUpdateTip();
-    for (const [popover, timer] of this.leavingPopovers) {
-      window.clearTimeout(timer);
-      popover.remove();
-    }
-    this.leavingPopovers.clear();
     for (const slide of this.toolSlides) slide.cancel();
     this.toolSlides = [];
-    this.stopPillMorph();
     this.watchKeyboard(false);
     const disposers = this.disposers.splice(0);
     disposers.forEach((dispose) => dispose());

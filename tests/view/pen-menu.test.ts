@@ -144,7 +144,7 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
       Object.assign(bar, {
         activeSavedPen: -1,
         mainPen,
-        intelligentCollapsed: false,
+        expansionCollapsed: false,
         quickColorClose: closeColor,
         indicatorTool: "pen",
         toolButtons: new Map([["pen", pen]]),
@@ -194,7 +194,7 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
       expect(pen.attrs["aria-pressed"]).toBe("false");
       expect(color.disabled).toBe(true);
       expect(color.attrs["aria-label"]).toBe("Colorwheel locked by favorite pen");
-      expect((bar as unknown as { intelligentCollapsed: boolean }).intelligentCollapsed).toBe(true);
+      expect((bar as unknown as { expansionCollapsed: boolean }).expansionCollapsed).toBe(true);
       expect(show).not.toHaveBeenCalled();
       expect(closeColor).toHaveBeenCalled();
 
@@ -235,7 +235,7 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
     const classes = new Set<string>();
     Object.assign(bar, {
       activeSavedPen: favorite,
-      intelligentCollapsed: true,
+      expansionCollapsed: true,
       favoriteHoldTimer: null,
       textTarget: null,
       textAnchor: null,
@@ -261,7 +261,7 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
     });
 
     (Toolbar.prototype as unknown as { buildOptions(this: unknown): void }).buildOptions.call(bar);
-    expect(classes.has("is-intelligent-hidden")).toBe(true);
+    expect(classes.has("is-expansion-hidden")).toBe(true);
   });
 
   it("gives each pen type its own colour and row, and brings them back", async () => {
@@ -354,5 +354,37 @@ describe("saved pens on the toolbar (FineNotes#24, #25)", () => {
       color: "#ff0000",
       size: 8,
     });
+  });
+});
+
+describe("the radial menu button", () => {
+  async function radial(mainSelected: boolean) {
+    const { Toolbar } = await import("../../src/view/toolbar");
+    const calls: string[] = [];
+    const button = {} as HTMLElement;
+    const bar = Object.assign(Object.create(Toolbar.prototype) as object, {
+      pluginActionAnchor: null,
+      readPluginPen: () => ({ mainSelected }),
+      tapTool: (tool: string) => calls.push(`tap(${tool})`),
+      callbacks: {
+        onPluginOptions(this: void, id: string) {
+          calls.push(`options(${id}, ${anchorOf() === button})`);
+        },
+      },
+    }) as unknown as { tapPenMenu(button: HTMLElement): void; pluginActionAnchor: unknown };
+    const anchorOf = () => bar.pluginActionAnchor;
+    bar.tapPenMenu(button);
+    return { calls, anchor: bar.pluginActionAnchor };
+  }
+
+  it("takes the pen and opens the pen plugin's options under the tapped button", async () => {
+    const { calls, anchor } = await radial(false);
+    expect(calls).toEqual(["tap(pen)", "options(pen/button, true)"]);
+    expect(anchor).toBeNull();
+  });
+
+  it("keeps the pen in hand instead of toggling it when it is already selected", async () => {
+    const { calls } = await radial(true);
+    expect(calls).toEqual(["options(pen/button, true)"]);
   });
 });

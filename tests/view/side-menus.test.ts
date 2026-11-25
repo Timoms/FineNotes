@@ -4,48 +4,6 @@ const { Toolbar } = await import("../../src/view/toolbar");
 afterEach(() => vi.unstubAllGlobals());
 
 describe("right-hand toolbar panels", () => {
-  it("places a submenu left of the rail and clamps a low anchor above the bottom", () => {
-    vi.stubGlobal("getComputedStyle", () => ({ flexDirection: "column" }));
-    const styles = vi.fn();
-    const popover = {
-      getBoundingClientRect: () => ({ left: 900, right: 1120 }),
-      offsetWidth: 220,
-      offsetHeight: 300,
-      addClass: vi.fn(),
-      hasClass: () => false,
-      setCssStyles: styles,
-    };
-    const toolbar = Object.assign(Object.create(Toolbar.prototype), {
-      popover,
-      host: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 600 }) },
-      barEl: { getBoundingClientRect: () => ({ left: 920 }) },
-    });
-    toolbar.keepPopoverInside({ getBoundingClientRect: () => ({ top: 570 }) });
-    expect(styles).toHaveBeenCalledWith(
-      expect.objectContaining({ left: "696px", top: "290px", maxHeight: "580px" }),
-    );
-  });
-  it("attaches nested controls to the left of their options bar", () => {
-    vi.stubGlobal("getComputedStyle", () => ({ flexDirection: "column" }));
-    const styles = vi.fn();
-    const toolbar = Object.assign(Object.create(Toolbar.prototype), {
-      popover: {
-        getBoundingClientRect: () => ({ left: 0, right: 200 }),
-        offsetWidth: 200,
-        offsetHeight: 220,
-        addClass: vi.fn(),
-        hasClass: () => false,
-        setCssStyles: styles,
-      },
-      host: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1000, height: 800 }) },
-      barEl: { getBoundingClientRect: () => ({ left: 920 }) },
-    });
-    toolbar.keepPopoverInside({
-      getBoundingClientRect: () => ({ top: 100 }),
-      closest: () => ({ getBoundingClientRect: () => ({ left: 840 }) }),
-    });
-    expect(styles).toHaveBeenCalledWith(expect.objectContaining({ left: "636px", top: "100px" }));
-  });
   it("hides open options when drawing resumes", () => {
     vi.stubGlobal("window", globalThis);
     const toolbar = Object.assign(Object.create(Toolbar.prototype), {
@@ -158,7 +116,6 @@ describe("custom submenu actions", () => {
       foldable: [{ button: source, run }],
       closePopover: vi.fn(),
       openPopover: vi.fn(() => body),
-      keepPopoverInside: vi.fn(),
     });
     const choice = {
       id: "submenu",

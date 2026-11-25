@@ -3,8 +3,8 @@
 ## Scope
 
 The initial architecture pass was documentation-only. M0–M4 were subsequently
-approved and implemented; M4.5a/b are implemented and automatically verified.
-M4.5c legacy removal and manual device verification remain. M5–M11
+approved and implemented; M4.5a/b/c are implemented and automatically verified.
+Manual device verification remains. M5–M11
 remain subject to further approval. A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -13,7 +13,7 @@ action menu now uses the shared host expansion instead of the native menu.
 Legacy strip code and the wider M4.5 parity gates remain in place.
 
 M4.5b consumer implementation is complete; its final quality gates and consumer
-audit are recorded below before the M4.5c removal gate.
+audit are recorded below, followed by the M4.5c removal.
 The current-page bookmark action in More and the sidebar bookmark entry and
 ribbon are SDK-backed and use an undoable document operation. Current-page
 and sidebar copy-link actions also use the SDK and work in protected notebooks.
@@ -54,7 +54,7 @@ remain host-controlled. Sidebar menus resolve their actual invoking action,
 including the last-page tile. Symbol content is integrated; an explicit pop-out
 retains the movable/minimisable symbol window and its saved placement.
 No production caller uses the legacy strip's external-content entry points.
-Dormant popup classes, strip shell and shared CSS names remain for M4.5c.
+M4.5c removed the dormant popup classes, strip shell and strip-only CSS.
 
 ### M4.5b final audit and verification
 
@@ -93,6 +93,48 @@ mobile keyboards and physical constrained-screen layouts. Headless regression
 tests do not certify these interactions or hardware performance. Earlier
 welcome-sticker fixture warnings were reproduced on clean HEAD before the
 anchor changes and were not caused by this migration.
+
+### M4.5c legacy removal
+
+Toolbar expansion is now the only menu presentation. Removed:
+
+- `Toolbar.openIntelligentTool`/`closeIntelligentTool` and their dispose state;
+  the host-appended floating popover path, popover grow/shrink/fit observers,
+  leaving-popover animation and the text-pill placement/morph code
+  (`anchoredPlace`, `pillBox`, `morphPill`, `fitTextPill`, `pillDecision`).
+- `src/view/ai-menu.ts` (`AiMenuPopover`), `ImageMenuPopover`, `CoverPopover`,
+  `AddPagePopover` and the helpers only they used (`placePopover`,
+  `installPopoverDismiss`), plus the unused `POPOVER_IN`/`POPOVER_OUT` springs.
+- The strip's root "… tools" heading, the floating window's docked-in-strip
+  branch, and CSS used only by the deleted code (`finenotes-x-intelligent-*`,
+  `is-side-options`, `is-side-popover`, `is-anchored`, `is-compact`,
+  popover `is-moving`/`is-leaving`, `finenotes-x-imagemenu`,
+  `finenotes-x-coverpopover`, unused `finenotes-x-addpage-*` text styles).
+- Tests that only exercised deleted code (`text-pill-anchor.test.ts`, the
+  `openIntelligentTool` cases); anchoring, replacement and hide-on-close cases
+  were rewritten against `openPluginPopover`.
+
+Intentional internal breaks: the retained expansion root is renamed
+`is-intelligent-strip` → `is-tool-expansion`, `is-intelligent-hidden` →
+`is-expansion-hidden`, its aria-label is "Tool options", and the
+`intelligentCollapsed`/`setIntelligentVisible`/`refreshIntelligentTheme`
+members are now `expansionCollapsed`/`setExpansionVisible`/`refreshExpansionTheme`.
+The debug HUD no longer prints `pill=`. The redundant `intelligent-strip` id
+filter in toolbar-item loading is gone; unknown saved ids are still dropped.
+The Radial menu button now opens the pen plugin's own options under the tapped
+button (it previously revealed the empty root strip). No notebook format,
+codec or settings data changed.
+
+M4.5c evidence: `npm test` 347 files passed, 1 skipped; 5,858 tests passed,
+9 skipped. Typecheck, lint, lint:review, format:check and `git diff --check`
+passed; the 8-file / 87-test notebook compatibility set passed; the isolated
+non-deploy production build passed with no vault access.
+
+"Strip" in remaining names (`stripMore`, `is-strip-detail`,
+`finenotes-x-strip-back`, `finenotes-x-strip-menu-*`) refers to the main
+toolbar row and its detail panels, not the Intelligent Strip. Historical
+mentions of the Intelligent Strip remain only in documentation and in the
+settings-migration test for stale saved toolbar ids.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.

@@ -27,7 +27,7 @@
  * opens, so an entry registered late still shows up.
  */
 
-import { type App, FuzzySuggestModal, Notice, Platform, type TFile, setIcon } from "obsidian";
+import { type App, FuzzySuggestModal, Notice, Platform, type TFile } from "obsidian";
 import { isImagePath } from "../canvas/image-raster";
 import type { ImageElement } from "../model/document";
 import { pickImageFile } from "./image-import";
@@ -161,103 +161,6 @@ async function pickAndInsert(ctx: ImageMenuContext, capture: boolean): Promise<v
     return;
   }
   await ctx.insertBytes(bytes, file.type, file.name);
-}
-
-const POPOVER_WIDTH = 280;
-
-/**
- * The menu itself: a small sheet under the toolbar button, in the same style
- * as the Add Page popover. Attached to `<body>` so no view can clip it.
- */
-export class ImageMenuPopover {
-  private readonly el: HTMLElement;
-  private readonly dispose: Array<() => void> = [];
-  private closed = false;
-
-  constructor(
-    private readonly anchor: HTMLElement,
-    entries: readonly ImageMenuEntry[],
-    private readonly context: ImageMenuContext,
-    title = "Insert image",
-    private readonly dock?: HTMLElement,
-  ) {
-    this.el = (dock ?? document.body).createDiv({
-      cls: "finenotes-x-addpage finenotes-x-imagemenu",
-    });
-    this.el.setAttribute("role", "menu");
-    this.el.setAttribute("aria-label", title);
-    this.el.createDiv({ cls: "finenotes-x-addpage-title", text: title });
-    for (const entry of entries) this.addRow(entry);
-    if (!dock) {
-      this.place();
-      this.installDismiss();
-    }
-  }
-
-  get isOpen(): boolean {
-    return !this.closed;
-  }
-
-  close(): void {
-    if (this.closed) return;
-    this.closed = true;
-    for (const d of this.dispose) d();
-    this.el.remove();
-  }
-
-  private addRow(entry: ImageMenuEntry): void {
-    // `clickable-icon`: Obsidian pads every other button 20 px on an iPad.
-    const row = this.el.createEl("button", {
-      cls: "finenotes-x-addpage-row finenotes-x-imagemenu-row clickable-icon",
-    });
-    row.setAttribute("role", "menuitem");
-    setIcon(row.createSpan({ cls: "finenotes-x-addpage-row-icon" }), entry.icon);
-    row.createSpan({ text: entry.label });
-    row.addEventListener("click", () => {
-      this.close();
-      // Synchronously, inside this tap: a file picker only opens for a
-      // click() made during a user gesture.
-      entry.run(this.context);
-    });
-  }
-
-  /** Below the anchor, right-aligned to it, kept inside the window. */
-  private place(): void {
-    if (this.dock) return;
-    const r = this.anchor.getBoundingClientRect();
-    const width = Math.min(POPOVER_WIDTH, window.innerWidth - 16);
-    let left = r.right - width;
-    if (left < 8) left = Math.min(r.left, window.innerWidth - width - 8);
-    left = Math.max(8, left);
-    const height = this.el.offsetHeight;
-    let top = r.bottom + 6;
-    if (top + height > window.innerHeight - 8) top = Math.max(8, r.top - height - 6);
-    this.el.setCssStyles({ left: `${left}px`, top: `${top}px`, width: `${width}px` });
-  }
-
-  private installDismiss(): void {
-    const onDown = (event: PointerEvent): void => {
-      const target = event.target as Node | null;
-      if (target && (this.el.contains(target) || this.anchor.contains(target))) return;
-      this.close();
-    };
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") this.close();
-    };
-    const onResize = (): void => {
-      if (this.anchor.isConnected) this.place();
-      else this.close();
-    };
-    // Capture: the drawing surface consumes its own pointer events.
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", onResize);
-    this.dispose.push(() => {
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("resize", onResize);
-    });
-  }
 }
 
 /**

@@ -54,7 +54,7 @@ in print/PDF export and thumbnails (the watermark saves its choice but cannot
 honour it yet — M6); stroke snapping to an overlay edge and multi-touch
 gestures (the ruler — M9); per-document storage (M6); an activation timeout.
 
-**M4.5b runtime (implemented; legacy removal is M4.5c):** replace the Intelligent Strip
+**M4.5b/c runtime (implemented; legacy removed in M4.5c):** replace the Intelligent Strip
 presentation with host-owned expansion connected to the originating toolbar
 item, including when that item is grouped. Plugins supply submenu definitions
 and controls via public SDK contracts; the host handles layout, animation,
@@ -76,8 +76,8 @@ its rendered resources are released when the submenu closes. Activating an
 open menu's trigger closes it and its descendants. The host tracks closures
 that occur while a menu is opening without retaining the closed menu's handle.
 The production plugins and reference pen's preset options exercise this API.
-No production consumer calls the retained legacy external-content entry points;
-the obsolete shell, popup classes and shared CSS names await M4.5c removal.
+M4.5c removed the legacy external-content entry points, shell, popup classes
+and strip-only CSS; toolbar expansion is the only menu presentation.
 Visual viewport resizing and panning are covered by DOM tests, but
 physical touch, stylus and Obsidian's mobile keyboard behavior have not been
 verified. The expansion also follows Obsidian's reported keyboard height while

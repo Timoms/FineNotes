@@ -161,7 +161,7 @@ export function toolbarItemsOf(value: unknown): ToolbarItemChoice[] {
         position?: unknown;
         alignment?: unknown;
       };
-      if (item.id === "color-wheel" || item.id === "intelligent-strip") continue;
+      if (item.id === "color-wheel") continue;
       if (typeof item.id !== "string") continue;
       if (!known.has(item.id as ToolbarItemId) && !isPluginToolbarItem(item.id)) continue;
       const id = item.id as ToolbarItemId;

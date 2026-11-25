@@ -80,8 +80,9 @@ mutable notebook backdrop objects. Sticker collections reuse the content-only
 picker, including held favourites and cleanup. Symbol menus retain tap/drag,
 keyboard insertion and practice, with an explicit pop-out for the movable,
 minimisable window and its existing saved placement. Calculator windows are unchanged.
-No production caller uses `openIntelligentTool` or the obsolete popup classes.
-M4.5c still owns removal of those dormant exports and shared legacy markup/styles.
+M4.5c removed `openIntelligentTool`/`closeIntelligentTool`, the obsolete popup
+classes and the strip-only geometry and styles. Toolbar expansion is the only
+menu presentation.
 
 The current-page bookmark entry in More and the sidebar's bookmark action and
 ribbon are provided by the `page-bookmarks` plugin through the public document
@@ -114,8 +115,8 @@ the text colour/font/style indicators and multi-change formatting and border men
 Target and undo updates refresh controls without replacing their invocation anchors.
 The toolbar owns custom submenu and More layout. The ruler plugin supplies its
 menu through the SDK; the host retains the existing instrument implementation.
-SDK menus mount on their own expansion surface rather than the persistent
-Intelligent Strip, but still share its detail markup and styling. The lasso mode
+SDK menus mount on their own expansion surface (`is-plugin-expansion`) and
+share the tool-expansion detail markup and styling (`is-tool-expansion`). The lasso mode
 cards and laser note are also plugin-defined; their gestures and actions remain in the host.
 The eraser plugin supplies its mode entries and size/filter menus through the
 public SDK; erasing, undo and persisted settings remain host-owned.
@@ -159,7 +160,7 @@ validation case, which also builds on existing furniture rendering.
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Manifest/activation: `FineNotesPlugin`, `PluginContext`                         | `main.ts` Obsidian onload registrations; image menu has registration disposal               | Describe/load a bundled feature; stage contributions; bind each view             | Manifest-declared services                             | Activation reject unwinds; dependency/API mismatch blocks before execution; fresh instance for reload                                      |
 | Toolbar items: `UiService.toolbar`, `ToolbarContribution`                       | `toolbar-items.ts:28`; `toolbar.ts:1250`; AI/images/ruler/calculator/pen                    | Host renders and persists placements; plugin references tool/command only        | ui                                                     | Unknown plugin layout entries preserved dormant, not dropped; legacy aliases centrally owned; no global DOM                                |
-| Nested menus/options: `Control`, `UiService.options`                            | `Toolbar.buildOptions`, `openPopover`, `openIntelligentTool` at `toolbar.ts:2374,4217,1488` | Host controls, shared picker/width previews, inline detail/Back                  | ui                                                     | Mount scope disposed before replacement; callback errors restore displayed persisted values; existing strip/hover/collapse behavior pinned |
+| Nested menus/options: `Control`, `UiService.options`                            | `Toolbar.buildOptions`, `openPopover`, `openPluginPopover` in `toolbar.ts`                  | Host controls, shared picker/width previews, inline detail/Back                  | ui                                                     | Mount scope disposed before replacement; callback errors restore displayed persisted values; existing strip/hover/collapse behavior pinned |
 | Selectable drawing tool: `DrawingTool`, `ToolService`                           | Pen/highlighter settings and surface `gestureOf`                                            | Plugin chooses recipe/options; host normalizes, previews and commits             | tools + document.edit; associated settings/storage     | Capture settings on pen-down; disable cancels uncommitted work; core stored `Tool` is not runtime plugin ID                                |
 | Input/overlay interaction: `registerInteraction`, `InteractionEvent`            | Ruler drag/pinch/wheel; graph exploration; selection/crop                                   | Exclusive interaction on host-owned hit regions, after modal priority            | tools, overlays                                        | One captured session; explicit cancel reasons; normalized points only; no general raw-pointer subscription                                 |
 | Coordinates: `CoordinateService`                                                | `InkSurface.pagePointAtClient`, `visiblePageRect`, ruler calibration                        | Page/client conversions and visibility, no layout internals                      | coordinates                                            | Invalid/missing handle rejects; no viewport-dependent stored geometry; positive scale and rounding behavior characterized                  |

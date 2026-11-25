@@ -7,8 +7,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   EASE_OUT_FALLBACK,
-  POPOVER_IN,
-  POPOVER_OUT,
   SPRING_FALLBACK,
   TOOL_INDICATOR,
   settleTime,
@@ -16,6 +14,10 @@ import {
   springEasing,
   springMs,
 } from "../../src/view/springs";
+
+/** Bounce-free sample springs: a smooth one and a quicker one. */
+const SMOOTH = { duration: 0.3, bounce: 0 };
+const QUICK = { duration: 0.2, bounce: 0 };
 
 /** The numbers in a `linear()` string. */
 function stops(easing: string): number[] {
@@ -25,7 +27,7 @@ function stops(easing: string): number[] {
 
 describe("the spring model", () => {
   it("starts at rest and ends at its target", () => {
-    for (const spring of [POPOVER_IN, TOOL_INDICATOR, { duration: 0.5, bounce: 0.3 }]) {
+    for (const spring of [SMOOTH, TOOL_INDICATOR, { duration: 0.5, bounce: 0.3 }]) {
       expect(springAt(spring, 0)).toBe(0);
       expect(springAt(spring, -1)).toBe(0);
       expect(springAt(spring, spring.duration * 6)).toBeCloseTo(1, 4);
@@ -38,7 +40,7 @@ describe("the spring model", () => {
       for (let t = 0; t < spring.duration * 4; t += 0.001) max = Math.max(max, springAt(spring, t));
       return max;
     };
-    expect(peak(POPOVER_IN)).toBeLessThanOrEqual(1);
+    expect(peak(SMOOTH)).toBeLessThanOrEqual(1);
     expect(peak({ duration: 0.4, bounce: 0.3 })).toBeGreaterThan(1.03);
     // Apple's 0.1 is a breath of bounce, no more.
     expect(peak(TOOL_INDICATOR)).toBeGreaterThan(1);
@@ -49,25 +51,25 @@ describe("the spring model", () => {
     // Critically damped at bounce 0: x = 1 - (1 + ωt)e^(-ωt).
     const omega = (2 * Math.PI) / 0.3;
     const t = 0.1;
-    expect(springAt(POPOVER_IN, t)).toBeCloseTo(1 - (1 + omega * t) * Math.exp(-omega * t), 10);
+    expect(springAt(SMOOTH, t)).toBeCloseTo(1 - (1 + omega * t) * Math.exp(-omega * t), 10);
   });
 
   it("settles a little after its perceived duration, and a quicker spring sooner", () => {
-    expect(settleTime(POPOVER_IN)).toBeGreaterThan(POPOVER_IN.duration);
-    expect(settleTime(POPOVER_IN)).toBeLessThan(POPOVER_IN.duration * 1.5);
-    expect(springMs(POPOVER_OUT)).toBeLessThan(springMs(POPOVER_IN));
+    expect(settleTime(SMOOTH)).toBeGreaterThan(SMOOTH.duration);
+    expect(settleTime(SMOOTH)).toBeLessThan(SMOOTH.duration * 1.5);
+    expect(springMs(QUICK)).toBeLessThan(springMs(SMOOTH));
     expect(Number.isInteger(springMs(TOOL_INDICATOR))).toBe(true);
   });
 
   it("keeps a nonsense bounce inside what settles", () => {
-    expect(springAt({ duration: 0.3, bounce: Number.NaN }, 0.1)).toBe(springAt(POPOVER_IN, 0.1));
+    expect(springAt({ duration: 0.3, bounce: Number.NaN }, 0.1)).toBe(springAt(SMOOTH, 0.1));
     expect(Number.isFinite(settleTime({ duration: 0.3, bounce: 4 }))).toBe(true);
   });
 });
 
 describe("the linear() easing", () => {
   it("runs from 0 to exactly 1, a stop a frame", () => {
-    for (const spring of [POPOVER_IN, POPOVER_OUT, TOOL_INDICATOR]) {
+    for (const spring of [SMOOTH, QUICK, TOOL_INDICATOR]) {
       const values = stops(springEasing(spring));
       expect(values[0]).toBe(0);
       expect(values[values.length - 1]).toBe(1);
@@ -77,7 +79,7 @@ describe("the linear() easing", () => {
   });
 
   it("rises steadily for a spring without bounce", () => {
-    const values = stops(springEasing(POPOVER_IN));
+    const values = stops(springEasing(SMOOTH));
     for (let i = 1; i < values.length; i++) expect(values[i]).toBeGreaterThanOrEqual(values[i - 1]);
   });
 });
@@ -93,11 +95,11 @@ describe("styles.css's spring tokens", () => {
     values(name).find((value) => value.startsWith("linear(")) ?? values(name)[0];
 
   it("are the generator's strings and lengths", () => {
-    expect(token("--gob-spring-popover-in")).toBe(springEasing(POPOVER_IN));
-    expect(token("--gob-spring-popover-out")).toBe(springEasing(POPOVER_OUT));
+    expect(token("--gob-spring-popover-in")).toBe(springEasing(SMOOTH));
+    expect(token("--gob-spring-popover-out")).toBe(springEasing(QUICK));
     expect(token("--gob-spring-tool")).toBe(springEasing(TOOL_INDICATOR));
-    expect(token("--gob-t-popover-in")).toBe(`${springMs(POPOVER_IN)}ms`);
-    expect(token("--gob-t-popover-out")).toBe(`${springMs(POPOVER_OUT)}ms`);
+    expect(token("--gob-t-popover-in")).toBe(`${springMs(SMOOTH)}ms`);
+    expect(token("--gob-t-popover-out")).toBe(`${springMs(QUICK)}ms`);
     expect(token("--gob-t-tool")).toBe(`${springMs(TOOL_INDICATOR)}ms`);
   });
 

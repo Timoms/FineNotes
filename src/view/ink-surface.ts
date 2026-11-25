@@ -655,8 +655,6 @@ export interface InkSurfaceCallbacks {
    * does. Reported when the target changes and whenever it moves.
    */
   onTextAnchor?: (rect: TextAnchorRect | null) => void;
-  /** What the host did with the text pill last (debug HUD): where it put it, or why it hid it. */
-  textPillState?: () => string;
   /** "Drag to size text boxes" (settings): a Text-tool drag draws the new box. Read live. */
   textDragSize?: () => boolean;
   /** Whether a two-finger double tap undoes and a three-finger one redoes. */
@@ -6209,7 +6207,6 @@ export class InkSurface {
       `scroll x=${r(this.scroller.position.x)} y=${r(this.scroller.position.y)} ` +
       `cv ${canvas ? `${canvas.width}x${canvas.height}` : "-"} layouts=${this.hudLayouts}
 ` +
-      `pill=${this.callbacks.textPillState?.() ?? "-"} ` +
       `focus=${focus} zoom=${this.scale.toFixed(2)} kb=${r(keyboardHeight())} ` +
       `app=${r(document.querySelector(".app-container")?.getBoundingClientRect().height ?? -1)}
 ` +

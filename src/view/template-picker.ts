@@ -1,14 +1,10 @@
 /**
  * Choosing a page template, after GoodNotes:
  *
- * - {@link AddPagePopover} — the small sheet an add-page control opens:
- *   Before / After / Last page, the current and recent templates as cards (one
- *   tap adds the page), and "More from templates…".
- * - {@link TemplatePickerModal} — the full picker: page size, paper colour and
- *   orientation, every template in sections, Cancel / Apply. It serves both
- *   "add a page" and "change this page's template".
- *
- * Both only report a choice; the host turns it into an undoable command.
+ * {@link TemplatePickerModal} — the full picker: page size, paper colour and
+ * orientation, every template in sections, Cancel / Apply. It serves both
+ * "add a page" and "change this page's template". It only reports a choice;
+ * the host turns it into an undoable command.
  *
  * The picker's parts — {@link PaperControls} (size, colour, orientation) and
  * {@link TemplateGrid} (every template, previewed with the real painter) —
@@ -27,7 +23,6 @@ import { type App, Menu, Modal, setIcon } from "obsidian";
 import { renderColorMixer } from "./color-picker";
 import { LIGHT_PAPER, drawSynthetic } from "../canvas/backdrop";
 import type { PageGeometry, Ruling, SyntheticBackdrop } from "../model/document";
-import type { InsertPosition } from "../model/page-commands";
 import type { PaperEntry } from "../model/paper-library";
 import {
   PAGE_SIZES,
@@ -35,8 +30,6 @@ import {
   type PaperColorId,
   TEMPLATE_SECTIONS,
   paperColorOf,
-  paperLabel,
-  popoverTemplates,
   sizeGeometry,
   sizeOf,
 } from "../model/templates";
@@ -60,172 +53,6 @@ export function paintTemplatePreview(
   // would vanish. Draw them about half a CSS pixel wide instead.
   const cssScale = cssWidth / geometry.width;
   drawSynthetic(ctx, backdrop, geometry, LIGHT_PAPER, Math.max(1, 0.5 / cssScale));
-}
-
-// --- Anchored popovers ------------------------------------------------------
-
-/** Below `anchor`, right-aligned to it, kept inside the window. */
-export function placePopover(el: HTMLElement, anchor: HTMLElement, maxWidth: number): void {
-  const r = anchor.getBoundingClientRect();
-  const width = Math.min(maxWidth, window.innerWidth - 16);
-  let left = r.right - width;
-  if (left < 8) left = Math.min(r.left, window.innerWidth - width - 8);
-  left = Math.max(8, left);
-  const height = el.offsetHeight;
-  let top = r.bottom + 6;
-  if (top + height > window.innerHeight - 8) top = Math.max(8, r.top - height - 6);
-  el.setCssStyles({ left: `${left}px`, top: `${top}px`, width: `${width}px` });
-}
-
-/**
- * Close a popover on a tap outside it or its anchor, or on Escape; follow the
- * anchor through a rotation or a keyboard appearing rather than vanishing
- * mid-choice. Returns the function that removes the listeners.
- */
-export function installPopoverDismiss(
-  el: HTMLElement,
-  anchor: HTMLElement,
-  close: () => void,
-  replace: () => void,
-): () => void {
-  const onDown = (event: PointerEvent): void => {
-    const target = event.target as Node | null;
-    if (target && (el.contains(target) || anchor.contains(target))) return;
-    close();
-  };
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") close();
-  };
-  // Close only if the anchor itself went away.
-  const onResize = (): void => {
-    if (anchor.isConnected) replace();
-    else close();
-  };
-  // Capture: the drawing surface consumes its own pointer events.
-  document.addEventListener("pointerdown", onDown, true);
-  document.addEventListener("keydown", onKey);
-  window.addEventListener("resize", onResize);
-  // A second tap on the anchor is the host's to handle: it closes the
-  // popover instead of opening another (see each popover's `isOpen`).
-  return () => {
-    document.removeEventListener("pointerdown", onDown, true);
-    document.removeEventListener("keydown", onKey);
-    window.removeEventListener("resize", onResize);
-  };
-}
-
-// --- The popover ------------------------------------------------------------
-
-export interface AddPagePopoverOptions {
-  /** The template of the page the popover was opened from. */
-  current: SyntheticBackdrop | { kind: "pdf"; path: string; page: number };
-  /** Geometry new pages inherit (the reference page's). */
-  geometry: PageGeometry;
-  recent: readonly SyntheticBackdrop[];
-  position: InsertPosition;
-  onPick: (backdrop: SyntheticBackdrop, position: InsertPosition) => void;
-  onMore: (position: InsertPosition) => void;
-}
-
-const POPOVER_WIDTH = 340;
-const CARD_WIDTH = 64;
-
-export class AddPagePopover {
-  private readonly el: HTMLElement;
-  private position: InsertPosition;
-  private readonly segments = new Map<InsertPosition, HTMLButtonElement>();
-  private readonly dispose: Array<() => void> = [];
-  private closed = false;
-
-  constructor(
-    anchor: HTMLElement,
-    private readonly options: AddPagePopoverOptions,
-    dock?: HTMLElement,
-  ) {
-    this.position = options.position;
-    this.el = (dock ?? document.body).createDiv({ cls: "finenotes-x-addpage" });
-    this.el.setAttribute("role", "dialog");
-    this.el.setAttribute("aria-label", "Add page");
-    this.build();
-    if (dock) return;
-    placePopover(this.el, anchor, POPOVER_WIDTH);
-    this.dispose.push(
-      installPopoverDismiss(
-        this.el,
-        anchor,
-        () => this.close(),
-        () => placePopover(this.el, anchor, POPOVER_WIDTH),
-      ),
-    );
-  }
-
-  get isOpen(): boolean {
-    return !this.closed;
-  }
-
-  close(): void {
-    if (this.closed) return;
-    this.closed = true;
-    for (const d of this.dispose) d();
-    this.el.remove();
-  }
-
-  private build(): void {
-    this.el.createDiv({ cls: "finenotes-x-addpage-title", text: "Add Page" });
-
-    const seg = this.el.createDiv({ cls: "finenotes-x-segmented" });
-    const labels: Array<[InsertPosition, string]> = [
-      ["before", "Before"],
-      ["after", "After"],
-      ["last", "Last page"],
-    ];
-    for (const [pos, label] of labels) {
-      // `clickable-icon` on every button in this file: see page-sidebar.ts.
-      const button = seg.createEl("button", { cls: "clickable-icon", text: label });
-      button.addEventListener("click", () => {
-        this.position = pos;
-        this.syncSegments();
-      });
-      this.segments.set(pos, button);
-    }
-    this.syncSegments();
-
-    this.el.createDiv({ cls: "finenotes-x-addpage-heading", text: "Recent templates" });
-    this.el.createDiv({
-      cls: "finenotes-x-addpage-hint",
-      text: "Templates shown here keep the current page's size.",
-    });
-    const cards = this.el.createDiv({ cls: "finenotes-x-addpage-cards" });
-    for (const card of popoverTemplates(this.options.current, this.options.recent)) {
-      const button = cards.createEl("button", { cls: "finenotes-x-template-card clickable-icon" });
-      button.setAttribute("aria-label", `Add a page: ${card.label}`);
-      const canvas = button.createEl("canvas", { cls: "finenotes-x-template-preview" });
-      paintTemplatePreview(canvas, card.backdrop, this.options.geometry, CARD_WIDTH);
-      button.createDiv({ cls: "finenotes-x-template-name", text: card.label });
-      button.createDiv({ cls: "finenotes-x-template-sub", text: paperLabel(card.backdrop) });
-      button.addEventListener("click", () => {
-        this.close();
-        this.options.onPick(card.backdrop, this.position);
-      });
-    }
-
-    this.el.createDiv({ cls: "finenotes-x-addpage-divider" });
-    const more = this.el.createEl("button", { cls: "finenotes-x-addpage-row clickable-icon" });
-    const icon = more.createSpan({ cls: "finenotes-x-addpage-row-icon" });
-    setIcon(icon, "layout-template");
-    more.createSpan({ text: "More from templates…" });
-    more.addEventListener("click", () => {
-      this.close();
-      this.options.onMore(this.position);
-    });
-  }
-
-  private syncSegments(): void {
-    for (const [pos, button] of this.segments) {
-      button.toggleClass("is-active", pos === this.position);
-      button.setAttribute("aria-pressed", String(pos === this.position));
-    }
-  }
 }
 
 // --- Picker parts -------------------------------------------------------------

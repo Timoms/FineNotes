@@ -2,25 +2,16 @@
  * Choosing a notebook cover: a design (or none) and a colour, each design
  * previewed with the real painter in the chosen colour.
  *
- * - {@link CoverPicker} — the design rows (classic, patterns) and the colours, shared by the "New
- *   notebook" dialog and the popover below.
- * - {@link CoverPopover} — a cover page's "Change cover", hung from its
- *   thumbnail's "…" button. Every tap applies at once, so the page itself is
- *   the preview; each is an undoable step.
- *
- * Both only report a choice; the host turns it into a command.
+ * {@link CoverPicker} — the design rows (classic, patterns) and the colours,
+ * used by the "New notebook" dialog. It only reports a choice; the host turns
+ * it into a command.
  */
 
 import { setIcon } from "obsidian";
-import {
-  type CoverRuling,
-  type PageGeometry,
-  type SyntheticBackdrop,
-  isCoverRuling,
-} from "../model/document";
+import { type CoverRuling, type PageGeometry, type SyntheticBackdrop } from "../model/document";
 import type { CoverChoice } from "../model/new-notebook";
 import { COVER_COLORS, COVER_SECTIONS } from "../model/templates";
-import { installPopoverDismiss, paintTemplatePreview, placePopover } from "./template-picker";
+import { paintTemplatePreview } from "./template-picker";
 
 export interface CoverPickerOptions {
   design: CoverChoice;
@@ -166,66 +157,5 @@ export class CoverPicker {
       swatch.toggleClass("is-selected", active);
       swatch.setAttribute("aria-pressed", String(active));
     }
-  }
-}
-
-// --- Change cover -----------------------------------------------------------
-
-export interface CoverPopoverOptions {
-  /** The cover page's backdrop now. */
-  backdrop: SyntheticBackdrop;
-  geometry: PageGeometry;
-  /** A design or colour was tapped; the host applies it as an undoable command. */
-  onPick: (backdrop: SyntheticBackdrop) => void;
-}
-
-/** Eight 44 px colour swatches a row, plus the popover's padding. */
-const POPOVER_WIDTH = 392;
-const PREVIEW_WIDTH = 56;
-
-export class CoverPopover {
-  private readonly el: HTMLElement;
-  private readonly dispose: Array<() => void> = [];
-  private closed = false;
-
-  constructor(anchor: HTMLElement, options: CoverPopoverOptions, dock?: HTMLElement) {
-    this.el = (dock ?? document.body).createDiv({
-      cls: "finenotes-x-addpage finenotes-x-coverpopover",
-    });
-    this.el.setAttribute("role", "dialog");
-    this.el.setAttribute("aria-label", "Change cover");
-    this.el.createDiv({ cls: "finenotes-x-addpage-title", text: "Change cover" });
-    const kind = options.backdrop.kind;
-    new CoverPicker(this.el, {
-      design: isCoverRuling(kind) ? kind : "cover-plain",
-      paperColor: options.backdrop.paperColor ?? COVER_COLORS[0].color,
-      geometry: options.geometry,
-      allowNone: false,
-      previewWidth: PREVIEW_WIDTH,
-      onChange: (design, paperColor) => {
-        if (design !== "none") options.onPick({ kind: design, paperColor });
-      },
-    });
-    if (dock) return;
-    placePopover(this.el, anchor, POPOVER_WIDTH);
-    this.dispose.push(
-      installPopoverDismiss(
-        this.el,
-        anchor,
-        () => this.close(),
-        () => placePopover(this.el, anchor, POPOVER_WIDTH),
-      ),
-    );
-  }
-
-  get isOpen(): boolean {
-    return !this.closed;
-  }
-
-  close(): void {
-    if (this.closed) return;
-    this.closed = true;
-    for (const d of this.dispose) d();
-    this.el.remove();
   }
 }

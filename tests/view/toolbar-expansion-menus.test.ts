@@ -57,7 +57,7 @@ class Element extends FakeEl {
 
 const make = () => {
   const host = new Element();
-  const root = host.createDiv({ cls: "is-intelligent-strip" });
+  const root = host.createDiv({ cls: "is-tool-expansion" });
   let open = true;
   const toolbar = Object.assign(Object.create(Toolbar.prototype), {
     host,
@@ -66,13 +66,12 @@ const make = () => {
     expansionParents: [],
     optionsVisible: true,
     itemButtons: new Map(),
-    intelligentCollapsed: false,
+    expansionCollapsed: false,
     applyPosition: vi.fn(),
     popover: null,
     popoverKind: null,
     stripMore: null,
     submenuAnchor: null,
-    intelligentDispose: null,
     expansion: {
       get isOpen() {
         return open;
@@ -134,24 +133,17 @@ function openTextFormat(toolbar: ReturnType<typeof make>["toolbar"], body: Eleme
   ]);
   body.find("finenotes-x-text-control")!.dispatch("click");
 }
-describe("Intelligent Strip", () => {
+describe("toolbar expansion menus", () => {
   it("collapses and reopens from tool controls", () => {
     const { root, toolbar } = make();
     const toggle = new FakeEl("button");
     toolbar.itemButtons.set("pen", toggle);
-    toolbar.setIntelligentVisible(false);
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
+    toolbar.setExpansionVisible(false);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
     expect(toolbar.optionsVisible).toBe(false);
     toolbar.openPopover("ruler", new FakeEl());
-    expect(root.hasClass("is-intelligent-hidden")).toBe(false);
+    expect(root.hasClass("is-expansion-hidden")).toBe(false);
     expect(toolbar.optionsVisible).toBe(true);
-  });
-  it("does not apply legacy floating geometry to attached details", () => {
-    const { toolbar } = make();
-    toolbar.openPopover("ruler", new FakeEl());
-    // No host or anchor geometry is needed for a detail inside the dock.
-    expect(() => toolbar.keepPopoverInside(new FakeEl())).not.toThrow();
-    expect(toolbar.popover.hasClass("is-side-popover")).toBe(false);
   });
   it("delegates positioning to the item expansion", () => {
     const { toolbar } = make();
@@ -554,7 +546,7 @@ describe("Intelligent Strip", () => {
 
     expect(toolbar.expansion.activeAnchor).toBe(button);
     expect(toolbar.buildOptions).toHaveBeenCalledWith(true);
-    toolbar.setIntelligentVisible(false);
+    toolbar.setExpansionVisible(false);
     expect(toolbar.optionsEl).toBe(root);
     expect(root.children).toEqual([button]);
   });
@@ -575,7 +567,7 @@ describe("Intelligent Strip", () => {
     toolbar.eraserSizeButtons = new Map();
     toolbar.shapeButtons = new Map();
     toolbar.beginNestedExpansion(button);
-    toolbar.intelligentCollapsed = false;
+    toolbar.expansionCollapsed = false;
     toolbar.optionsEl.createEl("button", { text: "Pen options" });
     toolbar.changePluginPen({ kind: "color", value: "#ff0000" });
 
@@ -589,33 +581,17 @@ describe("Intelligent Strip", () => {
     toolbar.closeAllExpansions();
   });
   it.each(["standalone toolbar", "page", "sidebar"])(
-    "anchors an external menu to its invoking %s control",
+    "anchors an SDK menu to its invoking %s control",
     () => {
       const { host, toolbar } = make();
       const control = host.createEl("button");
-      toolbar.openIntelligentTool("add-page", "Add page", control, vi.fn());
-      expect(toolbar.expansion.open).toHaveBeenLastCalledWith(control);
-      toolbar.closeIntelligentTool("add-page");
+      toolbar.pluginActionAnchor = control;
+      const body = toolbar.openPluginPopover("example/menu", "Plugin", vi.fn());
+      toolbar.pluginActionAnchor = null;
+      expect(toolbar.expansion.activeAnchor).toBe(control);
+      toolbar.closePluginPopover("example/menu", body);
     },
   );
-  it("closes nested content when its owning plugin menu is disposed", () => {
-    const { host, toolbar } = make();
-    const anchor = host.createEl("button");
-    const closed = vi.fn();
-    const nestedClosed = vi.fn();
-    toolbar.pluginActionAnchor = anchor;
-    const body = toolbar.openPluginPopover("example/menu", "Plugin", closed);
-    toolbar.pluginActionAnchor = null;
-    const nestedAnchor = body.createEl("button");
-    toolbar.openIntelligentTool("nested", "Nested", nestedAnchor, nestedClosed);
-
-    toolbar.closePluginPopover("example/menu", body);
-
-    expect(nestedClosed).toHaveBeenCalledOnce();
-    expect(closed).toHaveBeenCalledOnce();
-    expect(toolbar.expansionParents).toHaveLength(0);
-    expect(toolbar.popover).toBeNull();
-  });
   it("anchors SDK submenus to their own control and disposes each level", () => {
     const { host, toolbar } = make();
     const anchor = host.createEl("button");
@@ -625,12 +601,12 @@ describe("Intelligent Strip", () => {
     const root = toolbar.openPluginPopover("example/menu", "Plugin", closed);
     toolbar.pluginActionAnchor = null;
     expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
-    expect(toolbar.optionsEl.hasClass("is-intelligent-strip")).toBe(false);
+    expect(toolbar.optionsEl.hasClass("is-tool-expansion")).toBe(false);
     const childAnchor = root.createEl("button");
     const child = toolbar.openPluginSubmenu("example/menu", childAnchor, "More", childClosed);
 
     expect(toolbar.optionsEl.hasClass("is-plugin-expansion")).toBe(true);
-    expect(toolbar.optionsEl.hasClass("is-intelligent-strip")).toBe(false);
+    expect(toolbar.optionsEl.hasClass("is-tool-expansion")).toBe(false);
     expect(root.attrs.role).toBe("dialog");
     expect(root.attrs["aria-label"]).toBe("Plugin");
     expect(child.attrs.role).toBe("dialog");
@@ -730,17 +706,6 @@ describe("Intelligent Strip", () => {
     expect(closed).toHaveBeenCalledOnce();
     expect(toolbar.expansionParents).toHaveLength(0);
     expect(toolbar.popover).toBeNull();
-  });
-  it("offers Back for stickers opened from another menu", () => {
-    const { root, toolbar } = make();
-    const anchor = root.createEl("button");
-    const dispose = vi.fn();
-    toolbar.openIntelligentTool("stickers", "Stickers", anchor, dispose);
-    const back = toolbar.popover.find("finenotes-x-strip-back")!;
-    expect(back).toBeDefined();
-    back.dispatch("click");
-    expect(toolbar.optionsEl).toBe(root);
-    expect(dispose).toHaveBeenCalledOnce();
   });
   it("keeps plugin filter switches open and updates their invoking control", () => {
     const { host, toolbar } = make();
@@ -910,7 +875,7 @@ describe("Intelligent Strip", () => {
     toolbar.openPopover("ruler", new FakeEl());
     toolbar.closePopover();
     expect(toolbar.optionsVisible).toBe(false);
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
   });
   it("hides the last toolkit after More closes", () => {
     const { root, toolbar } = make();
@@ -918,24 +883,26 @@ describe("Intelligent Strip", () => {
     toolbar.stripMore = root.createDiv({ cls: "is-strip-detail" });
     toolbar.closeStripMore();
     expect(toolbar.optionsVisible).toBe(false);
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
   });
-  it("cleans up embedded tools when another tool replaces them", () => {
-    const { toolbar } = make(),
-      dispose = vi.fn();
-    toolbar.openIntelligentTool("calculator", "Calculator", new FakeEl(), dispose);
+  it("closes an SDK menu when another tool's options replace it", () => {
+    const { host, toolbar } = make(),
+      closed = vi.fn();
+    toolbar.pluginActionAnchor = host.createEl("button");
+    toolbar.openPluginPopover("example/menu", "Plugin", closed);
+    toolbar.pluginActionAnchor = null;
     toolbar.openPopover("eraser-filter", new FakeEl());
-    expect(dispose).toHaveBeenCalledOnce();
+    expect(closed).toHaveBeenCalledOnce();
     expect(toolbar.popoverKind).toBe("eraser-filter");
   });
-  it("reports when an external tool was closed", () => {
-    const { root, toolbar } = make();
-    toolbar.openIntelligentTool("stickers", "Stickers", new FakeEl(), vi.fn());
-    expect(root.find("finenotes-x-strip-back")).toBeUndefined();
-    expect(toolbar.closeIntelligentTool("stickers")).toBe(true);
+  it("hides the expansion after its SDK menu closes", () => {
+    const { host, root, toolbar } = make();
+    toolbar.pluginActionAnchor = host.createEl("button");
+    const body = toolbar.openPluginPopover("example/menu", "Plugin", vi.fn());
+    toolbar.pluginActionAnchor = null;
+    toolbar.closePluginPopover("example/menu", body);
     expect(toolbar.optionsVisible).toBe(false);
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
-    expect(toolbar.closeIntelligentTool("stickers")).toBe(false);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
   });
   it("hides the toolkit when drawing resumes", () => {
     vi.stubGlobal("window", globalThis);
@@ -944,7 +911,7 @@ describe("Intelligent Strip", () => {
     toolbar.openPopover("widths", new FakeEl());
     toolbar.dismissDrawingPopouts();
     expect(toolbar.optionsVisible).toBe(false);
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
     expect(root.hasClass("is-collapsed")).toBe(false);
     expect(toolbar.popover).toBeNull();
   });
@@ -962,7 +929,7 @@ describe("Intelligent Strip", () => {
     const event = root.dispatch("keydown", { key: "Escape" });
 
     expect(event.defaultPrevented).toBe(true);
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
     expect(focus).toHaveBeenCalledOnce();
     expect(toolbar.expansion.close).toHaveBeenCalledOnce();
   });
@@ -978,7 +945,7 @@ describe("Intelligent Strip", () => {
 
     outside.dispatch("pointerdown", { pointerType: "pen" });
 
-    expect(root.hasClass("is-intelligent-hidden")).toBe(true);
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
     expect(toolbar.expansion.close).toHaveBeenCalledOnce();
   });
 });

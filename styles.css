@@ -427,8 +427,6 @@ body,
   align-items: center;
   gap: 2px;
   padding: var(--gob-pill-pad);
-  /* Border-box, so the width it glides between tools (toolbar.ts,
-     morphPill) is the box it measured. */
   box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 16px);
@@ -468,32 +466,6 @@ body,
   transition:
     translate var(--gob-t-slide) var(--gob-ease-out),
     visibility 0s;
-}
-
-/* Its box scrolled out of sight: the pill goes with it (toolbar.ts,
-   anchoredPlace) and comes back with it. */
-.finenotes-x-options.is-floating.is-offscreen {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* Floating by a text box, the pill appears where it is, without the slide
-   down from the tool bar: it is far from the bar (toolbar.ts, setTextAnchor).
-   It fades out where it is when a real scroll or zoom starts, and fades back
-   in by its box once the page has settled (ink-surface.ts,
-   trackTextPillMotion); it takes no taps while it is away. */
-.finenotes-x-options.is-floating.is-anchored {
-  opacity: 1;
-  transition:
-    opacity 0.15s ease-out,
-    visibility 0s;
-}
-
-.finenotes-x-options.is-floating.is-anchored.is-offscreen {
-  opacity: 0;
-  transition:
-    opacity 0.12s ease-in,
-    visibility 0s linear 0.12s;
 }
 
 .finenotes-x-options.is-floating.is-collapsed {
@@ -742,8 +714,8 @@ body,
   box-shadow: var(--gob-shadow-sheet);
 }
 
-/* Menus fade in over 0.16 s. The toolbar's popovers grow from their anchor
-   instead (toolbar.ts, growPopover), about the point their arrow marks. */
+/* Menus fade in over 0.16 s. Toolbar expansions animate from their anchor
+   (toolbar-expansion.ts). */
 
 .finenotes-x-addpage,
 .finenotes-x-more,
@@ -4153,24 +4125,6 @@ input[type="range"].finenotes-x-player-scrubber:active::-webkit-slider-thumb {
   flex-shrink: 0;
 }
 
-.finenotes-x-addpage-title {
-  font-size: var(--font-ui-medium);
-  font-weight: var(--font-semibold, 600);
-  text-align: center;
-}
-
-.finenotes-x-addpage-heading {
-  margin-top: 4px;
-  font-size: var(--font-ui-medium);
-  font-weight: var(--font-semibold, 600);
-}
-
-.finenotes-x-addpage-hint {
-  margin-top: -6px;
-  font-size: var(--font-ui-smaller);
-  color: var(--text-muted);
-}
-
 .finenotes-x-addpage-cards {
   display: flex;
   gap: 12px;
@@ -4950,28 +4904,6 @@ button.finenotes-x-import-help-toggle.clickable-icon {
   box-shadow: var(--gob-ring-hairline);
 }
 
-/* "Change cover", hung from a cover thumbnail's "…" button. */
-.finenotes-x-coverpopover .finenotes-x-template-card {
-  flex: none;
-  width: 72px;
-}
-
-.finenotes-x-coverpopover .finenotes-x-template-preview {
-  width: 56px;
-}
-
-.finenotes-x-coverpopover .finenotes-x-template-card.is-selected .finenotes-x-template-name {
-  color: var(--interactive-accent);
-}
-
-/* Eight 44 px swatches a row: the popover is sized for exactly that. */
-.finenotes-x-coverpopover .finenotes-x-coverpicker-colors {
-  display: grid;
-  grid-template-columns: repeat(8, var(--gob-touch));
-  justify-content: space-between;
-  gap: 0;
-}
-
 /* ------------------------------------------------------ text tool (0.5) */
 
 /* The Text tool's options pill, after the GoodNotes 6 screenshot Joost
@@ -5108,24 +5040,6 @@ button.finenotes-x-import-help-toggle.clickable-icon {
 
 .finenotes-x-text-pin-label {
   font-size: var(--font-ui-small);
-}
-
-/* A narrow pane (Toolbar.fitTextPill): narrower dropdowns. Anything still
-   too wide scrolls inside the pill rather than off-screen. */
-.finenotes-x-options.is-compact .finenotes-x-text-control.clickable-icon {
-  padding: 0 4px;
-}
-
-.finenotes-x-options.is-compact .finenotes-x-text-control.is-size {
-  min-width: 44px;
-}
-
-.finenotes-x-options.is-compact .finenotes-x-text-control.is-font .finenotes-x-text-drop-label {
-  max-width: 3.2em;
-}
-
-.finenotes-x-options.is-compact .finenotes-x-text-pin-label {
-  display: none;
 }
 
 /* A text popover is fitted between its button and the on-screen keyboard
@@ -5676,20 +5590,8 @@ body.finenotes-x-hide-navigation .workspace-leaf:has(.finenotes-x-view) .view-he
   color: var(--color-base-70);
 }
 
-/* The Insert image menu borrows the Add Page sheet's look; its rows are full
-   44 px touch targets. */
+/* AI menu rows: as Add Page's. */
 
-.finenotes-x-imagemenu .finenotes-x-addpage-title {
-  margin-bottom: 4px;
-}
-
-.finenotes-x-imagemenu .finenotes-x-imagemenu-row {
-  height: var(--gob-touch);
-}
-
-/* Image menu rows, AI menu rows: as Add Page's. */
-
-.finenotes-x-imagemenu .finenotes-x-imagemenu-row,
 .finenotes-x-aimenu .finenotes-x-aimenu-row {
   min-height: var(--gob-touch);
   border-radius: var(--gob-radius-m);
@@ -5761,10 +5663,6 @@ body.finenotes-x-hide-navigation .workspace-leaf:has(.finenotes-x-view) .view-he
   color: var(--text-muted);
   font-size: var(--font-ui-small);
   line-height: 1.4;
-}
-
-.finenotes-x-aimenu-folded.is-hidden {
-  display: none;
 }
 
 /* A switch row (Corrections): the switch sits at the row's right edge. */
@@ -10496,18 +10394,6 @@ button.finenotes-x-learn-stop.is-hidden {
   background: transparent;
 }
 
-/* A popover growing in or closing has no blur: a blurred layer is never
-   faded (its paper is opaque, so nothing shows the difference). The blur
-   comes back on a timer once it rests. Closing, it takes no taps. */
-.finenotes-x-popover.is-moving {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.finenotes-x-popover.is-leaving {
-  pointer-events: none;
-}
-
 /* Under the Audio tab's hint: what transcribing recordings needs, with a way
    to the AI settings, while the AI set up cannot transcribe speech. */
 .finenotes-x-recordings-needs {
@@ -14303,27 +14189,6 @@ button.finenotes-x-strip-tile {
 .finenotes-x-view.is-distraction-free .finenotes-x-toolbar.is-unified-strip {
   background: color-mix(in srgb, var(--background-primary) 72%, transparent);
 }
-.finenotes-x-options.is-side-options {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  width: max-content;
-  min-width: 0;
-  overflow: auto;
-  transform: none !important;
-  translate: none !important;
-  box-sizing: border-box;
-  background: color-mix(in srgb, var(--background-primary) 88%, transparent);
-}
-.finenotes-x-popover.is-side-popover {
-  overflow: auto;
-  box-sizing: border-box;
-  translate: none !important;
-}
-.finenotes-x-popover.is-side-popover.has-arrow::before,
-.finenotes-x-popover.is-side-popover.has-arrow::after {
-  display: none;
-}
 .finenotes-x-compact-color-row {
   display: flex;
   align-items: center;
@@ -14371,12 +14236,6 @@ button.finenotes-x-strip-tile {
   right: 1px;
   bottom: 0;
   color: #007aff;
-}
-.finenotes-x-options.is-side-options > .finenotes-x-sep {
-  width: 100%;
-  height: 1px;
-  min-height: 1px;
-  margin: 5px 0;
 }
 .finenotes-x-view .finenotes-x-toolbar button.finenotes-x-tool:not(:disabled) {
   opacity: 1;
@@ -14554,51 +14413,6 @@ button.finenotes-x-strip-tile {
   min-height: 0;
 }
 
-/* Side options read downward, as an attached second glass bar. */
-.finenotes-x-options.is-side-options,
-.finenotes-x-popover.is-side-popover {
-  border: 1px solid color-mix(in srgb, var(--text-muted) 40%, transparent);
-  border-radius: 22px;
-  padding: 7px;
-  margin: 0;
-  background: color-mix(in srgb, var(--background-primary) 78%, transparent);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 35%),
-    0 6px 24px rgb(0 0 0 / 15%);
-}
-.finenotes-x-options.is-side-options {
-  align-items: center;
-}
-.finenotes-x-options.is-side-options .finenotes-x-compact-color-row {
-  flex-direction: column;
-  overflow: visible;
-}
-.finenotes-x-options.is-side-options
-  .finenotes-x-compact-color-row
-  input.finenotes-x-touch-color-strip {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  width: 36px;
-  min-width: 36px;
-  height: 130px;
-  min-height: 130px;
-  flex: 0 0 130px;
-  margin: 4px 0;
-  background: linear-gradient(to top, red, yellow, lime, cyan, blue, magenta, red);
-}
-.finenotes-x-popover.is-side-popover .finenotes-x-popover-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.finenotes-x-popover.is-side-popover
-  :is(.finenotes-x-pen-grid, .finenotes-x-sizes, .finenotes-x-text-row) {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
 .finenotes-x-custom-submenu-bar {
   display: flex;
   flex-direction: column;
@@ -14762,40 +14576,15 @@ button.finenotes-x-strip-tile {
   opacity: 0.75;
   pointer-events: none;
 }
-/* Keep the mounted side pill composited while it tucks away. */
-.finenotes-x-options.is-side-options {
-  opacity: 1;
-  transition:
-    opacity 120ms ease,
-    translate 120ms ease,
-    visibility 0s;
-}
-.finenotes-x-options.is-side-options.is-collapsed {
-  display: flex;
-  translate: 8px 0 !important;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 120ms ease,
-    translate 120ms ease,
-    visibility 0s linear 120ms;
-}
-@media (prefers-reduced-motion: reduce) {
-  .finenotes-x-options.is-side-options,
-  .finenotes-x-options.is-side-options.is-collapsed {
-    transition: none;
-  }
-}
 .finenotes-x-toolbar button.has-caret {
   box-sizing: border-box;
   padding: 0;
 }
 
-/* Intelligent Strip: every toolkit and deeper setting shares this left dock. */
-.finenotes-x-view .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion),
+/* Tool expansion surfaces: the toolbar-owned panels that hold tool and plugin options. */
+.finenotes-x-view .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion),
 .finenotes-x-view.is-distraction-free
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   display: flex;
   position: absolute;
   inset: 10px auto auto 10px;
@@ -14824,15 +14613,15 @@ button.finenotes-x-strip-tile {
   visibility: visible;
   transition: none;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion).has-strip-detail {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).has-strip-detail {
   width: 310px;
   align-items: stretch;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion).has-strip-detail
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).has-strip-detail
   > :not(.is-strip-detail) {
   display: none !important;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) > .is-strip-detail {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) > .is-strip-detail {
   position: static !important;
   inset: auto !important;
   transform: none !important;
@@ -14851,15 +14640,7 @@ button.finenotes-x-strip-tile {
   overflow: visible;
   animation: none;
 }
-.finenotes-x-intelligent-heading {
-  width: 100%;
-  text-align: center;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-  padding: 3px 0 7px;
-}
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-strip-back {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-strip-back {
   width: 100%;
   min-height: 36px;
   margin-bottom: 8px;
@@ -14868,18 +14649,17 @@ button.finenotes-x-strip-tile {
   color: var(--text-normal);
   background: var(--background-modifier-hover);
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) button {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) button {
   flex-shrink: 0;
   border-radius: 14px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) > .finenotes-x-sep {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) > .finenotes-x-sep {
   width: 100%;
   height: 1px;
   min-height: 1px;
   margin: 4px 0;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
-  .finenotes-x-compact-color-row {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-compact-color-row {
   display: grid;
   grid-template-columns: repeat(2, 36px);
   justify-content: center;
@@ -14887,7 +14667,7 @@ button.finenotes-x-strip-tile {
   overflow: visible;
   flex-shrink: 0;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   input.finenotes-x-touch-color-strip {
   grid-column: 1/-1;
   width: 78px;
@@ -14896,100 +14676,56 @@ button.finenotes-x-strip-tile {
   flex: none;
   margin: 0 0 3px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .is-theme-ink {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .is-theme-ink {
   grid-column: 1/-1;
   justify-self: center;
   outline: 1px solid var(--text-muted);
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-popover-body {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-popover-body {
   display: flex;
   flex-direction: column;
   gap: 6px;
   width: 100%;
   min-width: 0;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-text-grid {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-text-grid {
   width: 100%;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   .finenotes-x-popover.has-arrow::before,
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   .finenotes-x-popover.has-arrow::after {
   display: none;
 }
-.finenotes-x-intelligent-external :is(.finenotes-x-math-window) {
-  position: static !important;
-  inset: auto !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  height: auto !important;
-  max-height: none !important;
-  transform: none !important;
-  translate: none !important;
-  box-shadow: none;
-  border: 0;
-  background: transparent;
-}
-.finenotes-x-intelligent-external :is(.finenotes-x-math-window-grip) {
-  display: none;
-}
-.finenotes-x-intelligent-external :is(.finenotes-x-math-window-bar) {
-  touch-action: pan-y;
-  pointer-events: none;
-}
-.finenotes-x-intelligent-external :is(.finenotes-x-math-window-body) {
-  overflow: visible;
-  max-height: none;
-}
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion).is-wide-toolkit {
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).is-wide-toolkit {
   width: 280px;
   align-items: stretch;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-lasso-types {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-lasso-types {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: 100%;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-switch-list {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-switch-list {
   width: 100%;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-text-select,
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-text-pin {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-text-select,
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-text-pin {
   max-width: 100%;
 }
-.finenotes-x-intelligent-external .finenotes-x-addpage {
-  position: static !important;
-  inset: auto !important;
-  width: 100% !important;
-  min-width: 0;
-  max-width: 100%;
-  max-height: none;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-  overflow: visible;
-}
-.finenotes-x-intelligent-external .finenotes-x-addpage-row {
-  width: 100%;
-  min-height: 40px;
-  border-radius: 12px;
-}
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   :is(.finenotes-x-width-popover, .finenotes-x-text-popover) {
   max-width: 100%;
 }
 
 /* One toolkit surface: stable width, wrapping controls and shared glass buttons. */
-.finenotes-x-view .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion),
+.finenotes-x-view .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion),
+.finenotes-x-view .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).is-wide-toolkit,
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion).is-wide-toolkit,
-.finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion).has-strip-detail,
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).has-strip-detail,
 .finenotes-x-view.is-distraction-free
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   box-sizing: border-box;
   width: 280px;
   flex-direction: row;
@@ -14999,12 +14735,12 @@ button.finenotes-x-strip-tile {
   gap: 6px;
   scrollbar-width: thin;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
-  > :is(.finenotes-x-intelligent-heading, .finenotes-x-sep, .is-strip-detail) {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
+  > :is(.finenotes-x-sep, .is-strip-detail) {
   flex-basis: 100%;
 }
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   button:not(.finenotes-x-swatch):not(.finenotes-x-table-pick) {
   box-sizing: border-box;
   min-height: 40px;
@@ -15018,14 +14754,14 @@ button.finenotes-x-strip-tile {
   line-height: 1.3;
 }
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   button:is(.is-active, .is-on, [aria-pressed="true"]):not(.finenotes-x-swatch) {
   background: rgb(0 122 255 / 20%);
   border-color: #007aff;
   box-shadow: inset 0 0 0 1px rgb(0 122 255 / 35%);
 }
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   button:hover:not(:disabled):not(.finenotes-x-swatch) {
   background: color-mix(in srgb, var(--background-modifier-hover) 80%, transparent);
 }
@@ -15033,29 +14769,29 @@ button.finenotes-x-strip-tile {
   outline: 2px solid #007aff;
   outline-offset: 2px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   :is(.finenotes-x-wide, .finenotes-x-text-row, .finenotes-x-sizes, .finenotes-x-ruler-setting) {
   min-width: 0;
   max-width: 100%;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   :is(.finenotes-x-text-row, .finenotes-x-sizes) {
   flex-wrap: wrap;
   gap: 6px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   :is(.finenotes-x-wide, .finenotes-x-popover-link, .finenotes-x-switch-row) {
   white-space: normal;
   height: auto;
   overflow-wrap: break-word;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   :is(.finenotes-x-popover-label, .finenotes-x-popover-hint) {
   white-space: normal;
   line-height: 1.4;
   color: var(--text-muted);
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-strip-back {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-strip-back {
   width: 40px;
   height: 40px;
   padding: 8px;
@@ -15064,18 +14800,17 @@ button.finenotes-x-strip-tile {
   align-items: center;
   justify-content: center;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   .has-inner-back
   > .finenotes-x-strip-back {
   display: none;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
-  .finenotes-x-compact-color-row {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-compact-color-row {
   width: 100%;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   .finenotes-x-compact-color-row
   button {
   width: 100%;
@@ -15083,36 +14818,35 @@ button.finenotes-x-strip-tile {
   height: 30px;
   min-height: 30px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   input.finenotes-x-touch-color-strip {
   width: 100%;
   height: 36px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .is-theme-ink {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .is-theme-ink {
   grid-column: auto;
   justify-self: stretch;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-ruler-types {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-ruler-types {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) button.finenotes-x-ruler-type,
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
-  button.finenotes-x-icon-action {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) button.finenotes-x-ruler-type,
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) button.finenotes-x-icon-action {
   width: 44px;
   height: 44px;
   min-height: 44px;
   padding: 8px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-ruler-setting {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-ruler-setting {
   display: grid;
   grid-template-columns: 75px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) select {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) select {
   width: 100%;
   min-width: 0;
   max-width: 100%;
@@ -15122,13 +14856,13 @@ button.finenotes-x-strip-tile {
   border: 1px solid var(--background-modifier-border);
   border-radius: 12px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-switch-list {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-switch-list {
   background: transparent;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) button.finenotes-x-switch-row {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) button.finenotes-x-switch-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -15137,24 +14871,21 @@ button.finenotes-x-strip-tile {
   padding: 8px;
   text-align: left;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-switch {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-switch {
   flex: 0 0 51px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-table-grid {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-table-grid {
   width: 100%;
   grid-template-columns: repeat(var(--finenotes-x-grid-columns, 8), minmax(0, 1fr));
   gap: 3px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) button.finenotes-x-table-pick {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) button.finenotes-x-table-pick {
   width: 100%;
   min-width: 0;
   height: auto;
   aspect-ratio: 1;
   padding: 0;
   border-radius: 5px;
-}
-.finenotes-x-intelligent-external :is(.finenotes-x-math-window-bar) {
-  display: none;
 }
 .finenotes-x-view.theme-dark {
   --background-modifier-border-hover: #728199;
@@ -15176,32 +14907,32 @@ button.finenotes-x-strip-tile {
   border-color: var(--background-modifier-border);
 }
 /* The tool strip extends the main bar, never occupies the left page edge. */
-.finenotes-x-view .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+.finenotes-x-view .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   inset: 10px 84px auto auto;
   border-top-right-radius: 16px;
 }
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion).is-intelligent-hidden {
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion).is-expansion-hidden {
   display: none !important;
 }
 .finenotes-x-view.is-distraction-free:not(.is-fullscreen-menu-visible)
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   display: none !important;
 }
 
 /* Content inherits the dock's surface; no nested card padding or stale theme fill. */
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) .finenotes-x-popover-body {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) .finenotes-x-popover-body {
   padding: 4px;
   box-sizing: border-box;
   background: transparent;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) :is(h2, h3) {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) :is(h2, h3) {
   margin: 4px 0 8px;
   font-size: 14px;
   line-height: 1.3;
   color: var(--text-normal);
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) > .is-strip-detail {
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) > .is-strip-detail {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -15217,26 +14948,18 @@ button.finenotes-x-strip-tile {
 }
 .finenotes-x-view.is-distraction-free.is-fullscreen-menu-visible
   .finenotes-x-toolbar.is-unified-strip,
-.finenotes-x-view .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+.finenotes-x-view .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   background: color-mix(in srgb, var(--background-primary) 78%, transparent);
   border-color: color-mix(in srgb, var(--text-muted) 35%, transparent);
   backdrop-filter: blur(22px) saturate(165%);
   -webkit-backdrop-filter: blur(22px) saturate(165%);
 }
-.finenotes-x-intelligent-external > .finenotes-x-popover-title {
-  margin: 2px 0 6px;
-  font-size: 14px;
-  text-align: left;
-}
-.finenotes-x-intelligent-external .finenotes-x-addpage-title {
-  display: none;
-}
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   button.finenotes-x-math-symbol {
   font-size: 25px;
 }
-.finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+.finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   .is-strip-detail:has(.finenotes-x-color-picker.is-custom)
   > .finenotes-x-strip-back {
   display: none;
@@ -15435,7 +15158,7 @@ button.finenotes-x-strip-tile {
 :is(.finenotes-x-view, .modal[class*="finenotes-x-"])
   button:hover:not(:disabled):not(.finenotes-x-swatch):not(.finenotes-x-color-swatch),
 .finenotes-x-view
-  .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion)
+  .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion)
   button:hover:not(:disabled):not(.finenotes-x-swatch),
 .finenotes-x-strip-more button.finenotes-x-strip-menu-action:hover:not(:disabled) {
   background:
@@ -15718,49 +15441,6 @@ button.finenotes-x-strip-tile {
   text-align: left;
 }
 
-/* The modal picker also lives inside the 310px Intelligent Strip. */
-.finenotes-x-intelligent-external > div:not(.finenotes-x-popover-title) {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-}
-.finenotes-x-intelligent-external .finenotes-x-sticker-colors {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(30px, 1fr));
-  width: 100%;
-  gap: 3px;
-}
-.finenotes-x-intelligent-external button.finenotes-x-sticker-swatch.clickable-icon {
-  width: 34px;
-  height: 34px;
-  min-height: 34px;
-  padding: 0;
-}
-.finenotes-x-intelligent-external .finenotes-x-sticker-swatch-disc {
-  width: 20px;
-  height: 20px;
-}
-.finenotes-x-intelligent-external .finenotes-x-sticker-scroll {
-  box-sizing: border-box;
-  width: 100%;
-  height: min(360px, 50vh);
-  padding: 4px;
-}
-.finenotes-x-intelligent-external .finenotes-x-sticker-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-.finenotes-x-intelligent-external button.finenotes-x-sticker-cell.clickable-icon {
-  width: 100%;
-  height: 76px;
-  min-height: 76px;
-  padding: 10px;
-}
-.finenotes-x-intelligent-external button.finenotes-x-sticker-cell.is-previewing img,
-.finenotes-x-intelligent-external button.finenotes-x-sticker-cell:focus-visible img {
-  transform: scale(1.12);
-}
-
 /* Selected menu controls are accent-tinted glass, never outlined buttons. */
 .finenotes-x-toolbar.is-unified-strip button.finenotes-x-tool:is(.is-active, [aria-pressed="true"]),
 .finenotes-x-strip-more button.finenotes-x-strip-menu-action.is-active {
@@ -15954,7 +15634,7 @@ body.is-mobile .finenotes-x-smart-clip-action {
 
 .finenotes-x-view
   .finenotes-x-expansion-anchor
-  > .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   position: relative;
   inset: auto;
   transform: none;
@@ -15965,7 +15645,7 @@ body.is-mobile .finenotes-x-smart-clip-action {
 
 .finenotes-x-view
   .finenotes-x-expansion-anchor.is-expanding-up:not(.is-vertical-expansion)
-  > .finenotes-x-options:is(.is-intelligent-strip, .is-plugin-expansion) {
+  > .finenotes-x-options:is(.is-tool-expansion, .is-plugin-expansion) {
   position: absolute;
   inset: auto auto 100% auto;
 }

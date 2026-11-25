@@ -19,10 +19,6 @@ export interface Spring {
   bounce: number;
 }
 
-/** A popover growing from its anchor: smooth, no bounce. */
-export const POPOVER_IN: Spring = { duration: 0.3, bounce: 0 };
-/** A popover closing: quicker than it opened. */
-export const POPOVER_OUT: Spring = { duration: 0.2, bounce: 0 };
 /** The selected-tool indicator sliding between buttons: a touch of bounce. */
 export const TOOL_INDICATOR: Spring = { duration: 0.35, bounce: 0.1 };
 /** The page being read flying into its place in the page overview: it settles into the deck. */
