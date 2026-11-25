@@ -57,6 +57,31 @@ describe("the floating pen menu appearance", () => {
     expect(run).toHaveBeenCalledWith("distraction-free");
   });
 
+  it("offers the sticker and sticky-note palettes only while a plugin provides them", () => {
+    const ring = new FakeEl();
+    let palettes = false;
+    const value = Object.assign(Object.create(FloatingPenMenu.prototype) as object, {
+      root: new FakeEl(),
+      ring,
+      stickerMenu: new FakeEl(),
+      actions: ["pen", "stickers", "sticky"],
+      modeButtons: new Map(),
+      callbacks: {
+        run: vi.fn(),
+        palette: () => (palettes ? { items: () => [], choose: vi.fn() } : null),
+      },
+      finishSelection: vi.fn(),
+    }) as unknown as { render(): void; palettesChanged(): void };
+    value.render();
+    expect(ring.find("finenotes-x-pen-companion-action-stickers")).toBeUndefined();
+    expect(ring.find("finenotes-x-pen-companion-action-sticky")).toBeUndefined();
+    expect(ring.find("finenotes-x-pen-companion-action-pen")).toBeDefined();
+    palettes = true;
+    value.palettesChanged();
+    expect(ring.find("finenotes-x-pen-companion-action-stickers")).toBeDefined();
+    expect(ring.find("finenotes-x-pen-companion-action-sticky")).toBeDefined();
+  });
+
   it("puts the current toolbar colour into the pen gradient", () => {
     const setProperty = vi.fn();
     const value = Object.assign(Object.create(FloatingPenMenu.prototype) as object, {

@@ -66,7 +66,7 @@ comparison before its removal:
 | Custom submenu and More   | User-defined groups and submenus, overflow actions, customization and nested levels unfolding inline.                                                                                            |
 | AI and math symbols       | Plugin-owned assistance sections, availability reasons and switches; the insertion plugin supplies symbol tap/drag, practice and optional movable-window actions.                                |
 | Add page and cover        | Plugin-owned page actions and toolbar menus supply insertion position, current/recent previews, full templates, cover design groups and colours. Actual page-control invokers anchor expansions. |
-| Stickers and sticky notes | The insertion plugin supplies host-rendered sticker collections/favourites and sticky-note type/colour/opacity controls.                                                                         |
+| Stickers and sticky notes | The stickers plugin draws its own gallery/favourites and sticky-note type/colour/opacity panels in host mounts and fills the radial quick palettes; the host saves and places pictures.          |
 | Image and PDF             | The insertion plugin supplies dynamic image sources and separate PDF file/vault choices; host file pickers still start synchronously from the gesture.                                           |
 | Reference pen             | SDK tool options, currently routed through the same strip detail.                                                                                                                                |
 
@@ -76,8 +76,9 @@ snapshots; `assistance` exposes only currently available, configured AI actions.
 Page actions may declare `menu` instead of `run`; the host mounts their controls
 at the actual sidebar action without exposing DOM elements to the plugin.
 Template/cover previews are host-produced PNGs with opaque choice IDs, not
-mutable notebook backdrop objects. Sticker collections reuse the content-only
-picker, including held favourites and cleanup. Symbol menus retain tap/drag,
+mutable notebook backdrop objects. The stickers plugin's gallery runs in a
+host mount, including held favourites and cleanup, over the `content` and
+`preferences` services. Symbol menus retain tap/drag,
 keyboard insertion and practice, with an explicit pop-out for the movable,
 minimisable window and its existing saved placement. Calculator windows are unchanged.
 M4.5c removed `openIntelligentTool`/`closeIntelligentTool`, the obsolete popup
@@ -120,8 +121,8 @@ share the tool-expansion detail markup and styling (`is-tool-expansion`). The la
 cards and laser note are also plugin-defined; their gestures and actions remain in the host.
 The eraser plugin supplies its mode entries and size/filter menus through the
 public SDK; erasing, undo and persisted settings remain host-owned.
-The assistance, insertion and page-template plugins own AI, math-symbol,
-add-page, cover, sticker, sticky-note and image/PDF menu definitions through
+The assistance, insertion, stickers and page-template plugins own AI,
+math-symbol, add-page, cover, sticker, sticky-note and image/PDF menu definitions through
 public SDK services. The view retains the actual host operations and full dialogs.
 The reference pen uses the SDK but is mounted through the same toolbar
 presentation. `floating-window.ts` also detects the legacy strip class to

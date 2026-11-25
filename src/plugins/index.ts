@@ -25,6 +25,7 @@ import { shapePlugin } from "./shape";
 import { textPlugin } from "./text";
 import { assistancePlugin } from "./assistance";
 import { insertionPlugin } from "./insertion";
+import { stickersPlugin } from "./stickers";
 import { pageTemplatesPlugin } from "./page-templates";
 import { PEN_PLUGIN_ID, referencePenPlugin } from "./reference-pen";
 import { RULER_PLUGIN_ID, referenceRulerPlugin } from "./reference-ruler";
@@ -64,6 +65,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     textPlugin(),
     assistancePlugin(),
     insertionPlugin(),
+    stickersPlugin(),
     pageTemplatesPlugin(),
     referencePenPlugin(),
     referenceRulerPlugin(),

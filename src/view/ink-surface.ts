@@ -627,6 +627,8 @@ export interface InkSurfaceCallbacks {
   onRecentColors?: (colors: string[]) => void;
   /** "Save as sticker": the selection drawn as a transparent PNG, its size in page px. */
   onSaveSticker?: (png: ArrayBuffer, width: number, height: number) => void;
+  /** Whether "Save as sticker" is offered now (the stickers plugin runs). Default: yes. */
+  canSaveSticker?: () => boolean;
   /**
    * "Edit graph" on a selected graph: the host opens the calculator with its
    * expressions, and commits what comes back (`EditGraph`). Without it the
@@ -8565,7 +8567,7 @@ export class InkSurface {
       });
     }
     actions.push(...this.linkActions(sel, index));
-    if (this.callbacks.onSaveSticker) {
+    if (this.callbacks.onSaveSticker && this.callbacks.canSaveSticker?.() !== false) {
       actions.push({
         id: "save-sticker",
         icon: "sticker",

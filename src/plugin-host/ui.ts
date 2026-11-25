@@ -23,6 +23,7 @@ import type {
   ViewHandle,
 } from "../sdk/types";
 import type { CommandRegistry } from "./commands";
+import type { CompanionPaletteRegistry } from "./companion";
 import type { PluginSession } from "./host";
 import type { PageActionRegistry } from "./page-actions";
 import type { ToolPorts, ToolRegistry } from "./tools";
@@ -51,8 +52,8 @@ export const RESERVED_TOOLBAR_ALIASES: Readonly<Record<string, ContributionId>> 
   ai: "assistance/button",
   image: "insertion/image",
   pdf: "insertion/pdf",
-  stickers: "insertion/stickers",
-  "sticky-notes": "insertion/sticky-notes",
+  stickers: "stickers/stickers",
+  "sticky-notes": "stickers/sticky-notes",
   "math-symbols": "insertion/math-symbols",
   "add-page": "page-templates/button",
   "page-template": "page-templates/change",
@@ -146,6 +147,8 @@ export interface UiPorts {
   /** Host presentation shared by plugin toolbar menus and tool options. */
   openOptions?: ToolPorts["openOptions"];
   pageActions?: PageActionRegistry;
+  /** The radial pen menu's palettes; without it `companionPalette` is refused. */
+  companion?: CompanionPaletteRegistry;
 }
 
 /** The `ui` capability provider, for the plugin host. */
@@ -233,6 +236,15 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
       return handle;
     },
     notice: (message) => ports.notice(message),
+    companionPalette: (palette) => {
+      if (!ports.companion)
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "This FineNotes has no companion palettes",
+        );
+      return ports.companion.register(session, palette);
+    },
   });
 }
 
@@ -435,12 +447,10 @@ export function checkControls(session: PluginSession, controls: readonly Control
     )
       throw new PluginHostError("InvalidInput", session.pluginId, "Invalid symbol grid");
     if (
-      control.kind === "sticker-picker" &&
-      (!control.folder.trim() ||
-        !Array.isArray(control.favorites) ||
-        control.favorites.some((id) => typeof id !== "string"))
+      control.kind === "mount" &&
+      (typeof control.id !== "string" || !control.id || typeof control.render !== "function")
     )
-      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid sticker picker");
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid mount");
     if (
       control.kind === "preview-size" &&
       (![control.min, control.max, control.steps].every(Number.isFinite) ||

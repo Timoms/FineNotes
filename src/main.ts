@@ -186,6 +186,10 @@ import { assistanceProvider, pickerProvider } from "./plugin-host/pickers";
 import { MATH_SYMBOL_GROUPS } from "./model/math-symbols";
 import { PageActionRegistry } from "./plugin-host/page-actions";
 import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
+import { CompanionPaletteRegistry } from "./plugin-host/companion";
+import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugin-host/content";
+import { preferenceProvider } from "./plugin-host/preferences";
+import { listLibraryFolder } from "./ui/content-library";
 import { LayerRegistry } from "./plugin-host/layers";
 import { pluginDataOf, storageProvider } from "./plugin-host/storage";
 import { ToolRegistry, type ToolPorts } from "./plugin-host/tools";
@@ -268,6 +272,10 @@ export default class GoodObsidianPlugin extends Plugin {
   pluginHost: PluginHost | null = null;
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
   readonly pluginToolbar = new ToolbarRegistry();
+  /** The radial pen menu's sticker and sticky-note palettes, filled by SDK plugins. */
+  readonly pluginCompanion = new CompanionPaletteRegistry();
+  /** The lasso's "Save as" offers SDK plugins make (Save as sticker). */
+  readonly pluginSelectionSaves = new SelectionSaveRegistry();
   private readonly pluginCommands = new CommandRegistry(
     {
       add: (command) => this.addCommand(command),
@@ -626,11 +634,6 @@ export default class GoodObsidianPlugin extends Plugin {
           cover: (view, epoch, page) => requireView(view).pluginCoverChoices(view, epoch, page),
           changeTemplate: (view, epoch, page) =>
             requireView(view).changePluginTemplate(view, epoch, page),
-          stickers: (view) => requireView(view).pluginStickerState(),
-          insertSticker: (view, choice) => requireView(view).insertPluginSticker(choice),
-          saveStickerFavorites: (view, ids) => requireView(view).savePluginStickerFavorites(ids),
-          insertStickyNote: (view, type, color, opacity) =>
-            requireView(view).insertPluginStickyNote(type, color, opacity),
           imageSources: (view, pdf) => requireView(view).pluginImageSources(pdf),
           insertImage: (view, pdf, id) => requireView(view).insertPluginImage(pdf, id),
           symbols: MATH_SYMBOL_GROUPS,
@@ -810,6 +813,24 @@ export default class GoodObsidianPlugin extends Plugin {
           tools: this.pluginTools,
           openOptions: this.openPluginOptions,
           pageActions: this.pluginPageActions,
+          companion: this.pluginCompanion,
+        }),
+        content: contentProvider({
+          ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
+          folder: (library) => libraryFolderOf(library, this.settings),
+          list: (folder) => listLibraryFolder(this.app, folder),
+          insertSvg: (view, svg, name, placement) =>
+            requireView(view).insertPluginSvg(svg, name, placement),
+          insertFile: (view, path, placement, current) =>
+            requireView(view).insertPluginLibraryImage(path, placement, current),
+          selection: this.pluginSelectionSaves,
+        }),
+        preferences: preferenceProvider({
+          read: (key) => this.settings[key],
+          write: async (key, value) => {
+            Object.assign(this.settings, { [key]: value });
+            await this.saveSettings();
+          },
         }),
         storage: storageProvider({
           read: (pluginId, key) => this.settings.pluginData?.[pluginId]?.[key],

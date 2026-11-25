@@ -1,5 +1,5 @@
 import { type App, type Component, MarkdownRenderer, Modal, Setting, setIcon } from "obsidian";
-import type { Control, Disposable } from "../sdk/types";
+import type { Control, Disposable, HostMount } from "../sdk/types";
 import type { DialogPort, GuardedCall } from "../plugin-host/ui";
 import { instrumentGraphic } from "./instrument-graphic";
 import { lassoGraphic } from "./lasso-graphic";
@@ -51,6 +51,9 @@ function choiceGraphic(document: Document, graphic: ChoiceGraphic): SVGElement {
  * children (embeds, links) alive; the plugin passes itself.
  */
 export class PluginDialogModal extends Modal {
+  /** What plugin-drawn content asked to run when the dialog closes. */
+  private readonly cleanups: Array<() => void> = [];
+
   constructor(
     app: App,
     private readonly owner: Component,
@@ -69,10 +72,13 @@ export class PluginDialogModal extends Modal {
       app: this.app,
       owner: this.owner,
       guard: this.guard,
+      close: () => this.close(),
+      cleanup: (dispose) => this.cleanups.push(dispose),
     });
   }
 
   override onClose(): void {
+    runCleanups(this.cleanups.splice(0));
     this.contentEl.empty();
     this.closed();
   }
@@ -92,6 +98,46 @@ export function obsidianDialogs(app: App, owner: Component): DialogPort {
       return { dispose: () => modal.close() };
     },
   };
+}
+
+/** Run every cleanup, even when one throws; a throw is logged. */
+function runCleanups(cleanups: readonly (() => void)[]): void {
+  for (const cleanup of cleanups) {
+    try {
+      cleanup();
+    } catch (error) {
+      console.error("FineNotes: a plugin panel cleanup failed", error);
+    }
+  }
+}
+
+/**
+ * Lend the plugin an element of the panel. Its cleanups run when the panel
+ * closes, whether or not the plugin still runs.
+ */
+function renderMount(
+  parent: HTMLElement,
+  control: Extract<Control, { kind: "mount" }>,
+  context: RenderContext,
+): void {
+  const element = parent.createDiv({ cls: "finenotes-x-plugin-mount" });
+  const mount: HostMount = {
+    element,
+    overlay: context.overlayHost ?? parent,
+    icon: (el, name) => setIcon(el, name),
+    close: () => context.close?.(),
+    onClose: (cleanup) => {
+      if (!context.cleanup) throw new Error("This panel cannot run cleanups");
+      context.cleanup(() => runCleanups([cleanup]));
+    },
+    guard:
+      (handler) =>
+      (...args) => {
+        void context.guard(handler)(...args);
+      },
+    refresh: () => context.refresh?.(),
+  };
+  context.guard(control.render)(mount);
 }
 
 interface RenderContext {
@@ -121,10 +167,11 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
     case "preview-choices":
     case "swatches":
     case "menu-list":
-    case "sticker-picker":
-    case "sticky-note-picker":
     case "symbol-grid":
       renderPickerControl(parent, control, context);
+      return;
+    case "mount":
+      renderMount(parent, control, context);
       return;
     case "markdown": {
       const body = parent.createDiv({ cls: "finenotes-x-plugin-markdown" });

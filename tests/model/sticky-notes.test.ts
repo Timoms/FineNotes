@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ImageElement } from "../../src/model/document";
-import { stickyAt, stickyNoteFileName, stickyNoteSvg } from "../../src/model/sticky-notes";
+import { stickyAt } from "../../src/model/sticky-notes";
+import { stickyNoteFileName, stickyNoteSvg } from "../../src/plugins/stickers/sticky-note-paper";
 
 describe("sticky note papers", () => {
   it("renders a uniform note with its top third adhered and the colored cap on an index tab", () => {

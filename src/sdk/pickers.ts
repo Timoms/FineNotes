@@ -10,8 +10,6 @@ export interface PreviewChoice {
 }
 
 export type InsertPosition = "before" | "after" | "last";
-export type StickerSelection =
-  { kind: "builtin"; id: string; color: string } | { kind: "file"; path: string };
 
 export interface MenuRow {
   id: string;
@@ -49,15 +47,6 @@ export interface PickerService {
   templates(view: ViewContext, page: PageHandle): TemplateChoices;
   cover(view: ViewContext, page: PageHandle): CoverChoices;
   changeTemplate(view: ViewContext, page: PageHandle): void;
-  stickers(view: ViewContext): { folder: string; favorites: readonly string[] };
-  insertSticker(view: ViewContext, choice: StickerSelection): Promise<void>;
-  saveStickerFavorites(view: ViewContext, ids: readonly string[]): Promise<void>;
-  insertStickyNote(
-    view: ViewContext,
-    type: "note" | "index-tab",
-    color: string,
-    opacity: number,
-  ): Promise<void>;
   imageSources(view: ViewContext, pdf: boolean): readonly MenuRow[];
   insertImage(view: ViewContext, pdf: boolean, source: string): void;
   symbols(view: ViewContext): readonly { label: string; symbols: readonly string[] }[];

@@ -152,68 +152,6 @@ describe("SDK picker content controls", () => {
     expect(ctx.close).not.toHaveBeenCalled();
   });
 
-  it("preserves held sticker favorites, prevents insertion on hold, and cancels all timers on cleanup", () => {
-    vi.useFakeTimers();
-    vi.stubGlobal("window", globalThis);
-    const change = vi.fn(),
-      saveFavorites = vi.fn();
-    const { root, ctx } = render({
-      kind: "sticker-picker",
-      id: "stickers",
-      label: "Stickers",
-      folder: "Stickers",
-      favorites: [],
-      change,
-      saveFavorites,
-    });
-    const cell = root.find("finenotes-x-sticker-cell")!;
-    cell.dispatch("pointerdown", { button: 0, clientX: 0, clientY: 0 });
-    vi.advanceTimersByTime(550);
-    cell.dispatch("pointerup");
-    cell.dispatch("click");
-    expect(saveFavorites).toHaveBeenCalledOnce();
-    expect(change).not.toHaveBeenCalled();
-    ctx.dispose();
-    expect(vi.getTimerCount()).toBe(0);
-    const next = render({
-      kind: "sticker-picker",
-      id: "stickers",
-      label: "Stickers",
-      folder: "Stickers",
-      favorites: [],
-      change,
-      saveFavorites,
-    });
-    next.root.find("finenotes-x-sticker-cell")!.dispatch("click");
-    expect(change).toHaveBeenCalledWith(
-      expect.objectContaining({
-        kind: "builtin",
-        id: expect.any(String),
-        color: expect.any(String),
-      }),
-    );
-    expect(next.ctx.close).toHaveBeenCalledOnce();
-  });
-
-  it("retains sticky-note type, opacity and insertion controls", () => {
-    const change = vi.fn();
-    const { root, ctx } = render({
-      kind: "sticky-note-picker",
-      id: "sticky",
-      label: "Sticky",
-      change,
-    });
-    root.findAll("finenotes-x-sticker-tab")[1]!.dispatch("click");
-    const opacity = root
-      .find("finenotes-x-sticky-opacity")!
-      .children.find((el) => el.tag === "input") as Element;
-    opacity.value = "35";
-    opacity.dispatch("input");
-    root.find("finenotes-x-sticker-cell")!.dispatch("click");
-    expect(change).toHaveBeenCalledWith("index-tab", expect.any(String), 0.35);
-    expect(ctx.close).toHaveBeenCalledOnce();
-  });
-
   it("preserves symbol tap/drag and keyboard placement, cancels drags, and removes ghosts on deactivation", () => {
     const place = vi.fn(),
       practice = vi.fn();

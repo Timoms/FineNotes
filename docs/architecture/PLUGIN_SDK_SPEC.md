@@ -196,18 +196,69 @@ old detached pill presentation. The toolbar still supplies shared anchoring,
 viewport/keyboard fitting, dismissal and focus restoration.
 
 The `pickers` capability supplies current/recent template choices and opaque
-page targets, cover design/colour choices, sticker collections/favourites,
-sticky-note insertion, image/PDF sources and symbol insertion/practice/pop-out.
+page targets, cover design/colour choices, image/PDF sources and symbol
+insertion/practice/pop-out.
 Host-produced previews preserve the complete private backdrop, including
 custom paper properties, without exposing editable notebook objects to plugins.
-Every edit rechecks the current view/document and host protection rules; a
-sticker file read cannot insert into a replacement notebook. File and camera
-requests remain synchronous inside the source-selection gesture.
+Every edit rechecks the current view/document and host protection rules. File
+and camera requests remain synchronous inside the source-selection gesture.
+M5 Group 1 removed the never-stable sticker members (`stickers`,
+`insertSticker`, `saveStickerFavorites`, `insertStickyNote`, the
+`StickerSelection` type and the `sticker-picker`/`sticky-note-picker` control
+kinds); the stickers plugin now uses the `content`, `preferences` and `ui`
+APIs below. `SDK_VERSION` stays `0.1.0` because the SDK is still a draft.
+
+The `content` capability (`src/sdk/content.ts`) is the plugin side of
+host-controlled asset backends. `library(name)` lists a reserved vault library
+(`"stickers"`: the sticker folder setting) as `{folder, images, folders}` with
+host-made preview URLs. `insertImage(view, source, placement?)` places either
+a checked SVG (`{kind: "svg", svg, name}`; no script, `foreignObject`,
+`iframe`, `on*` handlers or `javascript:`; at most 512 KB) or a picture inside
+the library (`{kind: "library", library, path}`), optionally at a client point
+and optionally as a sticky note (`sticky: {color, type?}`), which keeps the
+existing `image.sticky` notebook format. The host saves the attachment and
+owns placement, undo, protection and stale checks: a picture read that
+finishes after the view, document or plugin generation moved on is refused.
+`offerSelectionSave({library, collection})` makes the selection's "Save as
+sticker" action available while the offer lives; Core still renders the PNG
+and saves it into `<library folder>/<collection>`. Libraries are reserved per
+plugin id (`stickers` → plugin `stickers`); others get `PermissionDenied`.
+
+The `preferences` capability exposes existing host settings by reservation
+instead of moving them: `get(key)` returns a decoded copy and `set(key, value)`
+validates, then saves through the normal settings path. The stickers plugin may
+read `stickerFolder` (read-only, `ReadOnly` on write; edited in the settings
+tab) and read/write `stickerFavorites`. Keys, stored shapes and the settings
+tab are unchanged; later groups add their keys to the same table. Writes after
+the plugin stopped are refused with `StaleContext`.
+
+`ui.companionPalette({slot, items(view, ink), choose(view, id, at, ink)})`
+fills one of the radial pen menu's quick palettes (`stickers`, `sticky`; both
+reserved for the stickers plugin). The host draws the items (`{id, label, svg,
+color?}`, SVG checked like content SVG, at most 200, unique ids, a colour for
+sticky notes), runs choices through the plugin guard, and hides the ring
+button while no plugin fills the slot, so disabling the plugin removes it.
+
+The `mount` control (`{kind: "mount", id, label?, render(mount)}`) is the
+escape hatch for specialised panels that the declarative controls cannot
+express (sticker gallery, later template library, calculator and symbol
+windows). `HostMount` gives the plugin its own `element`, an `overlay` host
+for floating parts, `icon(el, name)`, `close()`, `onClose(cleanup)`,
+`guard(fn)` and `refresh()`. Cleanups run when the toolbar menu, dialog or
+plugin closes, and every handler wrapped in `guard` stops the plugin on error.
+This is the only place the SDK uses DOM types.
+
+Pure-library allow-list: bundled plugins may import only `src/sdk`, their own
+folder, and pure modules shared with Core that are listed in
+`tests/sdk/import-boundary.test.ts`: `src/model/stickers.ts` (built-in sticker
+art, also used by the welcome notebook and settings) and `src/constants.ts`
+(the ink `PALETTE`). Listed modules may import only each other. Plugin-only
+code (sticky-note paper art, picker UI) lives in the plugin folder.
 The separate `assistance` capability returns the configured action availability
 and reasons and rechecks them before execution or word-check toggling.
 
-Shared `preview-choices`, `swatches`, `menu-list`, `sticker-picker`,
-`sticky-note-picker` and `symbol-grid` controls draw content only. Plugins own
+Shared `preview-choices`, `swatches`, `menu-list` and `symbol-grid`
+controls draw content only. Plugins own
 definitions; the expansion owns anchoring, nesting, fitting and dismissal.
 `ui.openToolbarMenu` supports dynamic plugin actions without private DOM access;
 IDs remain plugin-owned and open menus are scoped resources.

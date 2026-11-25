@@ -1508,6 +1508,7 @@ describe("reference plugins", () => {
       "text",
       "assistance",
       "insertion",
+      "stickers",
       "page-templates",
       ...REFERENCE_PLUGIN_IDS,
     ]);

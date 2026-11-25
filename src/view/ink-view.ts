@@ -18,15 +18,9 @@
 
 import { SetFurniture, furnitureText } from "../model/furniture";
 import { SetPageTab, nextTabColor } from "../model/page-tabs";
-import { SAVED_STICKERS_COLLECTION } from "./sticker-modal";
-import { STICKERS, stickerFileName, stickerFolderOf, stickerSvg } from "../model/stickers";
-import {
-  STICKY_NOTE_COLORS,
-  type StickyNoteType,
-  stickyNoteFileName,
-  stickyNoteSvg,
-} from "../model/sticky-notes";
-import type { AssistanceSnapshot, CoverChoices, StickerSelection, TemplateChoices } from "../sdk";
+import type { AssistanceSnapshot, CoverChoices, TemplateChoices } from "../sdk";
+import { type HostPlacement, libraryFolderOf } from "../plugin-host/content";
+import type { QuickPalette, QuickPaletteSlot } from "./floating-pen-menu";
 import { readShapeToolStyle } from "../model/shape-style";
 import { notebookKeyScope } from "./notebook-keys";
 import { rememberWheelColor } from "../model/color-wheel";
@@ -617,6 +611,7 @@ export class InkView extends TextFileView {
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
   private unwatchPluginToolbar: (() => void) | null = null;
+  private unwatchCompanionPalettes: (() => void) | null = null;
   private readonly pluginOptionsUpdates = new Map<string, () => void>();
   private unwatchPluginPageActions: (() => void) | null = null;
   /** The wait before the page in view is checked for misread words. */
@@ -1452,6 +1447,9 @@ export class InkView extends TextFileView {
     this.unwatchPluginPageActions = this.plugin.pluginPageActions.subscribe(() =>
       this.sidebar?.refreshPageActions(),
     );
+    this.unwatchCompanionPalettes = this.plugin.pluginCompanion.subscribe(() =>
+      this.companion?.palettesChanged(),
+    );
     // The file loaded before the view opened: put it on its page now.
     if (this.loadedPath !== null) this.applyPendingPage();
     void this.plugin.maybeShowScribbleNotice();
@@ -1535,6 +1533,8 @@ export class InkView extends TextFileView {
     this.unwatchPluginToolbar = null;
     this.unwatchPluginPageActions?.();
     this.unwatchPluginPageActions = null;
+    this.unwatchCompanionPalettes?.();
+    this.unwatchCompanionPalettes = null;
     this.pluginLayer?.destroy();
     this.pluginLayer = null;
     if (this.pluginView !== null) this.plugin.closePluginView(this.pluginView);
@@ -1720,39 +1720,6 @@ export class InkView extends TextFileView {
   private isToolAvailable(tool: ActiveTool): boolean {
     const pluginId = RESERVED_TOOLBAR_ALIASES[tool === "highlighter" ? "pen" : tool];
     return !pluginId || this.plugin.pluginToolbar.has(pluginId);
-  }
-
-  private async insertQuickSticker(id: string): Promise<void> {
-    const sticker = STICKERS.find((item) => item.id === id);
-    if (!sticker || this.isProtected()) return;
-    const svg = stickerSvg(sticker, this.toolState.color);
-    await this.insertImageBytes(
-      new TextEncoder().encode(svg).buffer,
-      "image/svg+xml",
-      stickerFileName(sticker, this.toolState.color),
-    );
-  }
-
-  private async insertQuickSticky(
-    color: string,
-    at: { x: number; y: number } | null,
-    type: StickyNoteType = "note",
-    opacity = 1,
-  ): Promise<void> {
-    if (this.isProtected()) return;
-    const point = at ? this.surface?.pagePointAtClient(at.x, at.y) : null;
-    const svg = stickyNoteSvg(color, type, opacity);
-    await this.insertImageBytes(
-      new TextEncoder().encode(svg).buffer,
-      "image/svg+xml",
-      stickyNoteFileName(color, type),
-      {
-        ...(point ? { pageIndex: point.pageIndex, center: { x: point.x, y: point.y } } : {}),
-        configure: (image) => {
-          image.sticky = { color, ...(type === "index-tab" ? { type } : {}), strokes: [] };
-        },
-      },
-    );
   }
 
   /** Keep the pen in hand for the next notebook, and the next start (FineNotes#24). */
@@ -3471,6 +3438,7 @@ export class InkView extends TextFileView {
       },
       {
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
+        canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
         onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),
         onEditGraph: (pageId, graph) => this.editGraph(pageId, graph),
         onChange: (pages) => {
@@ -3590,15 +3558,7 @@ export class InkView extends TextFileView {
             ? this.writingControls?.scrollLocked
             : undefined,
       run: (action) => this.runCompanionAction(action),
-      stickers: () =>
-        STICKERS.slice(0, 24).map((sticker) => ({
-          id: sticker.id,
-          label: sticker.name,
-          svg: stickerSvg(sticker, this.toolState.color),
-        })),
-      pickSticker: (id) => void this.insertQuickSticker(id),
-      stickyNotes: () => STICKY_NOTE_COLORS.map((color) => ({ color, svg: stickyNoteSvg(color) })),
-      placeSticky: (color, at) => void this.insertQuickSticky(color, at),
+      palette: (slot) => this.companionPalette(slot),
       hideAfterSelection: () => this.settings.hideCompanionAfterSelection === true,
       activeColor: () => this.toolState.color,
       dragColor: (pointerId, clientX, clientY, done) =>
@@ -5542,53 +5502,77 @@ export class InkView extends TextFileView {
    * it. Entries come from `imageMenuEntries()`, so a feature that registered
    * one (see image-menu.ts) appears here without this view knowing of it.
    */
-  pluginStickerState(): { folder: string; favorites: string[] } {
-    const favorites = Array.isArray(this.settings.stickerFavorites)
-      ? this.settings.stickerFavorites.filter((id): id is string => typeof id === "string")
-      : [];
-    return { folder: stickerFolderOf(this.settings.stickerFolder), favorites };
+  /** A plugin's SVG picture, placed like any other (the `content` capability). */
+  async insertPluginSvg(svg: string, name: string, placement: HostPlacement): Promise<boolean> {
+    if (this.isProtected()) return false;
+    const placed = await this.insertImageBytes(
+      new TextEncoder().encode(svg).buffer,
+      "image/svg+xml",
+      name,
+      this.pluginImageOptions(placement),
+    );
+    return placed !== null;
   }
 
-  async savePluginStickerFavorites(ids: readonly string[]): Promise<void> {
-    this.settings.stickerFavorites = [...ids];
-    await this.plugin.saveSettings();
-  }
-
-  async insertPluginSticker(choice: StickerSelection): Promise<void> {
-    if (this.isProtected() || !this.file) return;
+  /**
+   * A picture of a plugin's library, read from the vault and placed. Nothing
+   * is placed when the note, the view or the plugin's document changed
+   * while the file was read.
+   */
+  async insertPluginLibraryImage(
+    path: string,
+    placement: HostPlacement,
+    current: () => boolean,
+  ): Promise<boolean> {
+    if (this.isProtected() || !this.file) return false;
     const surface = this.surface;
     const file = this.file;
-    const context = this.imageMenuContext();
-    try {
-      if (choice.kind === "builtin") {
-        const sticker = STICKERS.find((item) => item.id === choice.id);
-        if (!sticker) throw new Error("Unknown sticker");
-        await context.insertBytes(
-          new TextEncoder().encode(stickerSvg(sticker, choice.color)).buffer,
-          "image/svg+xml",
-          stickerFileName(sticker, choice.color),
-        );
-      } else {
-        const folder = stickerFolderOf(this.settings.stickerFolder);
-        const image = this.app.vault.getFileByPath(choice.path);
-        if (!image || !image.path.startsWith(`${folder}/`) || !isImagePath(image.path))
-          throw new Error("Unknown sticker file");
-        const bytes = await this.app.vault.readBinary(image);
-        if (this.surface !== surface || this.file !== file || this.isProtected()) return;
-        await context.insertBytes(
-          bytes,
-          mimeForExtension(image.extension) ?? "image/png",
-          image.basename,
-        );
-      }
-    } catch (error) {
-      console.error("FineNotes: sticker insertion failed", error);
-      new Notice("Couldn't insert that sticker.");
-    }
+    const image = this.app.vault.getFileByPath(path);
+    if (!image) throw new Error("Unknown picture");
+    const bytes = await this.app.vault.readBinary(image);
+    if (this.surface !== surface || this.file !== file || this.isProtected() || !current())
+      return false;
+    const placed = await this.insertImageBytes(
+      bytes,
+      mimeForExtension(image.extension) ?? "image/png",
+      image.basename,
+      this.pluginImageOptions(placement),
+    );
+    return placed !== null;
   }
 
-  insertPluginStickyNote(type: StickyNoteType, color: string, opacity: number): Promise<void> {
-    return this.insertQuickSticky(color, null, type, opacity);
+  /** Where a plugin's picture goes, and whether it becomes a sticky note. */
+  private pluginImageOptions(placement: HostPlacement): InsertImageOptions {
+    const point = placement.at
+      ? this.surface?.pagePointAtClient(placement.at.x, placement.at.y)
+      : null;
+    const sticky = placement.sticky;
+    return {
+      ...(point ? { pageIndex: point.pageIndex, center: { x: point.x, y: point.y } } : {}),
+      ...(sticky
+        ? {
+            configure: (image: ImageElement) => {
+              image.sticky = {
+                color: sticky.color,
+                ...(sticky.type === "index-tab" ? { type: sticky.type } : {}),
+                strokes: [],
+              };
+            },
+          }
+        : {}),
+    };
+  }
+
+  /** The radial pen menu's palette for `slot`, while a plugin fills it. */
+  private companionPalette(slot: QuickPaletteSlot): QuickPalette | null {
+    const registry = this.plugin.pluginCompanion;
+    const view = this.pluginView;
+    if (view === null || !registry.has(slot)) return null;
+    const ink = (): { color: string } => ({ color: this.toolState.color });
+    return {
+      items: () => registry.items(slot, view, ink()),
+      choose: (id, at) => registry.choose(slot, view, id, at, ink()),
+    };
   }
 
   private pluginImageEntries(pdf: boolean) {
@@ -5761,13 +5745,16 @@ export class InkView extends TextFileView {
   }
 
   /**
-   * File a sticker saved from a selection in the stickers folder's "My
-   * stickers" collection, under a free name, and say where it went.
+   * File a sticker saved from a selection in the collection the stickers
+   * plugin offers ("My stickers" of the stickers folder), under a free name,
+   * and say where it went.
    */
   private async saveSticker(png: ArrayBuffer, width: number, height: number): Promise<void> {
     const note = this.file;
     if (!note) return;
-    const folder = `${stickerFolderOf(this.settings.stickerFolder)}/${SAVED_STICKERS_COLLECTION}`;
+    const offer = this.plugin.pluginSelectionSaves.get("stickers");
+    if (!offer) return;
+    const folder = `${libraryFolderOf(offer.library, this.settings)}/${offer.collection}`;
     try {
       const prepared = { bytes: png, mime: "image/png", ext: "png", width, height };
       const file = await saveImageAttachment(this.app, prepared, "Sticker", note.path, folder);

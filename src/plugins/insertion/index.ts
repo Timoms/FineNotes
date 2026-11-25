@@ -1,4 +1,4 @@
-import type { Control, PluginDefinition } from "../../sdk";
+import type { PluginDefinition } from "../../sdk";
 
 /** Source menus describe intent; the host retains files, insertion, and undo. */
 export function insertionPlugin(): PluginDefinition {
@@ -36,48 +36,6 @@ export function insertionPlugin(): PluginDefinition {
             },
           });
         }
-        ui.toolbar({
-          id: "insertion/stickers",
-          legacyToolbarId: "stickers",
-          label: "Stickers",
-          icon: "sticker",
-          hideInPractice: true,
-          showCaret: false,
-          action: {
-            menu: (view): readonly Control[] => {
-              const state = pickers.stickers(view);
-              return [
-                {
-                  kind: "sticker-picker",
-                  id: "stickers",
-                  label: "Stickers",
-                  ...state,
-                  change: (choice) => pickers.insertSticker(view, choice),
-                  saveFavorites: (ids) => pickers.saveStickerFavorites(view, ids),
-                },
-              ];
-            },
-          },
-        });
-        ui.toolbar({
-          id: "insertion/sticky-notes",
-          legacyToolbarId: "sticky-notes",
-          label: "Sticky Notes",
-          icon: "sticky-note",
-          hideInPractice: true,
-          showCaret: false,
-          action: {
-            menu: (view) => [
-              {
-                kind: "sticky-note-picker",
-                id: "sticky-notes",
-                label: "Sticky Notes",
-                change: (type, color, opacity) =>
-                  pickers.insertStickyNote(view, type, color, opacity),
-              },
-            ],
-          },
-        });
         ui.toolbar({
           id: "insertion/math-symbols",
           legacyToolbarId: "math-symbols",

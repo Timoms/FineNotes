@@ -1,26 +1,78 @@
-import { type App, Modal, TFile, TFolder } from "obsidian";
-import { PALETTE } from "../constants";
-import { isImagePath } from "../canvas/image-raster";
-import { STICKERS, STICKER_CATEGORIES, type Sticker, stickerSvg } from "../model/stickers";
+/**
+ * The sticker picker: a colour row, then Favourites, the built-in stickers
+ * and the user's collections, drawn into a host mount. Hold a sticker to
+ * toggle it as a favourite; tap it to place it.
+ */
 
-/** What the user picked: a built-in sticker in a colour, or a file of theirs. */
+import { PALETTE } from "../../constants";
+import { STICKERS, STICKER_CATEGORIES, type Sticker, stickerSvg } from "../../model/stickers";
+import type { LibraryImage, LibraryListing } from "../../sdk";
+
+/** What the user picked: a built-in sticker in a colour, or a picture of theirs. */
 export type StickerChoice =
-  { kind: "builtin"; sticker: Sticker; color: string } | { kind: "file"; file: TFile };
+  { kind: "builtin"; sticker: Sticker; color: string } | { kind: "file"; path: string };
 
 /** The collection stickers saved from a selection go into. */
 export const SAVED_STICKERS_COLLECTION = "My stickers";
 
+/** How long a press must last to toggle a favourite, in milliseconds. */
+export const FAVORITE_HOLD_MS = 550;
+
+/** How far a pointer may move before a press stops counting as a hold, in pixels. */
+const HOLD_SLOP = 8;
+
 /** The colour the picker opens with, remembered for the session. */
 let lastColor: string = PALETTE[3];
+
+/** One collection of the user's: a named, sorted set of pictures. */
+export interface StickerCollection {
+  name: string;
+  images: LibraryImage[];
+}
+
+/**
+ * The user's collections: one per subfolder, then loose pictures as
+ * "My stickers" (unless a subfolder has that name). Empty collections are
+ * left out; pictures and collections are sorted by name.
+ */
+export function stickerCollections(listing: LibraryListing): StickerCollection[] {
+  const sorted = (images: readonly LibraryImage[]): LibraryImage[] =>
+    [...images].sort((a, b) => a.name.localeCompare(b.name));
+  const collections: StickerCollection[] = listing.folders.map((folder) => ({
+    name: folder.name,
+    images: sorted(folder.images),
+  }));
+  const loose = sorted(listing.images);
+  const savedFolderExists = collections.some(
+    (collection) => collection.name === SAVED_STICKERS_COLLECTION,
+  );
+  if (loose.length > 0 && !savedFolderExists) {
+    collections.push({ name: SAVED_STICKERS_COLLECTION, images: loose });
+  }
+  return collections
+    .filter((collection) => collection.images.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** A data URL showing `svg` in an `<img>`. */
+export function svgDataUrl(svg: string): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+interface PickerItem {
+  id: string;
+  label: string;
+  src: string;
+  choice: StickerChoice;
+}
 
 export class StickerPicker {
   private readonly cleanups: Array<() => void> = [];
   private color = lastColor;
 
   constructor(
-    private readonly app: App,
-    private readonly folder: string,
     private readonly contentEl: HTMLElement,
+    private readonly library: () => LibraryListing,
     private readonly pick: (choice: StickerChoice) => void,
     private readonly favorites: string[],
     private readonly saveFavorites: (ids: string[]) => void,
@@ -33,51 +85,30 @@ export class StickerPicker {
     this.contentEl.empty();
   }
 
-  /** The user's collections: one per subfolder, then loose files as "My stickers". */
-  private collections(): Array<{ name: string; files: TFile[] }> {
-    const root = this.app.vault.getFolderByPath(this.folder);
-    if (!(root instanceof TFolder)) return [];
-    const images = (folder: TFolder): TFile[] =>
-      folder.children
-        .filter((c): c is TFile => c instanceof TFile && isImagePath(c.path))
-        .sort((a, b) => a.basename.localeCompare(b.basename));
-    const out: Array<{ name: string; files: TFile[] }> = [];
-    const loose = images(root);
-    for (const child of root.children) {
-      if (child instanceof TFolder) out.push({ name: child.name, files: images(child) });
-    }
-    if (loose.length > 0 && !out.some((c) => c.name === SAVED_STICKERS_COLLECTION)) {
-      out.push({ name: SAVED_STICKERS_COLLECTION, files: loose });
-    }
-    return out.filter((c) => c.files.length > 0).sort((a, b) => a.name.localeCompare(b.name));
-  }
-
   private render(): void {
     const body = this.contentEl;
     const scrollTop = body.querySelector(".finenotes-x-sticker-scroll")?.scrollTop ?? 0;
     this.destroy();
-    const collections = this.collections();
+    const listing = this.library();
+    const collections = stickerCollections(listing);
     this.renderColors(body);
-    const groups: Array<{
-      name: string;
-      items: Array<{ id: string; label: string; src: string; choice: StickerChoice }>;
-    }> = [
+    const groups: Array<{ name: string; items: PickerItem[] }> = [
       ...STICKER_CATEGORIES.map((category) => ({
         name: category.label,
         items: STICKERS.filter((sticker) => sticker.category === category.id).map((sticker) => ({
           id: `builtin:${sticker.id}`,
           label: sticker.name,
-          src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(stickerSvg(sticker, this.color))}`,
+          src: svgDataUrl(stickerSvg(sticker, this.color)),
           choice: { kind: "builtin", sticker, color: this.color } satisfies StickerChoice,
         })),
       })),
       ...collections.map((collection) => ({
         name: collection.name,
-        items: collection.files.map((file) => ({
-          id: `file:${file.path}`,
-          label: file.basename,
-          src: this.app.vault.getResourcePath(file),
-          choice: { kind: "file", file } satisfies StickerChoice,
+        items: collection.images.map((image) => ({
+          id: `file:${image.path}`,
+          label: image.name,
+          src: image.preview,
+          choice: { kind: "file", path: image.path } satisfies StickerChoice,
         })),
       })),
     ];
@@ -97,8 +128,8 @@ export class StickerPicker {
     body.createDiv({
       cls: "finenotes-x-sticker-hint",
       text: collections.length
-        ? `Your own stickers live in “${this.folder}”: one folder per collection.`
-        : `Lasso anything and choose “Save as sticker” to start your own collection in “${this.folder}”.`,
+        ? `Your own stickers live in “${listing.folder}”: one folder per collection.`
+        : `Lasso anything and choose “Save as sticker” to start your own collection in “${listing.folder}”.`,
     });
   }
 
@@ -170,10 +201,11 @@ export class StickerPicker {
         this.saveFavorites([...this.favorites]);
         // Keep the pressed element until release, so a hold cannot insert.
         button.toggleClass("is-favorite", index < 0);
-      }, 550);
+      }, FAVORITE_HOLD_MS);
     });
     button.addEventListener("pointermove", (event) => {
-      if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 8) cancel();
+      if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > HOLD_SLOP)
+        cancel();
     });
     button.addEventListener("pointerup", () => {
       cancel();
@@ -188,35 +220,5 @@ export class StickerPicker {
       }
       onPick();
     });
-  }
-}
-
-/** Standalone picker retained for callers outside the toolbar. */
-export class StickerModal extends Modal {
-  private picker?: StickerPicker;
-  constructor(
-    app: App,
-    private readonly folder: string,
-    private readonly pick: (choice: StickerChoice) => void,
-  ) {
-    super(app);
-  }
-  override onOpen(): void {
-    this.modalEl.addClass("finenotes-x-dialog", "finenotes-x-sticker-modal");
-    this.titleEl.setText("Stickers");
-    this.picker = new StickerPicker(
-      this.app,
-      this.folder,
-      this.contentEl,
-      (choice) => {
-        this.close();
-        this.pick(choice);
-      },
-      [],
-      () => {},
-    );
-  }
-  override onClose(): void {
-    this.picker?.destroy();
   }
 }

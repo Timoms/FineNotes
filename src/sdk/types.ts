@@ -5,7 +5,8 @@
  * or Obsidian. A service is added here together with its first real consumer;
  * see docs/architecture/PLUGIN_SDK_SPEC.md for the planned catalogue.
  *
- * Pure types: no DOM, no Obsidian.
+ * Pure types, no Obsidian. DOM types appear only in {@link HostMount}, the
+ * element a host panel lends to plugin-drawn content.
  */
 
 export type JsonValue =
@@ -155,19 +156,15 @@ export type Control =
       toggle?: (id: string, on: boolean) => void | Promise<void>;
     }
   | {
-      kind: "sticker-picker";
+      /**
+       * Content the plugin draws itself into a host panel (a toolbar menu
+       * or a dialog), for pickers no host control describes. The host still
+       * owns anchoring, fitting, focus and dismissal.
+       */
+      kind: "mount";
       id: string;
-      label: string;
-      folder: string;
-      favorites: readonly string[];
-      change: (choice: StickerSelection) => void | Promise<void>;
-      saveFavorites: (ids: readonly string[]) => void | Promise<void>;
-    }
-  | {
-      kind: "sticky-note-picker";
-      id: string;
-      label: string;
-      change: (type: "note" | "index-tab", color: string, opacity: number) => void | Promise<void>;
+      label?: string;
+      render: (mount: HostMount) => void;
     }
   | {
       kind: "symbol-grid";
@@ -438,6 +435,66 @@ export type Control =
     };
 
 /**
+ * An element a host panel lends to a `mount` control. Draw into `element`
+ * with the DOM (Obsidian's element helpers are available); everything drawn
+ * is the plugin's until the panel closes.
+ */
+export interface HostMount {
+  /** Empty when `render` is called. */
+  readonly element: HTMLElement;
+  /** Where floating content (previews, drag ghosts) may go, above the panel. */
+  readonly overlay: HTMLElement;
+  /** Draw the Lucide icon `name` into `el`. */
+  icon(el: HTMLElement, name: string): void;
+  /** Close the panel, as picking a choice does. */
+  close(): void;
+  /**
+   * Run `cleanup` when the panel closes, the view goes away or the plugin
+   * stops — clear timers and listeners here. Runs even after the plugin
+   * stopped; a throw is logged.
+   */
+  onClose(cleanup: () => void): void;
+  /** Wrap a DOM event handler: a throw or rejection is reported and stops the plugin. */
+  guard<Args extends unknown[]>(
+    handler: (...args: Args) => void | Promise<void>,
+  ): (...args: Args) => void;
+  /** Redraw the panel's other host controls (their `read` runs again). */
+  refresh(): void;
+}
+
+/** A radial pen-menu slot a built-in plugin fills; each is reserved for one plugin. */
+export type CompanionPaletteSlot = "stickers" | "sticky";
+
+/** One choice of a companion palette. */
+export interface CompanionPaletteItem {
+  id: string;
+  /** Accessible label. */
+  label: string;
+  /** A standalone `<svg>` document, drawn inline. */
+  svg: string;
+  /** For the `sticky` slot: the paper colour, `#rrggbb`. */
+  color?: string;
+}
+
+/**
+ * The palette behind a radial pen-menu button. The host draws it: a grid of
+ * choices for `stickers`, peelable papers that may be dragged onto the page
+ * for `sticky`. The button is hidden while no plugin fills its slot.
+ */
+export interface CompanionPaletteContribution {
+  slot: CompanionPaletteSlot;
+  /** The choices, read each time the palette opens. `ink` is the toolbar's colour. */
+  items(view: ViewContext, ink: { color: string }): readonly CompanionPaletteItem[];
+  /** `at` is the screen point a choice was dragged to, or null for a tap. */
+  choose(
+    view: ViewContext,
+    id: string,
+    at: Point | null,
+    ink: { color: string },
+  ): void | Promise<void>;
+}
+
+/**
  * An action the user can place in the menu strip, a submenu or More via
  * "Customize menu strip". New items start in the catalogue, not on the strip.
  */
@@ -553,6 +610,8 @@ export interface UiService {
   openDialog(view: ViewContext | null, title: string, controls: readonly Control[]): Disposable;
   /** A short, transient message. */
   notice(message: string): void;
+  /** Fill a radial pen-menu slot reserved for this plugin; `PermissionDenied` otherwise. */
+  companionPalette(palette: CompanionPaletteContribution): Disposable;
 }
 
 /** One saved value of a plugin. Survives restarts and syncs with the vault's settings. */
@@ -1013,6 +1072,8 @@ export interface ServiceMap {
   text: TextService;
   overlays: OverlayService;
   decorations: DecorationService;
+  content: ContentService;
+  preferences: PreferenceService;
 }
 
 export type Capability = keyof ServiceMap;
@@ -1049,10 +1110,5 @@ export interface PluginDefinition {
   manifest: PluginManifest;
   create(): FineNotesPlugin;
 }
-import type {
-  AssistanceService,
-  MenuRow,
-  PickerService,
-  PreviewChoice,
-  StickerSelection,
-} from "./pickers";
+import type { AssistanceService, MenuRow, PickerService, PreviewChoice } from "./pickers";
+import type { ContentService, PreferenceService } from "./content";

@@ -6,18 +6,28 @@ import {
   companionActionsOf,
 } from "../model/companion-menu";
 
-export interface QuickSticker {
+/** The ring buttons whose palette a plugin supplies. */
+export type QuickPaletteSlot = "stickers" | "sticky";
+
+export interface QuickPaletteItem {
   id: string;
   label: string;
   svg: string;
+  /** A sticky note's paper colour. */
+  color?: string;
+}
+
+/** A palette behind a ring button: its choices, and what picking one does. */
+export interface QuickPalette {
+  items: () => readonly QuickPaletteItem[];
+  /** `at` is where a sticky note was dragged to, or null for a tap. */
+  choose: (id: string, at: { x: number; y: number } | null) => void;
 }
 
 export interface FloatingPenMenuCallbacks {
   run: (action: CompanionAction) => void;
-  stickers: () => readonly QuickSticker[];
-  pickSticker: (id: string) => void;
-  stickyNotes: () => readonly { color: string; svg: string }[];
-  placeSticky: (color: string, at: { x: number; y: number } | null) => void;
+  /** The palette for a ring button, or null to hide the button. */
+  palette?: (slot: QuickPaletteSlot) => QuickPalette | null;
   hideAfterSelection?: () => boolean;
   /** The ink colour currently selected in the toolbar. */
   activeColor?: () => string;
@@ -75,6 +85,12 @@ export class FloatingPenMenu {
     this.syncAppearance();
   }
 
+  /** The plugins supplying the sticker and sticky-note palettes changed. */
+  palettesChanged(): void {
+    this.stickerMenu.addClass("is-hidden");
+    this.render();
+  }
+
   collapse(): void {
     this.open = false;
     this.root.removeClass("is-open");
@@ -113,7 +129,10 @@ export class FloatingPenMenu {
   private render(): void {
     this.ring.empty();
     this.modeButtons.clear();
-    const actions: CompanionAction[] = [...this.actions, ...COMPANION_MODES.map((mode) => mode.id)];
+    const actions: CompanionAction[] = [
+      ...this.actions.filter((id) => this.isAvailable(id)),
+      ...COMPANION_MODES.map((mode) => mode.id),
+    ];
     const radius = companionRadius(actions.length);
     actions.forEach((id, index) => {
       const spec = [...COMPANION_ACTIONS, ...COMPANION_MODES].find((item) => item.id === id);
@@ -152,6 +171,12 @@ export class FloatingPenMenu {
     this.syncAppearance();
   }
 
+  /** Sticker and sticky-note buttons show only while a plugin supplies their palette. */
+  private isAvailable(id: CompanionAction): boolean {
+    if (id !== "stickers" && id !== "sticky") return true;
+    return this.callbacks.palette?.(id) != null;
+  }
+
   /** Refresh colours that can change while the menu stays mounted. */
   private syncAppearance(): void {
     const color = this.callbacks.activeColor?.();
@@ -171,7 +196,9 @@ export class FloatingPenMenu {
       this.stickerMenu.addClass("is-hidden");
       return;
     }
-    for (const sticker of this.callbacks.stickers()) {
+    const palette = this.callbacks.palette?.("stickers");
+    if (!palette) return;
+    for (const sticker of palette.items()) {
       const button = this.stickerMenu.createEl("button", {
         cls: "finenotes-x-pen-companion-sticker clickable-icon",
         attr: { "aria-label": sticker.label, title: sticker.label },
@@ -179,7 +206,7 @@ export class FloatingPenMenu {
       const parsed = new DOMParser().parseFromString(sticker.svg, "image/svg+xml").documentElement;
       button.append(button.ownerDocument.importNode(parsed, true));
       button.addEventListener("click", () => {
-        this.callbacks.pickSticker(sticker.id);
+        palette.choose(sticker.id, null);
         this.finishSelection();
       });
     }
@@ -193,23 +220,28 @@ export class FloatingPenMenu {
       this.stickerMenu.addClass("is-hidden");
       return;
     }
+    const palette = this.callbacks.palette?.("sticky");
+    if (!palette) return;
     this.stickerMenu.addClass("is-sticky-notes");
-    for (const note of this.callbacks.stickyNotes()) {
+    for (const note of palette.items()) {
       const button = this.stickerMenu.createEl("button", {
         cls: "finenotes-x-pen-companion-sticker finenotes-x-sticky-choice",
-        attr: { "aria-label": "Peel off sticky note", title: "Drag onto the page" },
+        attr: { "aria-label": note.label, title: "Drag onto the page" },
       });
-      button.style.setProperty("--sticky-color", note.color);
+      if (note.color) button.style.setProperty("--sticky-color", note.color);
       const parsed = new DOMParser().parseFromString(note.svg, "image/svg+xml").documentElement;
       button.append(button.ownerDocument.importNode(parsed, true));
       button.createSpan({ cls: "finenotes-x-sticky-peel is-left" });
       button.createSpan({ cls: "finenotes-x-sticky-peel is-right" });
-      this.bindSticky(button, note.color);
+      this.bindSticky(button, (at) => palette.choose(note.id, at));
     }
     this.stickerMenu.removeClass("is-hidden");
   }
 
-  private bindSticky(button: HTMLButtonElement, color: string): void {
+  private bindSticky(
+    button: HTMLButtonElement,
+    place: (at: { x: number; y: number } | null) => void,
+  ): void {
     let drag: {
       id: number;
       x: number;
@@ -255,10 +287,7 @@ export class FloatingPenMenu {
       button.style.removeProperty("--peel-size");
       button.style.removeProperty("--peel-lift");
       placed.ghost.remove();
-      this.callbacks.placeSticky(
-        color,
-        placed.moved ? { x: event.clientX, y: event.clientY } : null,
-      );
+      place(placed.moved ? { x: event.clientX, y: event.clientY } : null);
       this.finishSelection();
     };
     const cancel = (event: PointerEvent): void => {

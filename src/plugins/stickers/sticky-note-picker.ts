@@ -1,9 +1,18 @@
-import { STICKY_NOTE_COLORS, type StickyNoteType, stickyNoteSvg } from "../model/sticky-notes";
+/**
+ * The sticky-note picker: Note or Index Tab, a paper colour and an opacity,
+ * drawn into a host mount. Tap the preview to place it.
+ */
+
+import { svgDataUrl } from "./sticker-picker";
+import { STICKY_NOTE_COLORS, type StickyNoteType, stickyNoteSvg } from "./sticky-note-paper";
+
+/** The opacity a new note starts with. */
+export const DEFAULT_STICKY_OPACITY = 0.9;
 
 export class StickyNotePicker {
   private type: StickyNoteType = "note";
   private color: string = STICKY_NOTE_COLORS[0];
-  private opacity = 0.9;
+  private opacity = DEFAULT_STICKY_OPACITY;
 
   constructor(
     private readonly contentEl: HTMLElement,
@@ -66,7 +75,7 @@ export class StickyNotePicker {
     });
     choice.createEl("img", {
       attr: {
-        src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(stickyNoteSvg(this.color, this.type, this.opacity))}`,
+        src: svgDataUrl(stickyNoteSvg(this.color, this.type, this.opacity)),
         alt: "",
       },
     });

@@ -8,7 +8,6 @@ import type {
   MenuRow,
   PageHandle,
   PickerService,
-  StickerSelection,
   TemplateChoices,
   ViewContext,
   ViewHandle,
@@ -20,15 +19,6 @@ export interface PickerPorts {
   templates(view: ViewHandle, epoch: number, page: PageHandle): TemplateChoices;
   cover(view: ViewHandle, epoch: number, page: PageHandle): CoverChoices;
   changeTemplate(view: ViewHandle, epoch: number, page: PageHandle): void;
-  stickers(view: ViewHandle): { folder: string; favorites: readonly string[] };
-  insertSticker(view: ViewHandle, choice: StickerSelection): Promise<void>;
-  saveStickerFavorites(view: ViewHandle, ids: readonly string[]): Promise<void>;
-  insertStickyNote(
-    view: ViewHandle,
-    type: "note" | "index-tab",
-    color: string,
-    opacity: number,
-  ): Promise<void>;
   imageSources(view: ViewHandle, pdf: boolean): readonly MenuRow[];
   insertImage(view: ViewHandle, pdf: boolean, source: string): void;
   symbols: readonly { label: string; symbols: readonly string[] }[];
@@ -107,48 +97,6 @@ export function pickerProvider(ports: PickerPorts): (session: PluginSession) => 
             picker.change(id, color);
           },
         };
-      },
-      stickers: (view) => {
-        check(view);
-        const state = ports.stickers(view.id);
-        return { ...state, favorites: [...state.favorites] };
-      },
-      insertSticker: (view, choice) => {
-        check(view);
-        if (!choice || (choice.kind !== "builtin" && choice.kind !== "file"))
-          invalid("Invalid sticker");
-        if (choice.kind === "builtin") {
-          if (
-            typeof choice.id !== "string" ||
-            typeof choice.color !== "string" ||
-            !parseHexColor(choice.color)
-          )
-            invalid("Invalid sticker");
-        } else if (typeof choice.path !== "string" || !choice.path) invalid("Invalid sticker path");
-        return ports.insertSticker(view.id, { ...choice });
-      },
-      saveStickerFavorites: (view, ids) => {
-        check(view);
-        if (
-          !Array.isArray(ids) ||
-          ids.length > 10000 ||
-          ids.some((id) => typeof id !== "string" || id.length > 4096)
-        )
-          invalid("Invalid sticker favorites");
-        return ports.saveStickerFavorites(view.id, [...ids]);
-      },
-      insertStickyNote: (view, type, color, opacity) => {
-        check(view);
-        if (
-          !["note", "index-tab"].includes(type) ||
-          typeof color !== "string" ||
-          !parseHexColor(color) ||
-          !Number.isFinite(opacity) ||
-          opacity < 0.1 ||
-          opacity > 1
-        )
-          invalid("Invalid sticky note");
-        return ports.insertStickyNote(view.id, type, color, opacity);
       },
       imageSources: (view, pdf) => {
         check(view);

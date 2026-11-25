@@ -114,10 +114,74 @@ describe("production picker host editing", () => {
       },
       insertImageBytes: insert,
     });
-    const pending = view.insertPluginSticker({ kind: "file", path: "Stickers/test.svg" });
+    const placement = { at: null, sticky: null };
+    const pending = view.insertPluginLibraryImage("Stickers/test.svg", placement, () => true);
     Object.assign(view, { surface: {}, file: { path: "Other.notebook.md" } });
     finish(new ArrayBuffer(4));
-    await pending;
+    await expect(pending).resolves.toBe(false);
     expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("does not insert a library picture once the plugin's view has moved on", async () => {
+    const { view } = setup(emptyDocument());
+    let current = true;
+    let moveOnWhileReading = true;
+    const insert = vi.fn(async () => ({}));
+    Object.assign(view, {
+      app: {
+        vault: {
+          getFileByPath: () => ({ path: "Stickers/test.svg", extension: "svg", basename: "test" }),
+          readBinary: async () => {
+            if (moveOnWhileReading) current = false;
+            return new ArrayBuffer(4);
+          },
+        },
+      },
+      insertImageBytes: insert,
+    });
+    const placement = { at: null, sticky: null };
+    await expect(
+      view.insertPluginLibraryImage("Stickers/test.svg", placement, () => current),
+    ).resolves.toBe(false);
+    expect(insert).not.toHaveBeenCalled();
+    current = true;
+    moveOnWhileReading = false;
+    await expect(
+      view.insertPluginLibraryImage("Stickers/test.svg", placement, () => current),
+    ).resolves.toBe(true);
+    expect(insert).toHaveBeenCalledWith(expect.any(ArrayBuffer), "image/svg+xml", "test", {});
+  });
+
+  it("places a plugin's sticky note where it was dropped, keeping the notebook format", async () => {
+    const { view } = setup(emptyDocument());
+    const insert = vi.fn(
+      async (_bytes: ArrayBuffer, _mime: string, _name: string, _options: unknown) => ({}),
+    );
+    Object.assign(view, {
+      insertImageBytes: insert,
+      surface: { pagePointAtClient: () => ({ pageIndex: 1, x: 30, y: 40 }) },
+    });
+    const placement = {
+      at: { x: 300, y: 400 },
+      sticky: { color: "#ffd95a", type: "note" as const },
+    };
+    await view.insertPluginSvg("<svg></svg>", "Sticky note ffd95a", placement);
+    const options = insert.mock.calls[0]![3] as {
+      pageIndex: number;
+      center: { x: number; y: number };
+      configure: (image: Record<string, unknown>) => void;
+    };
+    expect(options.pageIndex).toBe(1);
+    expect(options.center).toEqual({ x: 30, y: 40 });
+    const note: Record<string, unknown> = {};
+    options.configure(note);
+    expect(note.sticky).toEqual({ color: "#ffd95a", strokes: [] });
+    const tab: Record<string, unknown> = {};
+    await view.insertPluginSvg("<svg></svg>", "Index tab", {
+      at: null,
+      sticky: { color: "#ffd95a", type: "index-tab" },
+    });
+    (insert.mock.calls[1]![3] as typeof options).configure(tab);
+    expect(tab.sticky).toEqual({ color: "#ffd95a", type: "index-tab", strokes: [] });
   });
 });

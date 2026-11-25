@@ -136,6 +136,104 @@ toolbar row and its detail panels, not the Intelligent Strip. Historical
 mentions of the Intelligent Strip remain only in documentation and in the
 settings-migration test for stale saved toolbar ids.
 
+### M5 Group 1 — Palette and Stickers
+
+"Palette" means the sticker and sticky-note palettes (toolbar menus and the
+radial pen menu's quick palettes). Notebook palette recolouring
+(`src/model/palette.ts`) is out of scope (M6). The feature now lives in the
+built-in plugin `src/plugins/stickers/` (id `stickers`, capabilities `ui`,
+`content`, `preferences`), registered after `insertion` in
+`src/plugins/index.ts`.
+
+**Inventory.**
+
+- Sticker menu (toolbar item, legacy id `stickers`): colour row from `PALETTE`
+  without white, session-remembered colour (default `PALETTE[3]`); sections
+  Favourites, the built-in categories, then vault collections (sub-folders of
+  the sticker folder, loose files as "My stickers"), sorted; scroll position
+  kept on re-render; folder hint text for "has collections" and "empty";
+  `is-previewing` on pen/mouse hover; 550 ms hold toggles a favourite (moving
+  more than 8 px cancels), re-render after the hold, context menu suppressed;
+  click closes the menu and inserts; favourites persist to `stickerFavorites`;
+  hold/refresh timers are cleared when the menu closes.
+- Sticky-note menu (legacy id `sticky-notes`): Note / Index tab tabs, colour
+  swatches, opacity slider 10–100 % step 5 (default 90 %), preview tap
+  inserts; notes keep the `image.sticky = {color, type?, strokes}` format.
+- Radial pen menu: sticker quick palette (first 24 built-ins in the current
+  ink colour) and sticky-note peel/drag palette (one paper per colour, placed
+  where it is dropped).
+- Inserting a vault sticker: path must be inside the sticker folder and an
+  image; the read is refused if the view, notebook or plugin moved on;
+  "Couldn't insert that sticker." on failure.
+- Selection action "Save as sticker" into `<sticker folder>/My stickers`.
+- Settings `stickerFolder` and `stickerFavorites`, edited in the unchanged
+  settings tab.
+- No commands or shortcuts belong to the group.
+
+**Public API used.** `ui.toolbar` with `mount` controls, `ui.companionPalette`,
+`ui.notice`; `content.library`, `content.insertImage`,
+`content.offerSelectionSave`; `preferences.get/set`; pure libraries
+`src/model/stickers.ts` and `src/constants.ts` (allow-list in
+`tests/sdk/import-boundary.test.ts`). The plugin imports nothing else.
+
+**Parity mapping.**
+
+| Old                                                                                 | New                                                                                                       |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `src/view/sticker-modal.ts` `StickerPicker` (`StickerModal` was unused, deleted)    | `src/plugins/stickers/sticker-picker.ts` `StickerPicker`, same classes and behaviour                      |
+| `src/view/sticky-note-picker.ts`                                                    | `src/plugins/stickers/sticky-note-picker.ts` (moved)                                                      |
+| `stickyNoteSvg`, `stickyNoteFileName`, `STICKY_NOTE_COLORS` in `model/sticky-notes` | `src/plugins/stickers/sticky-note-paper.ts`; editing helpers stay in `model/sticky-notes.ts`              |
+| `sticker-picker` / `sticky-note-picker` control kinds                               | `mount` control + `HostMount`                                                                             |
+| `pickers.stickers` / `saveStickerFavorites`                                         | `content.library("stickers")`, `preferences.get/set("stickerFavorites")`                                  |
+| `pickers.insertSticker` / `insertStickyNote`                                        | `content.insertImage(view, {kind: "svg" \| "library"}, {at, sticky})`                                     |
+| `InkView.insertQuickSticker` / `insertQuickSticky` and `FloatingPenMenu` callbacks  | `ui.companionPalette` slots `stickers`/`sticky`; `FloatingPenMenu` `palette(slot)`                        |
+| `insertion/stickers`, `insertion/sticky-notes` items                                | `stickers/stickers`, `stickers/sticky-notes` (legacy aliases unchanged, saved layouts keep working)       |
+| `InkView.saveSticker` hard-coded `My stickers`                                      | Same host save, offered by `content.offerSelectionSave({library: "stickers", collection: "My stickers"})` |
+
+Deliberate differences: "Save as sticker" is offered only while the stickers
+plugin runs (the saved library is the plugin's; Core still renders the PNG). A
+failed sticky-note insert now shows "Couldn't insert that sticky note."
+instead of failing silently. Inserting before the plugin host is ready reports
+the insert failure instead of returning silently. The radial stickers/sticky
+buttons are hidden while the plugin is disabled.
+
+**Tests.** `tests/sdk/stickers.test.ts` (new) ports the picker parity tests
+(groups and hints, 550 ms hold favourite persisted to `stickerFavorites`, 8 px
+cancel, context menu, timers cleared on close, close-on-pick, colour memory,
+file insert, failure notice, sticky opacity/type) and covers the companion
+palettes, disable/enable removing every contribution, the SVG safety check on
+every built-in sticker, library/path/collection validation, preference
+reservations, read-only and stale writes, invalid mounts and invalid palette
+items. `tests/view/plugin-pickers.test.ts` keeps the stale asynchronous read
+refusal and adds plugin-generation staleness and sticky placement/format.
+`tests/view/floating-pen-menu.test.ts` covers hiding the palette buttons;
+`tests/sdk/import-boundary.test.ts` adds the allow-list closure check.
+
+**Remaining Core dependencies (host-controlled backends).**
+
+- Vault listing and preview URLs (`src/ui/content-library.ts`): Obsidian vault
+  access stays out of plugins.
+- Attachment save, placement, undo, protection and stale checks
+  (`InkView.insertPluginSvg`, `insertPluginLibraryImage`, `insertImageBytes`).
+- Selection PNG rendering (`ink-surface` `saveSelectionAsSticker`) and the save
+  into the vault (`InkView.saveSticker`).
+- Sticky-note editing, rotation and nested ink (`model/sticky-notes.ts`,
+  renderer, codec): notebook content must render with the plugin disabled.
+- Settings storage and the settings tab rows for `stickerFolder` and
+  `stickerFavorites`; built-in sticker art (`model/stickers.ts`) shared with
+  the welcome notebook and settings.
+
+**Rollback.** No stored data changed: settings keys and shapes, toolbar
+legacy ids and the notebook format are identical, so reverting this group's
+change restores the old Core pickers without migration. Disabling the plugin
+removes the menus and quick palettes; existing stickers and sticky notes still
+render, move, undo and accept handwriting.
+
+M5 Group 1 evidence: `npm test` 348 files passed, 1 skipped; 5,888 tests
+passed, 9 skipped. Typecheck, lint, lint:review, format:check and
+`git diff --check` passed. No production build, deploy or device journey was
+run for this group; touch/stylus hold and sticky drag still need a manual check.
+
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.
 Internal APIs, settings and toolbar layouts may change; preserving them is not

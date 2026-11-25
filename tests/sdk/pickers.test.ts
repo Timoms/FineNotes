@@ -66,10 +66,6 @@ async function setup() {
       change: coverChange,
     })),
     changeTemplate: vi.fn(),
-    stickers: () => ({ folder: "Stickers", favorites: ["builtin:star"] }),
-    insertSticker: vi.fn(async () => {}),
-    saveStickerFavorites: vi.fn(async () => {}),
-    insertStickyNote: vi.fn(async () => {}),
     imageSources: (_view, pdf) =>
       pdf
         ? [
@@ -197,7 +193,7 @@ function control<K extends Control["kind"]>(
 }
 
 describe("production picker plugins", () => {
-  it("preserves image/PDF sources, sticker favorites, sticky types, symbols and the movable window", async () => {
+  it("preserves image/PDF sources, symbols and the movable window", async () => {
     const s = await setup();
     s.toolbar.get("insertion/pdf")!.run("v");
     const pdf = control(s.opened.at(-1)!.controls, "menu-list");
@@ -207,26 +203,8 @@ describe("production picker plugins", () => {
     s.toolbar.get("insertion/image")!.run("v");
     control(s.opened.at(-1)!.controls, "menu-list").run("scan");
     expect(s.ports.insertImage).toHaveBeenLastCalledWith("v", false, "scan");
-    s.toolbar.get("insertion/stickers")!.run("v");
-    const stickers = control(s.opened.at(-1)!.controls, "sticker-picker");
-    expect(stickers.favorites).toEqual(["builtin:star"]);
-    await stickers.saveFavorites(["builtin:star", "file:Stickers/custom.svg"]);
-    await stickers.change({ kind: "file", path: "Stickers/custom.svg" });
-    expect(s.ports.saveStickerFavorites).toHaveBeenCalledWith("v", [
-      "builtin:star",
-      "file:Stickers/custom.svg",
-    ]);
-    expect(s.ports.insertSticker).toHaveBeenCalledWith("v", {
-      kind: "file",
-      path: "Stickers/custom.svg",
-    });
-    s.toolbar.get("insertion/sticky-notes")!.run("v");
-    await control(s.opened.at(-1)!.controls, "sticky-note-picker").change(
-      "index-tab",
-      "#123456",
-      0.35,
-    );
-    expect(s.ports.insertStickyNote).toHaveBeenCalledWith("v", "index-tab", "#123456", 0.35);
+    expect(s.toolbar.get("insertion/stickers")).toBeUndefined();
+    expect(s.toolbar.get("insertion/sticky-notes")).toBeUndefined();
     s.toolbar.get("insertion/math-symbols")!.run("v");
     const symbols = control(s.opened.at(-1)!.controls, "symbol-grid");
     expect(symbols.groups).toEqual(s.ports.symbols);
@@ -314,12 +292,6 @@ describe("production picker plugins", () => {
 
   it("rejects invalid and stale operations without editing or exposing mutable host snapshots", async () => {
     const s = await setup();
-    const state = s.pickers.stickers(s.view);
-    (state.favorites as string[]).push("not-saved");
-    expect(s.pickers.stickers(s.view).favorites).toEqual(["builtin:star"]);
-    expect(() => s.pickers.insertStickyNote(s.view, "note", "#123456", NaN)).toThrow(
-      expect.objectContaining({ code: "InvalidInput" }),
-    );
     expect(() => s.pickers.placeSymbol(s.view, "not-a-symbol", null)).toThrow(
       expect.objectContaining({ code: "InvalidInput" }),
     );
@@ -335,13 +307,10 @@ describe("production picker plugins", () => {
     expect(() => template.add("current", "after")).toThrow(
       expect.objectContaining({ code: "StaleContext" }),
     );
-    expect(() => s.pickers.stickers(old)).toThrow(
-      expect.objectContaining({ code: "StaleContext" }),
-    );
+    expect(() => s.pickers.symbols(old)).toThrow(expect.objectContaining({ code: "StaleContext" }));
     expect(() => s.assistance.run(old, "ask")).toThrow(
       expect.objectContaining({ code: "StaleContext" }),
     );
-    expect(s.ports.insertStickyNote).not.toHaveBeenCalled();
     expect(s.ports.placeSymbol).not.toHaveBeenCalled();
     await s.host.dispose();
   });

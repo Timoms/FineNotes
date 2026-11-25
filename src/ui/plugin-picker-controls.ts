@@ -1,20 +1,12 @@
 import { setIcon } from "obsidian";
 import type { Control } from "../sdk";
 import type { ToolControlContext } from "./plugin-tool-controls";
-import { StickerPicker } from "../view/sticker-modal";
-import { StickyNotePicker } from "../view/sticky-note-picker";
 import type { App } from "obsidian";
 
 type PickerControl = Extract<
   Control,
   {
-    kind:
-      | "preview-choices"
-      | "swatches"
-      | "menu-list"
-      | "sticker-picker"
-      | "sticky-note-picker"
-      | "symbol-grid";
+    kind: "preview-choices" | "swatches" | "menu-list" | "symbol-grid";
   }
 >;
 
@@ -195,33 +187,6 @@ export function renderPickerControl(
           } else button.addEventListener("click", () => choose(control.run, item.id));
         }
       }
-      return;
-    }
-    case "sticker-picker": {
-      const picker = new StickerPicker(
-        context.app,
-        control.folder,
-        parent.createDiv(),
-        (choice) =>
-          choose(
-            control.change,
-            choice.kind === "builtin"
-              ? { kind: "builtin", id: choice.sticker.id, color: choice.color }
-              : { kind: "file", path: choice.file.path },
-          ),
-        [...control.favorites],
-        (ids) => {
-          void guard(control.saveFavorites)(ids);
-        },
-      );
-      context.cleanup?.(() => picker.destroy());
-      return;
-    }
-    case "sticky-note-picker": {
-      const picker = new StickyNotePicker(parent.createDiv(), (type, color, opacity) =>
-        choose(control.change, type, color, opacity),
-      );
-      context.cleanup?.(() => picker.destroy());
       return;
     }
     case "symbol-grid": {

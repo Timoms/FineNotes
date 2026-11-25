@@ -1,0 +1,89 @@
+/**
+ * The `preferences` capability: FineNotes settings reserved for one built-in
+ * plugin. The settings keep their keys, shapes and settings-tab rows; the
+ * host decides who may read and write each one.
+ *
+ * Pure: no DOM, no Obsidian.
+ */
+
+import { stickerFolderOf } from "../model/stickers";
+import { PluginHostError } from "../sdk/errors";
+import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
+import type { PluginId } from "../sdk/types";
+import type { PluginSession } from "./host";
+
+interface Reservation<K extends PreferenceKey> {
+  readonly plugin: PluginId;
+  /** Whether the plugin may write it, not only read it. */
+  readonly writable: boolean;
+  /** The stored value as the plugin sees it; tolerates anything stored. */
+  readonly decode: (stored: unknown) => PreferenceMap[K];
+  /** Whether a value the plugin writes is acceptable. */
+  readonly accepts: (value: unknown) => boolean;
+}
+
+const stringList = (stored: unknown): string[] =>
+  Array.isArray(stored) ? stored.filter((item): item is string => typeof item === "string") : [];
+
+/** Which plugin may use each preference, and how. */
+export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  stickerFolder: {
+    plugin: "stickers",
+    writable: false,
+    decode: (stored) => stickerFolderOf(stored),
+    accepts: () => false,
+  },
+  stickerFavorites: {
+    plugin: "stickers",
+    writable: true,
+    decode: stringList,
+    accepts: (value) =>
+      Array.isArray(value) &&
+      value.length <= 10000 &&
+      value.every((item) => typeof item === "string" && item.length <= 4096),
+  },
+};
+
+/** Where the settings are kept. */
+export interface PreferencePorts {
+  read(key: PreferenceKey): unknown;
+  write<K extends PreferenceKey>(key: K, value: PreferenceMap[K]): Promise<void>;
+}
+
+/** The `preferences` capability provider, for the plugin host. */
+export function preferenceProvider(
+  ports: PreferencePorts,
+): (session: PluginSession) => PreferenceService {
+  return (session) => {
+    const reservation = <K extends PreferenceKey>(key: K): Reservation<K> => {
+      const reserved = Object.prototype.hasOwnProperty.call(RESERVED_PREFERENCES, key)
+        ? (RESERVED_PREFERENCES[key] as Reservation<K>)
+        : null;
+      if (reserved?.plugin !== session.pluginId) {
+        throw new PluginHostError(
+          "PermissionDenied",
+          session.pluginId,
+          `The preference "${String(key)}" is not reserved for this plugin`,
+        );
+      }
+      return reserved;
+    };
+    return {
+      get: (key) => reservation(key).decode(ports.read(key)),
+      set: async (key, value) => {
+        const reserved = reservation(key);
+        if (!reserved.writable) {
+          throw new PluginHostError("ReadOnly", session.pluginId, `"${key}" is read only`);
+        }
+        if (!reserved.accepts(value)) {
+          throw new PluginHostError("InvalidInput", session.pluginId, `Invalid value for "${key}"`);
+        }
+        if (session.resources.signal.aborted) {
+          throw new PluginHostError("StaleContext", session.pluginId, "The plugin has stopped");
+        }
+        // A copy: later changes to the plugin's array must not leak into the settings.
+        await ports.write(key, reserved.decode(value));
+      },
+    };
+  };
+}
