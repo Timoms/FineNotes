@@ -8252,7 +8252,11 @@ export class InkSurface {
     const image = crop || group ? null : this.liveImageSelection();
     const press = crop || group || image ? null : this.pressMenu;
     const pageId = crop?.pageId ?? group?.pageId ?? image?.pageId ?? press?.pageId ?? "";
-    const box = this.boxForPage(pageId);
+    const box = crop
+      ? this.boxForImage(crop.image)
+      : image
+        ? this.boxForImage(image.image)
+        : this.boxForPage(pageId);
     const dragging = this.groupDrag?.lifted === true || this.imageDrag?.lifted === true;
     let bounds: Bounds | null = null;
     let clearAbove = SELECTION_PAD_PX;
@@ -8346,7 +8350,7 @@ export class InkSurface {
         cut: () => this.cutSelection(),
         copy: () => this.copySelection(),
         duplicate: () => this.duplicateSelectedImage(),
-        paste: () => this.paste({ pageId: sel.pageId }),
+        paste: () => this.paste({ pageId: sel.pageId, page }),
         front: () => this.reorderSelectedImage("front"),
         back: () => this.reorderSelectedImage("back"),
         lock: () => this.lockSelectedImage(),
@@ -8369,7 +8373,7 @@ export class InkSurface {
   }
 
   private legacyImageActions(sel: { pageId: string; image: ImageElement }): SelectionAction[] {
-    const page = this.doc.pages.find((candidate) => candidate.id === sel.pageId);
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(sel.image));
     const can = (to: ImageLayer): boolean =>
       page !== undefined && canReorderImage(page, sel.image, to);
     return [
@@ -8408,7 +8412,7 @@ export class InkSurface {
         menu: "tile",
         run: () => this.duplicateSelectedImage(),
       },
-      { ...this.pasteAction(sel.pageId), menu: "tile" },
+      { ...this.pasteAction(sel.pageId, undefined, page), menu: "tile" },
       {
         id: "front",
         icon: "bring-to-front",
@@ -8893,7 +8897,7 @@ export class InkSurface {
   }
 
   /** Paste, greyed while the clipboard holds nothing this surface can show. */
-  private pasteAction(pageId: string, at?: Pt): SelectionAction {
+  private pasteAction(pageId: string, at?: Pt, page?: Page): SelectionAction {
     return {
       id: "paste",
       icon: "clipboard-paste",
@@ -8901,7 +8905,7 @@ export class InkSurface {
       group: "edit",
       enabled: clipboard.canPaste(this.imagesShown),
       run: () => {
-        this.paste({ pageId, at });
+        this.paste({ pageId, at, page });
       },
     };
   }
@@ -9241,8 +9245,15 @@ export class InkSurface {
     }
     const sel = this.liveImageSelection();
     if (!sel) return;
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(sel.image));
+    if (!page) return;
     this.applyCommand(
-      new RemoveElements(sel.pageId, { strokes: [], images: [sel.image], textBoxes: [] }, "Cut"),
+      new RemoveElements(
+        sel.pageId,
+        { strokes: [], images: [sel.image], textBoxes: [] },
+        "Cut",
+        page,
+      ),
     );
     this.selectionTakenAway();
   }
@@ -9253,13 +9264,18 @@ export class InkSurface {
    * `target.at` when given. Pictures are left out while this surface does
    * not show them (no image painter set). Returns whether anything was pasted.
    */
-  private paste(target: { pageId?: string; at?: Pt } = {}): boolean {
+  private paste(target: { pageId?: string; at?: Pt; page?: Page } = {}): boolean {
     const entry = clipboard.content;
     if (!entry || !clipboard.canPaste(this.imagesShown)) return false;
     if (this.callbacks.isLocked?.()) return false;
     const pageId =
       target.pageId ?? this.liveSelection()?.pageId ?? this.liveImageSelection()?.pageId;
-    let index = pageId ? this.doc.pages.findIndex((page) => page.id === pageId) : -1;
+    let index = target.page
+      ? this.doc.pages.indexOf(target.page)
+      : pageId
+        ? this.doc.pages.findIndex((page) => page.id === pageId)
+        : -1;
+    if (target.page && index < 0) return false;
     if (index < 0) index = this.pageIndex;
     const page = this.pageAt(index);
     const box = this.pageLayout.boxes[index];
@@ -9281,7 +9297,7 @@ export class InkSurface {
     });
     const copies = pasteCopies(entry, this.freshIds(), d.dx, d.dy, withImages);
     this.dropSelection();
-    this.history.push(this.doc, new AddElements(page.id, copies, "Paste"));
+    this.history.push(this.doc, new AddElements(page.id, copies, "Paste", page));
     this.renderer?.invalidateRegion(box.index, shiftBounds(entry.bounds, d.dx, d.dy));
     this.strokeIndex.refreshPages(this.doc.pages, [page.id]);
     this.renderDry();
@@ -9424,7 +9440,7 @@ export class InkSurface {
     const sel = this.liveImageSelection();
     if (!sel || this.callbacks.isLocked?.()) return;
     this.history.push(this.doc, new SetImageFront(sel.pageId, sel.image, front));
-    const box = this.boxForPage(sel.pageId);
+    const box = this.boxForImage(sel.image);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
     this.changed();
@@ -9437,7 +9453,7 @@ export class InkSurface {
     if (!sel || this.callbacks.isLocked?.()) return;
     if (Math.abs((sel.image.opacity ?? 1) - opacity) < 0.005) return;
     this.history.push(this.doc, new SetImageOpacity(sel.pageId, sel.image, opacity));
-    const box = this.boxForPage(sel.pageId);
+    const box = this.boxForImage(sel.image);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
     this.changed();
@@ -9448,7 +9464,7 @@ export class InkSurface {
     const sel = this.liveImageSelection();
     if (!sel || this.callbacks.isLocked?.()) return;
     this.history.push(this.doc, new FlipImage(sel.pageId, sel.image, axis));
-    const box = this.boxForPage(sel.pageId);
+    const box = this.boxForImage(sel.image);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
     this.changed();
@@ -9457,12 +9473,14 @@ export class InkSurface {
 
   private reorderSelectedImage(to: ImageLayer): void {
     const sel = this.liveImageSelection();
-    const page = sel ? this.doc.pages.find((candidate) => candidate.id === sel.pageId) : null;
+    const page = sel
+      ? this.doc.pages.find((candidate) => candidate.images.includes(sel.image))
+      : null;
     if (!sel || !page || !canReorderImage(page, sel.image, to)) return;
     if (this.callbacks.isLocked?.()) return;
     this.history.push(this.doc, new ReorderImage(sel.pageId, sel.image, to));
     // The order only shows where the picture overlaps others: its own box.
-    const box = this.boxForPage(sel.pageId);
+    const box = this.boxForImage(sel.image);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
     this.changed();
@@ -9485,7 +9503,7 @@ export class InkSurface {
 
   /** Unlock a picture from the tap-and-hold bar, and select it. */
   private unlockImage(pageId: string, image: ImageElement): void {
-    const page = this.doc.pages.find((candidate) => candidate.id === pageId);
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(image));
     if (!page?.images.includes(image) || this.callbacks.isLocked?.()) return;
     this.clearSelection();
     this.history.push(this.doc, new SetImageLocked(pageId, image, false));
@@ -10236,7 +10254,7 @@ export class InkSurface {
    */
   private startCrop(): void {
     const sel = this.liveImageSelection();
-    const box = sel ? this.boxForPage(sel.pageId) : null;
+    const box = sel ? this.boxForImage(sel.image) : null;
     if (!sel || !box || this.cropping || this.callbacks.isLocked?.()) return;
     this.cancelImageDrag();
     const crop = shownCrop(sel.image);
@@ -10277,7 +10295,7 @@ export class InkSurface {
     this.cropping = null;
     this.renderer?.setHiddenImages(NO_IMAGES);
     this.renderer?.clearWet();
-    const page = this.doc.pages.find((candidate) => candidate.id === session.pageId);
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(session.image));
     const changed =
       commit &&
       page?.images.includes(session.image) === true &&
@@ -10287,7 +10305,7 @@ export class InkSurface {
       this.history.push(this.doc, new CropImage(session.pageId, session.image, next));
     }
     // The whole picture covers the element as it was and as it is now.
-    const box = this.boxForPage(session.pageId);
+    const box = this.boxForImage(session.image);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(session.full));
     this.renderDry();
     this.syncImageOverlay();
@@ -10296,7 +10314,7 @@ export class InkSurface {
 
   private renderCropDraft(): void {
     const session = this.cropping;
-    const box = session ? this.boxForPage(session.pageId) : null;
+    const box = session ? this.boxForImage(session.image) : null;
     if (!session || !box) return;
     // The whole picture, mirrored as the element is; the crop is as it is drawn.
     const whole = placedAt(session.image, session.full);
@@ -10307,7 +10325,7 @@ export class InkSurface {
   /** Put crop mode's DOM on the whole picture, and its frame on the crop. */
   private syncCropOverlay(): void {
     const session = this.cropping;
-    const box = session ? this.boxForPage(session.pageId) : null;
+    const box = session ? this.boxForImage(session.image) : null;
     this.cropUiEl.toggleClass("is-hidden", !session || !box);
     if (!session || !box) return;
     const scale = this.unitScale;
@@ -10342,7 +10360,7 @@ export class InkSurface {
     if (!session || session.drag) return;
     // A palm landing on the picture while the Pencil is busy elsewhere is a palm.
     if (event.pointerType === "touch" && this.activePage !== null) return;
-    const box = this.boxForPage(session.pageId);
+    const box = this.boxForImage(session.image);
     if (!box) return;
     const p = this.pagePoint(box, event.clientX, event.clientY);
     const radius = HANDLE_HIT_RADIUS_PX / this.unitScale;
@@ -10371,7 +10389,7 @@ export class InkSurface {
     if (!session || !drag || event.pointerId !== drag.pointerId) return;
     event.stopPropagation();
     event.preventDefault();
-    const box = this.boxForPage(session.pageId);
+    const box = this.boxForImage(session.image);
     if (!box) return;
     const f = pictureFraction(session.full, this.pagePoint(box, event.clientX, event.clientY));
     session.crop = dragCrop(drag.start, drag.part, f.u - drag.from.u, f.v - drag.from.v, drag.min);
@@ -11285,8 +11303,12 @@ export class InkSurface {
    * handles and the action bar. Returns false when no such image is on that
    * page, or it is locked.
    */
-  selectImage(pageId: string, imageId: string): boolean {
-    const page = this.doc.pages.find((candidate) => candidate.id === pageId);
+  selectImage(pageId: string, imageId: string, pageIndex?: number): boolean {
+    const page =
+      pageIndex === undefined
+        ? this.doc.pages.find((candidate) => candidate.id === pageId)
+        : this.doc.pages[pageIndex];
+    if (page?.id !== pageId) return false;
     const image = page?.images.find((candidate) => candidate.id === imageId);
     if (!page || !image || image.locked === true) return false;
     this.setImageSelection(page.id, image);
@@ -11312,7 +11334,7 @@ export class InkSurface {
   deleteSelectedImage(): boolean {
     const sel = this.liveImageSelection();
     if (!sel || this.callbacks.isLocked?.()) return false;
-    this.applyCommand(new RemoveImage(sel.pageId, sel.image.id));
+    this.applyCommand(new RemoveImage(sel.pageId, sel.image.id, sel.image));
     this.selectionTakenAway();
     return true;
   }
@@ -11323,10 +11345,12 @@ export class InkSurface {
    */
   duplicateSelectedImage(): boolean {
     const sel = this.liveImageSelection();
-    const page = sel ? this.doc.pages.find((candidate) => candidate.id === sel.pageId) : null;
+    const page = sel
+      ? this.doc.pages.find((candidate) => candidate.images.includes(sel.image))
+      : null;
     if (!sel || !page || this.callbacks.isLocked?.()) return false;
     const copy = duplicateImage(this.doc, page.geometry, sel.image);
-    this.applyCommand(new InsertImage(page.id, copy));
+    this.applyCommand(new InsertImage(page.id, copy, page));
     this.setImageSelection(page.id, copy);
     return true;
   }
@@ -11334,7 +11358,9 @@ export class InkSurface {
   private setImageSelection(pageId: string, image: ImageElement): void {
     // A locked picture cannot be selected until it is unlocked.
     if (image.locked === true) return;
-    const page = image.sticky ? this.doc.pages.find((candidate) => candidate.id === pageId) : null;
+    const page = image.sticky
+      ? this.doc.pages.find((candidate) => candidate.images.includes(image))
+      : null;
     const textBoxes =
       page?.textBoxes.filter((textBox) => {
         const frame = this.textBoxFrameOf(pageId, textBox);
@@ -11412,7 +11438,7 @@ export class InkSurface {
   private liveImageSelection(): { pageId: string; image: ImageElement } | null {
     const sel = this.imageSel;
     if (!sel) return null;
-    const page = this.doc.pages.find((candidate) => candidate.id === sel.pageId);
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(sel.image));
     if (page && page.images.includes(sel.image)) return sel;
     this.imageSel = null;
     return null;
@@ -11420,6 +11446,11 @@ export class InkSurface {
 
   private boxForPage(pageId: string): PageBox | null {
     return this.pageLayout.boxes.find((box) => box.id === pageId) ?? null;
+  }
+
+  private boxForImage(image: ImageElement): PageBox | null {
+    const index = this.doc.pages.findIndex((page) => page.images.includes(image));
+    return this.pageLayout.boxes[index] ?? null;
   }
 
   /** Client px -> page-local point on a given page. */
@@ -11438,7 +11469,7 @@ export class InkSurface {
   private syncImageOverlay(): void {
     this.syncExplore();
     const sel = this.liveImageSelection();
-    const box = sel ? this.boxForPage(sel.pageId) : null;
+    const box = sel ? this.boxForImage(sel.image) : null;
     this.imageUiEl.toggleClass("is-hidden", !sel || !box || this.cropping !== null);
     this.syncCropOverlay();
     this.syncActionBar();
@@ -11472,7 +11503,7 @@ export class InkSurface {
     event.preventDefault();
     const sel = this.liveImageSelection();
     if (!sel || this.imageDrag || this.callbacks.isLocked?.()) return;
-    const box = this.boxForPage(sel.pageId);
+    const box = this.boxForImage(sel.image);
     if (!box) return;
     const from = this.pagePoint(box, event.clientX, event.clientY);
     const scale = this.unitScale;
@@ -11512,7 +11543,7 @@ export class InkSurface {
     event.preventDefault();
     const moved = Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY);
     if (!drag.lifted && moved < IMAGE_DRAG_SLOP_PX) return;
-    const box = this.boxForPage(drag.pageId);
+    const box = this.boxForImage(drag.image);
     if (!box) return;
     const p = this.pagePoint(box, event.clientX, event.clientY);
     switch (drag.part) {
@@ -11555,7 +11586,7 @@ export class InkSurface {
 
   private renderImageDraft(): void {
     const drag = this.imageDrag;
-    const box = drag ? this.boxForPage(drag.pageId) : null;
+    const box = drag ? this.boxForImage(drag.image) : null;
     if (!drag || !box) return;
     // A cropped or flipped picture is dragged as it is: the draft is a full copy.
     this.renderer?.renderImageDraft(box.index, placedAt(drag.image, drag.draft));
@@ -11582,8 +11613,8 @@ export class InkSurface {
     }
     this.renderer?.setHiddenImages(NO_IMAGES);
     this.renderer?.clearWet();
-    const box = this.boxForPage(drag.pageId);
-    const page = this.doc.pages.find((candidate) => candidate.id === drag.pageId);
+    const box = this.boxForImage(drag.image);
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(drag.image));
     const changed =
       commit && page?.images.includes(drag.image) && !sameTransform(drag.start, drag.draft);
     if (box) {
@@ -11593,7 +11624,10 @@ export class InkSurface {
       if (dirty) this.renderer?.invalidateRegion(box.index, dirty);
     }
     if (changed) {
-      this.history.push(this.doc, new TransformImage(drag.pageId, drag.image.id, drag.draft));
+      this.history.push(
+        this.doc,
+        new TransformImage(drag.pageId, drag.image.id, drag.draft, drag.image),
+      );
     }
     this.renderDry();
     this.syncImageOverlay();

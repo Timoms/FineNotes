@@ -22,7 +22,6 @@ import {
   type ImageElement,
   type InkDocument,
   type Page,
-  pageById,
   readImageOpacity,
 } from "./document";
 
@@ -36,6 +35,14 @@ export type ImageLayer = "front" | "back";
 function findImage(page: Page, image: ImageElement): ImageElement | null {
   if (page.images.includes(image)) return image;
   return page.images.find((candidate) => candidate.id === image.id) ?? null;
+}
+
+/** Prefer the actual picture's page when older notebooks repeat a stored page id. */
+function imagePage(doc: InkDocument, pageId: string, image: ImageElement): Page | null {
+  const owner = doc.pages.find((page) => page.images.includes(image));
+  if (owner) return owner.id === pageId ? owner : null;
+  const matches = doc.pages.filter((page) => page.id === pageId);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /** A shallow copy of an element's own keys, in their order. */
@@ -80,7 +87,7 @@ export class ReorderImage implements Command {
 
   apply(doc: InkDocument): void {
     this.moved = null;
-    const page = pageById(doc, this.pageId);
+    const page = imagePage(doc, this.pageId, this.image);
     const image = page ? findImage(page, this.image) : null;
     if (!page || !image) return;
     const index = page.images.indexOf(image);
@@ -91,9 +98,10 @@ export class ReorderImage implements Command {
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
     const moved = this.moved;
-    if (!page || !moved) return;
+    if (!moved) return;
+    const page = imagePage(doc, this.pageId, moved.image);
+    if (!page) return;
     const at = page.images.indexOf(moved.image);
     if (at < 0) return;
     page.images.splice(at, 1);
@@ -120,7 +128,7 @@ export class SetImageLocked implements Command {
 
   apply(doc: InkDocument): void {
     this.previous = null;
-    const page = pageById(doc, this.pageId);
+    const page = imagePage(doc, this.pageId, this.image);
     const image = page ? findImage(page, this.image) : null;
     if (!image) return;
     this.previous = { image, saved: snapshot(image) };
@@ -130,7 +138,7 @@ export class SetImageLocked implements Command {
 
   invert(doc: InkDocument): void {
     const previous = this.previous;
-    if (!previous || !pageById(doc, this.pageId)) return;
+    if (!previous || !imagePage(doc, this.pageId, previous.image)) return;
     restore(previous.image, previous.saved);
     this.previous = null;
   }
@@ -152,7 +160,7 @@ export class SetImageOpacity implements Command {
 
   apply(doc: InkDocument): void {
     this.previous = null;
-    const page = pageById(doc, this.pageId);
+    const page = imagePage(doc, this.pageId, this.image);
     const image = page ? findImage(page, this.image) : null;
     if (!image) return;
     this.previous = { image, saved: snapshot(image) };
@@ -163,7 +171,7 @@ export class SetImageOpacity implements Command {
 
   invert(doc: InkDocument): void {
     const previous = this.previous;
-    if (!previous || !pageById(doc, this.pageId)) return;
+    if (!previous || !imagePage(doc, this.pageId, previous.image)) return;
     restore(previous.image, previous.saved);
     this.previous = null;
   }
@@ -187,7 +195,7 @@ export class SetImageFront implements Command {
 
   apply(doc: InkDocument): void {
     this.previous = null;
-    const page = pageById(doc, this.pageId);
+    const page = imagePage(doc, this.pageId, this.image);
     const image = page ? findImage(page, this.image) : null;
     if (!image) return;
     this.previous = { image, saved: snapshot(image) };
@@ -197,7 +205,7 @@ export class SetImageFront implements Command {
 
   invert(doc: InkDocument): void {
     const previous = this.previous;
-    if (!previous || !pageById(doc, this.pageId)) return;
+    if (!previous || !imagePage(doc, this.pageId, previous.image)) return;
     restore(previous.image, previous.saved);
     this.previous = null;
   }
@@ -234,7 +242,7 @@ export class CropImage implements Command {
 
   apply(doc: InkDocument): void {
     this.previous = null;
-    const page = pageById(doc, this.pageId);
+    const page = imagePage(doc, this.pageId, this.image);
     const image = page ? findImage(page, this.image) : null;
     if (!image) return;
     this.previous = { image, saved: snapshot(image) };
@@ -248,7 +256,7 @@ export class CropImage implements Command {
 
   invert(doc: InkDocument): void {
     const previous = this.previous;
-    if (!previous || !pageById(doc, this.pageId)) return;
+    if (!previous || !imagePage(doc, this.pageId, previous.image)) return;
     restore(previous.image, previous.saved);
     this.previous = null;
   }
@@ -276,7 +284,7 @@ export class FlipImage implements Command {
 
   apply(doc: InkDocument): void {
     this.previous = null;
-    const page = pageById(doc, this.pageId);
+    const page = imagePage(doc, this.pageId, this.image);
     const image = page ? findImage(page, this.image) : null;
     if (!image) return;
     this.previous = { image, saved: snapshot(image) };
@@ -285,7 +293,7 @@ export class FlipImage implements Command {
 
   invert(doc: InkDocument): void {
     const previous = this.previous;
-    if (!previous || !pageById(doc, this.pageId)) return;
+    if (!previous || !imagePage(doc, this.pageId, previous.image)) return;
     restore(previous.image, previous.saved);
     this.previous = null;
   }

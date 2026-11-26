@@ -51,6 +51,11 @@ export interface Command {
   invert(doc: InkDocument): void;
 }
 
+function pageForCommand(doc: InkDocument, pageId: string, page?: Page): Page | null {
+  if (page) return page.id === pageId && doc.pages.includes(page) ? page : null;
+  return pageById(doc, pageId);
+}
+
 /* ------------------------------------------------------------------------ *
  * Pages, backdrops, images and shape snapping, specified in contracts/api.md
  * §3. Every one of these is its own inverse or has an exact counterpart.
@@ -140,23 +145,24 @@ export class InsertImage implements Command {
   constructor(
     readonly pageId: string,
     private readonly image: ImageElement,
+    private readonly page?: Page,
   ) {}
 
   apply(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = pageForCommand(doc, this.pageId, this.page);
     if (!page) return;
     page.images.push(this.image);
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = pageForCommand(doc, this.pageId, this.page);
     if (!page) return;
     // Re-find exactly the element this command placed. An id is not unique in
     // a file that was merged or hand-edited, and removing the first match
     // would take away a different image (CLAUDE.md: "Resolve an inverse by
     // identity, not by a key that can repeat").
     let index = page.images.indexOf(this.image);
-    if (index < 0) index = page.images.findIndex((img) => img.id === this.image.id);
+    if (index < 0 && !this.page) index = page.images.findIndex((img) => img.id === this.image.id);
     if (index >= 0) page.images.splice(index, 1);
   }
 }
@@ -185,19 +191,28 @@ export class TransformImage implements Command {
     readonly pageId: string,
     private readonly imageId: string,
     box: ImageTransform,
+    private readonly image?: ImageElement,
   ) {
     this.next = { ...box };
   }
 
+  private targetImage(doc: InkDocument): ImageElement | null {
+    const image = this.image;
+    if (!image) return imageById(doc, this.pageId, this.imageId);
+    return doc.pages.some((page) => page.id === this.pageId && page.images.includes(image))
+      ? image
+      : null;
+  }
+
   apply(doc: InkDocument): void {
-    const image = imageById(doc, this.pageId, this.imageId);
+    const image = this.targetImage(doc);
     if (!image) return;
     this.previous = { x: image.x, y: image.y, w: image.w, h: image.h, rotation: image.rotation };
     assignTransform(image, this.next);
   }
 
   invert(doc: InkDocument): void {
-    const image = imageById(doc, this.pageId, this.imageId);
+    const image = this.targetImage(doc);
     if (!image || !this.previous) return;
     assignTransform(image, this.previous);
     this.previous = null;
@@ -218,26 +233,34 @@ function assignTransform(image: ImageElement, box: ImageTransform): void {
 /** Remove a placed image, restoring its stacking position on undo. */
 export class RemoveImage implements Command {
   readonly label = "Delete image";
-  private removed: { index: number; image: ImageElement } | null = null;
+  private removed: { page: Page; index: number; image: ImageElement } | null = null;
 
   constructor(
     readonly pageId: string,
     private readonly imageId: string,
+    private readonly image?: ImageElement,
   ) {}
 
   apply(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const image = this.image;
+    const page = image
+      ? doc.pages.find(
+          (candidate) => candidate.id === this.pageId && candidate.images.includes(image),
+        )
+      : pageById(doc, this.pageId);
     if (!page) return;
-    const index = page.images.findIndex((img) => img.id === this.imageId);
+    const index = image
+      ? page.images.indexOf(image)
+      : page.images.findIndex((img) => img.id === this.imageId);
     if (index < 0) return;
-    this.removed = { index, image: page.images[index] };
+    this.removed = { page, index, image: page.images[index] };
     page.images.splice(index, 1);
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
-    if (!page || !this.removed) return;
-    page.images.splice(this.removed.index, 0, this.removed.image);
+    const removed = this.removed;
+    if (!removed || !doc.pages.includes(removed.page)) return;
+    removed.page.images.splice(removed.index, 0, removed.image);
     this.removed = null;
   }
 }

@@ -6443,8 +6443,8 @@ export class InkView extends TextFileView {
       placeImageBox({ width, height }, page.geometry, around ?? surface.visibleRegion(index));
     const image = newImageElement(doc, path, box);
     options.configure?.(image);
-    surface.applyCommand(new InsertImage(page.id, image));
-    if (options.select !== false) surface.selectImage(page.id, image.id);
+    surface.applyCommand(new InsertImage(page.id, image, page));
+    if (options.select !== false) surface.selectImage(page.id, image.id, index);
     return image;
   }
 
@@ -6685,7 +6685,7 @@ export class InkView extends TextFileView {
     }
     surface.applyCommand(insert.command);
     if (insert.addedPages) surface.goToPage(first.pageIndex, true);
-    if (first.imageId) surface.selectImage(first.pageId, first.imageId);
+    if (first.imageId) surface.selectImage(first.pageId, first.imageId, first.pageIndex);
     this.requestSave();
     if (!insert.addedPages) {
       new Notice(

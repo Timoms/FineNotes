@@ -6,11 +6,21 @@
 import { describe, expect, it } from "vitest";
 import {
   CropImage,
+  FlipImage,
   ReorderImage,
+  SetImageFront,
   SetImageLocked,
+  SetImageOpacity,
   canReorderImage,
 } from "../../src/model/image-commands";
-import { type ImageElement, type InkDocument, emptyDocument } from "../../src/model/document";
+import { InsertImage, RemoveImage, TransformImage, type Command } from "../../src/model/commands";
+import { AddElements, RemoveElements } from "../../src/model/selection-commands";
+import {
+  type ImageElement,
+  type InkDocument,
+  blankPage,
+  emptyDocument,
+} from "../../src/model/document";
 import { History } from "../../src/model/history";
 import { decodeDocument, encodeDocument } from "../../src/model/serialize";
 
@@ -42,6 +52,76 @@ function roundTrip(doc: InkDocument, command: Parameters<History["push"]>[1]): s
   history.redo(doc);
   return after;
 }
+
+it("edits the selected picture when stored page and image ids repeat", () => {
+  const commands: Array<(image: ImageElement, page: InkDocument["pages"][number]) => Command> = [
+    (target) => new ReorderImage("p1", target, "front"),
+    (target) => new SetImageLocked("p1", target, true),
+    (target) => new SetImageOpacity("p1", target, 0.5),
+    (target) => new SetImageFront("p1", target, true),
+    (target) => new CropImage("p1", target, { x: 2, y: 3, w: 40, h: 30 }),
+    (target) => new FlipImage("p1", target, "x"),
+    (target) => new TransformImage("p1", target.id, { x: 20, y: 30, w: 40, h: 50 }, target),
+    (target) => new RemoveImage("p1", target.id, target),
+    (target, page) =>
+      new RemoveElements("p1", { strokes: [], images: [target], textBoxes: [] }, "Cut", page),
+    (_target, page) => new InsertImage("p1", image("new"), page),
+    (_target, page) =>
+      new AddElements("p1", { strokes: [], images: [image("new")], textBoxes: [] }, "Paste", page),
+  ];
+
+  for (const makeCommand of commands) {
+    const doc = emptyDocument();
+    const second = blankPage("p1");
+    doc.pages.push(second);
+    doc.pages[0].images.push(image("i1"), image("i2"));
+    const target = image("i1");
+    second.images.push(target, image("i2"));
+    const before = JSON.stringify(doc);
+    const firstPage = JSON.stringify(doc.pages[0]);
+    const history = new History();
+    history.push(doc, makeCommand(target, second));
+    const after = JSON.stringify(doc);
+    expect(after).not.toBe(before);
+    expect(JSON.stringify(doc.pages[0])).toBe(firstPage);
+    history.undo(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+    history.redo(doc);
+    expect(JSON.stringify(doc)).toBe(after);
+  }
+});
+
+it("does not undo a different picture after an inserted picture disappears", () => {
+  const doc = emptyDocument();
+  const second = blankPage("p1");
+  doc.pages.push(second);
+  const inserted = image("i1");
+  const command = new InsertImage("p1", inserted, second);
+  command.apply(doc);
+  second.images.splice(0, 1, image("i1", { path: "replacement.png" }));
+  const before = JSON.stringify(doc);
+  command.invert(doc);
+  expect(JSON.stringify(doc)).toBe(before);
+});
+
+it("refuses an image reference paired with the wrong page id", () => {
+  const doc = emptyDocument();
+  const target = image("i1");
+  const page = doc.pages[0];
+  page.images.push(target);
+  const before = JSON.stringify(doc);
+  const commands: Command[] = [
+    new SetImageOpacity("other", target, 0.5),
+    new TransformImage("other", target.id, { x: 20, y: 30, w: 40, h: 50 }, target),
+    new RemoveImage("other", target.id, target),
+    new InsertImage("other", image("i2"), page),
+    new AddElements("other", { strokes: [], images: [image("i2")], textBoxes: [] }, "Paste", page),
+  ];
+  for (const command of commands) {
+    command.apply(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+  }
+});
 
 describe("ReorderImage", () => {
   it("brings a picture to the front and sends one to the back", () => {

@@ -4,10 +4,9 @@
 
 The initial architecture pass was documentation-only. M0–M6 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
-The M7 document/event/edit API foundation is approved and implemented. M7
-feature workflows have progressed through the batches recorded below, while
-feature parity and physical-device gates remain open. M8–M11 require separate
-approval.
+The M7 document/event/edit API foundation and feature workflows are implemented.
+The M7 software parity and desktop gates are complete; physical-device checks
+remain manual acceptance items. M8–M11 require separate approval.
 A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -908,9 +907,9 @@ build passed without deploying to the primary vault. Coverage passed its
 thresholds: 94.07% statements, 88.12% branches, 94.54% functions and 95.72%
 lines.
 
-M7 remains open: comprehensive feature parity and the physical-device gates,
-including touch/stylus, camera capture and comparable device performance,
-have not been verified. Core still owns the existing input, rendering, scanner
+At this desktop batch, comprehensive feature parity and the physical-device
+gates remained open. The finalization audit below records the later software
+parity result. Core still owns the existing input, rendering, scanner
 processing, file operations, protection and history backends; legacy action
 fallbacks remain for rollback.
 
@@ -921,3 +920,48 @@ temporary build directories were retained: `/private/tmp/finenotes-m7-build.dEY9
 `/private/tmp/finenotes-m7-verified.Kto002Ie`,
 `/private/tmp/finenotes-m7-ui.g7NkLhlg` and
 `/private/tmp/finenotes-m7-desktop.YgDfVgoZ`.
+
+### M7 finalization — software parity and desktop acceptance
+
+The final source audit compared each migrated group with its host action and
+the feature inventory. The SDK owns action definitions and lifecycle; Core
+continues to provide the shared editor, rendering, scanner, file and history
+services. No notebook codec or stored schema changed.
+
+| Feature group                                  | Parity and regression evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page navigation, contents, bookmarks and links | Bundled `page-contents`, `page-bookmarks`, `page-tabs` and `page-links` registrations preserve the host page controls. `tests/sdk/document-m7.test.ts`, `tests/sdk/page-selection.test.ts` and the prior desktop page/bookmark check cover snapshots, page identity, stale handles and undo.                                                                                                                                                                                                                                                                                                            |
+| Page actions and transfer                      | `page-order`, `page-structure` and `page-transfer` route selection, drag, deletion and cross-notebook transfer through SDK operations. `tests/sdk/page-selection.test.ts` and `tests/view/ink-view-transfer.test.ts` cover confirmation cancellation, exact inverses, destination-first writes, rollback and source preservation. Desktop duplicate/undo and transfer were checked in the Development vault.                                                                                                                                                                                            |
+| Images and scan                                | `images` supplies the original image menu and scanner command; `insertion` supplies image sources. `tests/view/plugin-image-actions.test.ts`, `tests/sdk/editing-actions.test.ts`, `tests/model/image-commands.test.ts` and `tests/model/scan-commands.test.ts` cover action metadata, repeated edits, stale results, scan bytes and exact undo/redo. The final regression uses repeated stored page and image IDs: image edits, crop, transform, cut, paste, duplicate and delete target the selected page by object identity. Desktop image insertion, repeated opacity changes and undo/redo passed. |
+| Comments, tasks and links                      | `annotations` supplies selection, press and marker actions; host dialogs and indexing remain. `tests/view/plugin-annotations.test.ts` covers menu parity, protection, stale dialogs and exact comment/task inverses. The earlier desktop journey exercised all three.                                                                                                                                                                                                                                                                                                                                   |
+| Text, tables and graphs                        | The text plugin supplies formatting, table and graph plugins supply editing controls, and `document.commit` supports revisioned text replacement. `tests/sdk/text.test.ts`, `tests/sdk/document-m7.test.ts`, `tests/view/plugin-text.test.ts` and model table/graph suites cover editing, focus, locks, undo and persistence. The earlier desktop journey exercised text undo/redo, table cells and graph editing.                                                                                                                                                                                      |
+
+Host action fallbacks remain necessary when a bundled plugin is disabled or
+stopped. The image, annotation, page and table/graph fallback paths run only
+when the corresponding SDK contribution is absent; they do not run alongside
+it. Core-owned input, rendering, scanner processing, file writes, protection,
+history and codecs are reusable infrastructure. No fallback was removed solely
+for architectural purity.
+
+Final automated gates: `npm run lint`, `npm run lint:review`,
+`npm run typecheck`, `npm run format:check`, `git diff --check` and
+`npm test` passed (359 files passed, 1 skipped; 5,985 tests passed,
+9 skipped). The six-suite notebook wire/render compatibility run passed
+96 tests. Coverage passed its configured thresholds: 94.08% statements,
+88.15% branches, 94.54% functions and 95.72% lines. The production build
+deployed only to the canonical `Development` vault plugin directory.
+
+In the Development vault, a disposable notebook showed the migrated page and
+image controls. Page duplication and undo restored two pages. Vault image
+insertion, two successive opacity changes, undo, redo and final undo worked.
+The verification notebook and its source retained the same SHA-256 hash
+(`2f0d9b4f31978bbe9b89fbc99fda7d955e6131ab2a1e1f531dd42dd388cd8c4d`)
+after the UI journey. The transfer destination also retained its precheck
+hash. Existing notebook content and the notebook format were preserved.
+
+M7 software implementation is complete and ready as the M8 code prerequisite.
+Manual device acceptance remains: iPad/Pencil and Android stylus input and
+selection; touch focus and mobile keyboard/layout; camera capture and scan
+gestures; and same-device input, frame, save and memory comparisons on dense
+and PDF-backed notebooks. These checks require physical hardware and are not
+inferred from desktop or headless tests. M8 work has not begun.

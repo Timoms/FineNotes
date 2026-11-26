@@ -204,7 +204,7 @@ export function buildScanInsert(
       ? current
       : addPage(scanPageGeometry(current.geometry, item), scanBackdrop(doc, currentIndex));
     const image = newImageElement(preview(), item.path, scanImageBox(item, page.geometry));
-    parts.push(new InsertImage(page.id, image));
+    parts.push(new InsertImage(page.id, image, page));
     // Account for the image in the id preview without touching the real page.
     pages[pageIndex] = { ...pages[pageIndex], images: [...pages[pageIndex].images, image] };
     placed.push({ pageId: page.id, pageIndex, imageId: image.id });

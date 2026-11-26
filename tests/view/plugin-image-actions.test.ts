@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { emptyDocument } from "../../src/model/document";
+import { blankPage, emptyDocument } from "../../src/model/document";
 import { History } from "../../src/model/history";
 import type * as ImageImport from "../../src/view/image-import";
 import type { Command } from "../../src/model/commands";
@@ -47,14 +47,18 @@ describe("image editing host integration", () => {
     host.openView("view", "doc");
     await host.start();
     const doc = emptyDocument();
+    doc.pages[0]!.images.push({ id: "i1", x: 1, y: 2, w: 30, h: 40, path: "decoy.png" });
+    const second = blankPage(doc.pages[0]!.id);
+    doc.pages.push(second);
     const image = { id: "i1", x: 1, y: 2, w: 30, h: 40, path: "photo.png", opacity: 0.5 };
-    doc.pages[0]!.images.push(image);
-    const sel = { pageId: doc.pages[0]!.id, image };
+    second.images.push(image, { id: "i2", x: 2, y: 3, w: 30, h: 40, path: "other.png" });
+    const sel = { pageId: second.id, image };
     const crop = vi.fn();
     const surface = Object.assign(Object.create(InkSurface.prototype), {
       doc,
       imageSel: sel,
       imagesShown: true,
+      pageLayout: { boxes: [{ index: 0 }, { index: 1 }] },
       startCrop: crop,
       callbacks: { editingActions: registry.actions.bind(registry, "view") },
     });
@@ -63,7 +67,10 @@ describe("image editing host integration", () => {
         Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)),
       );
     const actions = surface.imageActions(sel);
+    expect(surface.liveImageSelection()).toBe(sel);
+    expect(surface.boxForImage(image).index).toBe(1);
     expect(metadata(actions)).toEqual(metadata(surface.legacyImageActions(sel)));
+    expect(actions.find((action: { id: string }) => action.id === "front")?.enabled).toBe(true);
     actions[0].run();
     expect(crop).toHaveBeenCalledOnce();
     surface.imageSel = null;
@@ -120,6 +127,7 @@ describe("image editing host integration", () => {
       imagesShown: true,
       history: new History(),
       boxForPage: () => null,
+      boxForImage: () => null,
       renderDry: () => {},
       changed: () => {
         revision++;

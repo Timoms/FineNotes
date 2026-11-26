@@ -41,6 +41,11 @@ import {
   styleFieldsOf,
 } from "./shape-style";
 
+function pageForCommand(doc: InkDocument, pageId: string, page?: Page): Page | null {
+  if (page) return page.id === pageId && doc.pages.includes(page) ? page : null;
+  return pageById(doc, pageId);
+}
+
 /** The elements a selection holds on one page. */
 export interface PageElements {
   strokes: readonly Stroke[];
@@ -546,11 +551,12 @@ export class RemoveElements implements Command {
     readonly pageId: string,
     private readonly elements: PageElements,
     readonly label = "Delete selection",
+    private readonly page?: Page,
   ) {}
 
   apply(doc: InkDocument): void {
     this.removed = null;
-    const page = pageById(doc, this.pageId);
+    const page = pageForCommand(doc, this.pageId, this.page);
     if (!page) return;
     this.removed = {
       strokes: removeFrom(page.strokes, this.elements.strokes),
@@ -562,7 +568,7 @@ export class RemoveElements implements Command {
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = pageForCommand(doc, this.pageId, this.page);
     const removed = this.removed;
     if (!page || !removed) return;
     restoreTo(page.strokes, removed.strokes);
@@ -588,10 +594,11 @@ export class AddElements implements Command {
     readonly pageId: string,
     private readonly elements: PageElements,
     readonly label = "Duplicate selection",
+    private readonly page?: Page,
   ) {}
 
   apply(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = pageForCommand(doc, this.pageId, this.page);
     if (!page) return;
     page.strokes.push(...this.elements.strokes);
     page.images.push(...this.elements.images);
@@ -609,7 +616,7 @@ export class AddElements implements Command {
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = pageForCommand(doc, this.pageId, this.page);
     if (!page) return;
     removeFrom(page.strokes, this.elements.strokes);
     removeFrom(page.images, this.elements.images);
