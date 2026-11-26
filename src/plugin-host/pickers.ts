@@ -12,7 +12,7 @@ import type { PluginSession } from "./host";
 export interface PickerPorts {
   ready(view: ViewHandle): boolean;
   imageSources(view: ViewHandle, pdf: boolean): readonly MenuRow[];
-  insertImage(view: ViewHandle, pdf: boolean, source: string): void;
+  insertImage(view: ViewHandle, pdf: boolean, source: string, current: () => boolean): void;
   symbols: readonly { label: string; symbols: readonly string[] }[];
   placeSymbol(view: ViewHandle, symbol: string, at: { x: number; y: number } | null): Promise<void>;
   practiceSymbols(view: ViewHandle): Promise<void>;
@@ -50,7 +50,7 @@ export function pickerProvider(ports: PickerPorts): (session: PluginSession) => 
           !ports.imageSources(view.id, pdf).some((row) => row.id === id && row.enabled)
         )
           invalid("Unavailable image source");
-        ports.insertImage(view.id, pdf, id);
+        ports.insertImage(view.id, pdf, id, () => session.isCurrent(view));
       },
       symbols: (view) => {
         check(view);

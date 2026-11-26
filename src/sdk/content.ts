@@ -77,6 +77,8 @@ export interface SelectionSaveOffer {
  * insertion undoable; it refuses protected notebooks and stale views.
  */
 export interface ContentService {
+  /** Open the calibrated host scanner, owned by this document/plugin lifetime. */
+  openScanner(view: ViewContext): Disposable;
   /** A library reserved for this plugin; `PermissionDenied` otherwise. */
   library(library: ContentLibrary): LibraryListing;
   /**

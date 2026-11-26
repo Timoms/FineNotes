@@ -1,3 +1,4 @@
+import type { EditingActionsRegistry } from "./editing-actions";
 /**
  * The `ui` capability: toolbar items, host dialogs and notices.
  *
@@ -210,6 +211,7 @@ export class NotebookFurnitureRegistry {
 }
 
 export interface UiPorts {
+  editingActions?: EditingActionsRegistry;
   toolbar: ToolbarRegistry;
   notebookFurniture?: NotebookFurnitureRegistry;
   commands: CommandRegistry;
@@ -265,6 +267,11 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
           "Page selection actions are unavailable",
         );
       return ports.pageSelection.register(session, item);
+    },
+    editingActions: (item) => {
+      if (!ports.editingActions)
+        throw new PluginHostError("Unsupported", session.pluginId, "Content menus are unavailable");
+      return ports.editingActions.register(session, item);
     },
     pageMove: (item) => {
       if (!ports.pageSelection)

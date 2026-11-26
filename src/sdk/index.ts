@@ -11,3 +11,5 @@ export type * from "./pickers";
 export type * from "./content";
 export type * from "./templates";
 export type * from "./calculator";
+
+export type * from "./editors";

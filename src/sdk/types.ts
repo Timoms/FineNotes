@@ -9,6 +9,8 @@
  * element a host panel lends to plugin-drawn content.
  */
 
+import type { EditingActionsContribution } from "./editors";
+
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
@@ -600,6 +602,8 @@ export interface PageMoveContribution {
 }
 
 export interface UiService {
+  /** Own the content editor menu; the host binds operations to a live target. */
+  editingActions(item: EditingActionsContribution): Disposable;
   /** Fill the notebook settings' existing header and page-number section. */
   notebookFurniture(controls: (view: ViewContext) => readonly Control[]): Disposable;
   /** Show owned controls at the currently invoking toolbar/control anchor. */

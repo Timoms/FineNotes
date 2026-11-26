@@ -788,3 +788,30 @@ Batch verification: `npm test` passed 355 files (1 skipped), 5,962 tests
 (9 skipped). Typecheck, lint, lint:review, format:check and `git diff --check`
 passed. The focused six-suite page/transfer/SDK run passed 56 tests.
 Live UI and physical-device checks are not claimed for this batch.
+
+### M7 resumed batch — image actions and scanner ownership
+
+The `images` plugin now defines the selected-image menu through `ui.editingActions`.
+Crop, clipboard, duplication, layer order, lock, flip, in-front, four opacity
+choices and deletion retain the original labels, placement, state and host
+commands. Menu operations are bound to the original selection, view generation
+and document revision. Retained actions stop working after plugin disable or a
+stale target; the original host menu remains the fallback while the plugin is
+off. The host still owns the calibrated crop/transform gestures, clipboard,
+image assets, locks, undo and rendering. Repeated opacity and layer adjustments
+refresh their revision after each edit.
+
+The plugin owns the existing `scan-document` command and a view-scoped scanner
+through `content.openScanner`. The existing scanner widget, photo detection,
+filters, file writes and undoable insertion remain host-controlled. Scans and
+image sources capture the original notebook and page and refuse stale plugin,
+view or revision results; saved attachments are retained after a late refusal.
+The menu opens the scanner in the invoking view. Existing attachment bytes and
+notebook formats are unchanged.
+
+Automated evidence: `npm test` passed 357 files (1 skipped), 5,969 tests
+(9 skipped); typecheck, lint, lint:review, format:check and `git diff --check`
+passed. Eight focused suites passed 144 tests, including old/new menu parity,
+repeated edits, scanner lifecycle, source bytes and exact scan undo/redo.
+No live scan, camera, touch or physical-device verification was performed;
+the broader M7 feature-group and device gates remain open.

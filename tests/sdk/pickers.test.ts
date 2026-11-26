@@ -137,10 +137,10 @@ describe("production picker plugins", () => {
     const pdf = control(s.opened.at(-1)!.controls, "menu-list");
     expect(pdf.groups[0]!.items.map((item) => item.label)).toEqual(["From files", "From vault"]);
     pdf.run("vault");
-    expect(s.ports.insertImage).toHaveBeenLastCalledWith("v", true, "vault");
+    expect(s.ports.insertImage).toHaveBeenLastCalledWith("v", true, "vault", expect.any(Function));
     s.toolbar.get("insertion/image")!.run("v");
     control(s.opened.at(-1)!.controls, "menu-list").run("scan");
-    expect(s.ports.insertImage).toHaveBeenLastCalledWith("v", false, "scan");
+    expect(s.ports.insertImage).toHaveBeenLastCalledWith("v", false, "scan", expect.any(Function));
     expect(s.toolbar.get("insertion/stickers")).toBeUndefined();
     expect(s.toolbar.get("insertion/sticky-notes")).toBeUndefined();
     expect(s.toolbar.get("insertion/math-symbols")).toBeUndefined();

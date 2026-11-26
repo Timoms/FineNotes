@@ -633,6 +633,7 @@ export class InkView extends TextFileView {
   private readonly pluginOptionsUpdates = new Map<string, () => void>();
   private unwatchPluginPageActions: (() => void) | null = null;
   private unwatchPluginPageSelection: Disposable | null = null;
+  private unwatchPluginEditingActions: Disposable | null = null;
   /** The wait before the page in view is checked for misread words. */
   private wordCheckTimer = 0;
   private calculationTimer = 0;
@@ -1832,6 +1833,9 @@ export class InkView extends TextFileView {
     this.unwatchPluginPageSelection = this.plugin.pluginPageSelection.subscribe(() =>
       this.sidebar?.refreshSelectionActions(),
     );
+    this.unwatchPluginEditingActions = this.plugin.pluginEditingActions.subscribe(() =>
+      this.surface?.refreshEditingActions(),
+    );
     this.unwatchCompanionPalettes = this.plugin.pluginCompanion.subscribe(() =>
       this.companion?.palettesChanged(),
     );
@@ -1920,6 +1924,8 @@ export class InkView extends TextFileView {
     this.unwatchPluginPageActions = null;
     this.unwatchPluginPageSelection?.dispose();
     this.unwatchPluginPageSelection = null;
+    this.unwatchPluginEditingActions?.dispose();
+    this.unwatchPluginEditingActions = null;
     this.unwatchCompanionPalettes?.();
     this.unwatchCompanionPalettes = null;
     this.pluginLayer?.destroy();
@@ -3816,6 +3822,16 @@ export class InkView extends TextFileView {
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
         onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),
+        editingActions: (state, operations, current) => {
+          const surface = this.surface;
+          const revision = this.pluginRevision;
+          return this.plugin.pluginEditingActions.actions(
+            this.pluginView,
+            state,
+            operations,
+            () => this.surface === surface && this.pluginRevision === revision && current(),
+          );
+        },
         onEditGraph: (pageId, graph) => this.editGraph(pageId, graph),
         onChange: (pages, cause = "edit") => {
           if (this.surface) {
@@ -6047,22 +6063,42 @@ export class InkView extends TextFileView {
     }));
   }
 
-  insertPluginImage(pdf: boolean, source: string): void {
+  insertPluginImage(pdf: boolean, source: string, current: () => boolean = () => true): void {
     if (this.isProtected() || !this.file) return;
     const entry = this.pluginImageEntries(pdf).find((item) => item.id === source);
     if (!entry) throw new Error("Unavailable image source");
+    if (!pdf && source === "scan") {
+      this.scanDocument();
+      return;
+    }
     const run: (context: ImageMenuContext) => void = entry.run;
-    run(this.imageMenuContext());
+    run(this.imageMenuContext(current));
   }
 
-  private imageMenuContext(): ImageMenuContext {
+  private imageMenuContext(current: () => boolean): ImageMenuContext {
+    const surface = this.surface;
+    const note = this.file;
+    const revision = this.pluginRevision;
+    const page = surface?.document.pages[surface.currentPage];
+    const live = (): boolean =>
+      current() &&
+      this.surface === surface &&
+      this.file === note &&
+      this.pluginRevision === revision &&
+      !!page &&
+      !!surface?.document.pages.includes(page);
+    const placement = (options?: InsertImageOptions): InsertImageOptions => ({
+      ...options,
+      pageIndex:
+        options?.pageIndex ?? (surface && page ? surface.document.pages.indexOf(page) : -1),
+    });
     return {
       app: this.app,
       notePath: this.file?.path ?? "",
       host: this.contentEl,
       insertBytes: (bytes, mime, name, options) =>
-        this.insertImageBytes(bytes, mime, name, options),
-      insertVaultFile: (path, options) => this.insertImageFromVault(path, options),
+        this.insertImageBytes(bytes, mime, name, placement(options), live),
+      insertVaultFile: (path, options) => this.insertImageFromVault(path, placement(options), live),
     };
   }
 
@@ -6087,14 +6123,16 @@ export class InkView extends TextFileView {
     mime: string,
     suggestedName: string,
     options: InsertImageOptions = {},
+    current: () => boolean = () => true,
   ): Promise<ImageElement | null> {
-    if (this.isProtected()) return null;
+    if (!current() || this.isProtected()) return null;
     const note = this.file;
     const surface = this.surface;
     if (!note || !surface) return null;
     const progress = new Notice("FineNotes: adding the picture…", 0);
     try {
       const prepared = await prepareImageBytes(bytes, mime);
+      if (!current() || this.isProtected()) return null;
       const file = await saveImageAttachment(
         this.app,
         prepared,
@@ -6102,7 +6140,8 @@ export class InkView extends TextFileView {
         note.path,
         this.attachmentFolder("images"),
       );
-      if (this.file !== note || this.surface !== surface || this.isProtected()) return null;
+      if (!current() || this.file !== note || this.surface !== surface || this.isProtected())
+        return null;
       return this.placeImage(file.path, prepared.width, prepared.height, options);
     } catch (error) {
       const message = errorMessage(error);
@@ -6142,8 +6181,9 @@ export class InkView extends TextFileView {
   async insertImageFromVault(
     path: string,
     options: InsertImageOptions = {},
+    current: () => boolean = () => true,
   ): Promise<ImageElement | null> {
-    if (this.isProtected()) return null;
+    if (!current() || this.isProtected()) return null;
     const file = this.app.vault.getFileByPath(path);
     const note = this.file;
     const surface = this.surface;
@@ -6151,7 +6191,8 @@ export class InkView extends TextFileView {
     try {
       const bytes = await this.app.vault.readBinary(file);
       const size = await measureImage(bytes, mimeForExtension(file.extension) ?? "");
-      if (this.file !== note || this.surface !== surface || this.isProtected()) return null;
+      if (!current() || this.file !== note || this.surface !== surface || this.isProtected())
+        return null;
       return this.placeImage(file.path, size.width, size.height, options);
     } catch (error) {
       const message = errorMessage(error);
@@ -6323,13 +6364,36 @@ export class InkView extends TextFileView {
    * Take photo / Choose buttons are a fresh tap.
    */
   scanDocument(): void {
-    if (this.isProtected() || !this.file || !this.surface || this.refusePractice()) return;
+    if (!this.plugin.runPluginCommand("images/scan", this.pluginView))
+      this.openPluginScanner(
+        () => true,
+        () => {},
+      );
+  }
+
+  openPluginScanner(current: () => boolean, closed: () => void): Disposable {
+    if (this.isProtected() || !this.file || !this.surface || this.refusePractice()) {
+      closed();
+      return { dispose() {} };
+    }
+    const surface = this.surface;
+    const note = this.file;
+    const revision = this.pluginRevision;
+    const anchor = surface.document.pages[surface.currentPage];
+    const live = (): boolean =>
+      current() &&
+      this.surface === surface &&
+      this.file === note &&
+      this.pluginRevision === revision &&
+      surface.document.pages.includes(anchor);
     const sheet = new ScanSheet(this.app, {
       multiPage: !this.isSinglePage,
-      insert: (scans) => this.insertScans(scans),
+      insert: (scans) => this.insertScans(scans, undefined, live, anchor),
+      closed,
     });
     sheet.open();
     sheet.pickPhoto(Platform.isMobile);
+    return { dispose: () => sheet.close() };
   }
 
   /**
@@ -6344,15 +6408,21 @@ export class InkView extends TextFileView {
    * A file saved before a later one failed keeps its path, so trying Add
    * again does not save it twice.
    */
-  private async insertScans(items: ScanItem[], label?: string): Promise<boolean> {
+  private async insertScans(
+    items: ScanItem[],
+    label?: string,
+    current: () => boolean = () => true,
+    anchor?: Page,
+  ): Promise<boolean> {
     const note = this.file;
-    if (!note || !this.surface || this.isProtected()) return false;
+    if (!current() || !note || !this.surface || this.isProtected()) return false;
     const originalSurface = this.surface;
     const now = new Date();
     const photos = items.filter((item) => item.kind === "image").length;
     const saved: SavedItem[] = [];
     let photo = 0;
     for (const item of items) {
+      if (!current() || this.isProtected()) return false;
       if (item.kind === "pdf") {
         // A single page cannot take a PDF's pages (the sheet does not offer
         // one there); do not leave its file behind in the vault either.
@@ -6378,9 +6448,20 @@ export class InkView extends TextFileView {
     }
     // Read the surface again: the view may have closed while the files saved.
     const surface = this.surface;
-    if (!surface || surface !== originalSurface || this.file !== note || this.isProtected())
+    if (
+      !current() ||
+      !surface ||
+      surface !== originalSurface ||
+      this.file !== note ||
+      this.isProtected()
+    )
       return false;
-    const insert = buildScanInsert(surface.document, surface.currentPage, saved, label);
+    const insert = buildScanInsert(
+      surface.document,
+      anchor ? surface.document.pages.indexOf(anchor) : surface.currentPage,
+      saved,
+      label,
+    );
     const first = insert?.placed[0];
     if (!insert || !first) {
       if (this.isSinglePage) {

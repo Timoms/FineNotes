@@ -1,3 +1,4 @@
+import { EditingActionsRegistry } from "./plugin-host/editing-actions";
 import {
   DEFAULT_GALLERY_URL,
   type GalleryEntry,
@@ -325,6 +326,7 @@ export default class GoodObsidianPlugin extends Plugin {
       this.pluginViews.get(view)?.pluginSectionAt(view, epoch, index, section) ?? null,
     (options) => this.openPluginOptions(options),
   );
+  readonly pluginEditingActions = new EditingActionsRegistry();
   readonly pluginPageSelection = new PageSelectionRegistry(
     (view, epoch, index) => this.pluginViews.get(view)?.pluginPageAt(view, epoch, index) ?? null,
     (message) => new Notice(message),
@@ -676,7 +678,8 @@ export default class GoodObsidianPlugin extends Plugin {
         pickers: pickerProvider({
           ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
           imageSources: (view, pdf) => requireView(view).pluginImageSources(pdf),
-          insertImage: (view, pdf, id) => requireView(view).insertPluginImage(pdf, id),
+          insertImage: (view, pdf, id, current) =>
+            requireView(view).insertPluginImage(pdf, id, current),
           symbols: MATH_SYMBOL_GROUPS,
           placeSymbol: (view, symbol, at) => requireView(view).insertMathSymbol(symbol, at),
           practiceSymbols: async () => {
@@ -871,6 +874,7 @@ export default class GoodObsidianPlugin extends Plugin {
           openOptions: this.openPluginOptions,
           pageActions: this.pluginPageActions,
           pageSelection: this.pluginPageSelection,
+          editingActions: this.pluginEditingActions,
           confirm: (options) => {
             const modal = new ConfirmModal(this.app, options);
             return { answer: modal.ask(), dispose: () => modal.close() };
@@ -892,6 +896,8 @@ export default class GoodObsidianPlugin extends Plugin {
           this.calculatorEditors,
         ),
         content: contentProvider({
+          openScanner: (view, current, closed) =>
+            requireView(view).openPluginScanner(current, closed),
           ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
           folder: (library) => libraryFolderOf(library, this.settings),
           list: (folder) => listLibraryFolder(this.app, folder),
@@ -983,6 +989,12 @@ export default class GoodObsidianPlugin extends Plugin {
   }
 
   /** Run a plugin's menu strip action in the notebook view it was tapped in. */
+  runPluginCommand(id: string, view: ViewHandle | null): boolean {
+    if (!this.pluginCommands.isAvailable(id, view)) return false;
+    this.pluginCommands.execute(id, view);
+    return true;
+  }
+
   runPluginToolbarItem(id: string, view: ViewHandle | null): void {
     this.pluginToolbar.get(id)?.run(view);
   }
@@ -1058,9 +1070,6 @@ export default class GoodObsidianPlugin extends Plugin {
       "Convert single page to notebook",
       (view) => view.convertToNotebook(),
       (view) => view.isSinglePage,
-    );
-    this.notebookCommand("scan-document", "Scan document into this notebook", (view) =>
-      view.scanDocument(),
     );
     this.notebookCommand("import-pdf", "Import PDF…", (view) => view.importPdf());
     this.notebookCommand("import-vault-pdf", "Import PDF from vault…", (view) =>

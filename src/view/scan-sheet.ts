@@ -49,6 +49,7 @@ export interface ScanSheetHost {
    * that page.
    */
   multiPage: boolean;
+  closed?: () => void;
   /**
    * Save the scans and put them in the notebook as one undo step. Resolves
    * true once they are in; false or a rejection leaves the sheet open with
@@ -176,6 +177,7 @@ export class ScanSheet extends Modal {
       if (canvas) releaseCanvas(canvas);
     }
     this.contentEl.empty();
+    this.host.closed?.();
     // While Add is running the scans are already on their way in; closing
     // the sheet then does not stop them, so nothing was discarded.
     if (!this.inserted && !this.busy && unsaved > 0) {

@@ -1,0 +1,65 @@
+import type { ContributionId } from "./types";
+
+/** Detached state for content menus; never a mutable notebook element. */
+export type EditingState =
+  | {
+      kind: "image";
+      front: boolean;
+      opacity: number;
+      canFront: boolean;
+      canBack: boolean;
+      canPaste: boolean;
+    }
+  | { kind: "graph"; canEdit: boolean }
+  | { kind: "task"; hasTasks: boolean }
+  | { kind: "link"; hasLinks: boolean; singleLink: boolean; canOpen: boolean };
+
+/** A host operation available only on the target from which the menu was built. */
+export type EditingOperation =
+  | "crop"
+  | "cut"
+  | "copy"
+  | "duplicate"
+  | "paste"
+  | "front"
+  | "back"
+  | "lock"
+  | "flip-x"
+  | "flip-y"
+  | "in-front"
+  | "opacity-1"
+  | "opacity-0.75"
+  | "opacity-0.5"
+  | "opacity-0.25"
+  | "delete"
+  | "explore-graph"
+  | "edit-graph"
+  | "task"
+  | "untask"
+  | "link"
+  | "open-link"
+  | "unlink";
+
+/** Placement uses the notebook's existing selection bar and menu. */
+export interface EditingAction {
+  id: string;
+  operation: EditingOperation;
+  icon: string;
+  label: string;
+  group: string;
+  menuGroup?: string;
+  enabled?: boolean;
+  destructive?: boolean;
+  bar?: boolean;
+  showLabel?: boolean;
+  menu?: "row" | "tile" | "none";
+  checked?: boolean;
+  segment?: string;
+  submenu?: { label: string; icon: string };
+}
+
+export interface EditingActionsContribution {
+  id: ContributionId;
+  kind: EditingState["kind"];
+  actions(state: EditingState): readonly EditingAction[];
+}

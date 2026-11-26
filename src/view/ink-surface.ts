@@ -1,3 +1,4 @@
+import type { EditingState, EditingOperation } from "../sdk";
 import { bindScrollThumb } from "./scroll-thumb-drag";
 import type { PdfRenderArea } from "../canvas/pdf-raster";
 /**
@@ -600,6 +601,11 @@ export interface InkSurfaceOptions {
 
 /** What the surface tells its host, and asks it. Only `onChange` is required. */
 export interface InkSurfaceCallbacks {
+  editingActions?: (
+    state: EditingState,
+    operations: Partial<Record<EditingOperation, () => void>>,
+    current: () => boolean,
+  ) => SelectionAction[] | null;
   /**
    * The document changed — ink drawn, erased or moved, a text box edited, a
    * page cleared, an undo or redo — and is due to be saved. `pages` names
@@ -8194,6 +8200,10 @@ export class InkSurface {
    * lasso selection, a lone picture, or the spot a tap-and-hold opened — with
    * the entries that fit it, or hide it. Hidden while a selection is dragged.
    */
+  refreshEditingActions(): void {
+    this.syncActionBar();
+  }
+
   private syncActionBar(): void {
     const crop = this.cropping;
     const group = crop ? null : this.liveSelection();
@@ -8279,6 +8289,44 @@ export class InkSurface {
    * every picture.
    */
   private imageActions(sel: { pageId: string; image: ImageElement }): SelectionAction[] {
+    const page = this.doc.pages.find((candidate) => candidate.images.includes(sel.image));
+    const actions = this.callbacks.editingActions?.(
+      {
+        kind: "image",
+        front: sel.image.front === true,
+        opacity: sel.image.opacity ?? 1,
+        canFront: !!page && canReorderImage(page, sel.image, "front"),
+        canBack: !!page && canReorderImage(page, sel.image, "back"),
+        canPaste: clipboard.canPaste(this.imagesShown),
+      },
+      {
+        crop: () => this.startCrop(),
+        cut: () => this.cutSelection(),
+        copy: () => this.copySelection(),
+        duplicate: () => this.duplicateSelectedImage(),
+        paste: () => this.paste({ pageId: sel.pageId }),
+        front: () => this.reorderSelectedImage("front"),
+        back: () => this.reorderSelectedImage("back"),
+        lock: () => this.lockSelectedImage(),
+        "flip-x": () => this.flipSelectedImage("x"),
+        "flip-y": () => this.flipSelectedImage("y"),
+        "in-front": () => this.setSelectedImageFront(sel.image.front !== true),
+        "opacity-1": () => this.setSelectedImageOpacity(1),
+        "opacity-0.75": () => this.setSelectedImageOpacity(0.75),
+        "opacity-0.5": () => this.setSelectedImageOpacity(0.5),
+        "opacity-0.25": () => this.setSelectedImageOpacity(0.25),
+        delete: () => this.deleteSelectedImage(),
+      },
+      () =>
+        this.imageSel?.image === sel.image &&
+        !!page &&
+        this.doc.pages.includes(page) &&
+        page.images.includes(sel.image),
+    );
+    return actions ?? this.legacyImageActions(sel);
+  }
+
+  private legacyImageActions(sel: { pageId: string; image: ImageElement }): SelectionAction[] {
     const page = this.doc.pages.find((candidate) => candidate.id === sel.pageId);
     const can = (to: ImageLayer): boolean =>
       page !== undefined && canReorderImage(page, sel.image, to);
@@ -9227,8 +9275,8 @@ export class InkSurface {
     const box = this.boxForPage(sel.pageId);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
-    this.syncActionBar();
     this.changed();
+    this.syncActionBar();
   }
 
   /** Draw the selected picture see-through, or opaque again, as one undo step. */
@@ -9240,8 +9288,8 @@ export class InkSurface {
     const box = this.boxForPage(sel.pageId);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
-    this.syncActionBar();
     this.changed();
+    this.syncActionBar();
   }
 
   private flipSelectedImage(axis: FlipAxis): void {
@@ -9251,8 +9299,8 @@ export class InkSurface {
     const box = this.boxForPage(sel.pageId);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
-    this.syncActionBar();
     this.changed();
+    this.syncActionBar();
   }
 
   private reorderSelectedImage(to: ImageLayer): void {
@@ -9265,8 +9313,8 @@ export class InkSurface {
     const box = this.boxForPage(sel.pageId);
     if (box) this.renderer?.invalidateRegion(box.index, imageBounds(transformOf(sel.image)));
     this.renderDry();
-    this.syncActionBar();
     this.changed();
+    this.syncActionBar();
   }
 
   /**

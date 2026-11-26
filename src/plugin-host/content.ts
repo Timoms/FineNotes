@@ -23,7 +23,7 @@ import type {
   LibraryListing,
   SelectionSaveOffer,
 } from "../sdk/content";
-import type { PluginId, Point, ViewContext, ViewHandle } from "../sdk/types";
+import type { Disposable, PluginId, Point, ViewContext, ViewHandle } from "../sdk/types";
 import type { PluginSession } from "./host";
 
 /** Which built-in plugin may use each library. */
@@ -50,6 +50,7 @@ export interface HostPlacement {
 
 /** Where the libraries are read and pictures placed. */
 export interface ContentPorts {
+  openScanner?(view: ViewHandle, current: () => boolean, closed: () => void): Disposable;
   /** Whether `view` shows a notebook pictures can be placed in. */
   ready(view: ViewHandle): boolean;
   /** The library's vault folder. */
@@ -190,6 +191,27 @@ export function contentProvider(ports: ContentPorts): (session: PluginSession) =
         );
     };
     return {
+      openScanner: (view) => {
+        editable(view);
+        if (!ports.openScanner)
+          throw new PluginHostError("Unsupported", session.pluginId, "Scanning is unavailable");
+        let owned: Disposable | null = null;
+        let closed = false;
+        const dialog = ports.openScanner(
+          view.id,
+          () => session.isCurrent(view),
+          () => {
+            closed = true;
+            owned?.dispose();
+          },
+        );
+        if (closed) {
+          dialog.dispose();
+          return { dispose() {} };
+        }
+        owned = view.resources.add(dialog);
+        return owned;
+      },
       library: (library) => {
         reserved(library);
         const folder = ports.folder(library);
