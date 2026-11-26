@@ -24,6 +24,7 @@ function surface(undone: { label: string } | null, redone: { label: string } | n
     callbacks: {},
     strokeIndex: { rebuild: vi.fn() },
     renderer: null,
+    editingTextView: () => null,
     endCrop: vi.fn(),
     cancelImageDrag: vi.fn(),
     cancelGroupDrag: vi.fn(),

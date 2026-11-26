@@ -117,6 +117,63 @@ describe("M7 document contract", () => {
     await host.dispose();
   });
 
+  it("forwards text replacement through the public document contract and rejects stale views", async () => {
+    let service!: DocumentService;
+    let view!: ViewContext;
+    let received: unknown;
+    const host = new PluginHost({
+      definitions: [
+        {
+          manifest: {
+            id: "editor",
+            name: "Editor",
+            version: "1.0.0",
+            api: "^0.1.0",
+            capabilities: ["document"],
+          },
+          create: () => ({
+            activate(context) {
+              service = context.service("document");
+              context.onView((bound) => {
+                view = bound;
+              });
+            },
+          }),
+        },
+      ],
+      services: {
+        document: documentProvider({
+          commit: (
+            _view: string,
+            _epoch: number,
+            request: Parameters<NonNullable<DocumentPorts["commit"]>>[2],
+          ) => {
+            received = request;
+            return { version: 1, revision: 2, changedPages: ["page"] };
+          },
+        } as unknown as DocumentPorts),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    host.openView("view", "doc");
+    await host.start();
+    const request = {
+      label: "Edit text",
+      expectedRevision: 1,
+      intents: [{ kind: "set-text" as const, page: "page", textBox: "box", text: "Hello" }],
+    };
+    expect(service.commit(view, request).revision).toBe(2);
+    expect(received).toEqual(request);
+    const old = view;
+    host.changeViewDocument("view", "other");
+    expect(() => service.commit(old, request)).toThrowError(
+      expect.objectContaining({ code: "StaleContext" }),
+    );
+    await host.dispose();
+  });
+
   it("keeps edit event order when a listener triggers another event", () => {
     const events = new DocumentEventRegistry();
     const seen: string[] = [];

@@ -297,7 +297,12 @@ import {
   cellStyle,
   layoutTable,
 } from "../canvas/table-layout";
-import { type TableAction, TableCellEditor } from "./table-cell-editor";
+import {
+  type TableAction,
+  type TableButton,
+  TableCellEditor,
+  TABLE_BUTTONS,
+} from "./table-cell-editor";
 import {
   AddElements,
   type ElementLists,
@@ -362,7 +367,7 @@ import {
 } from "../model/ink-lock";
 import { ReplaceStrokesOnPage, type StrokeReplacement } from "../model/erase-commands";
 import { addStrokesTimed } from "../model/recording-commands";
-import { SetTextBoxStyle, SetTextBoxText } from "../model/text-commands";
+import { SetTextBoxOnPage, SetTextBoxStyle, SetTextBoxText } from "../model/text-commands";
 import {
   DEFAULT_TEXT_STYLE,
   type TextStyle,
@@ -642,7 +647,7 @@ export interface InkSurfaceCallbacks {
    * expressions, and commits what comes back (`EditGraph`). Without it the
    * selection bar offers Explore only.
    */
-  onEditGraph?: (pageId: string, graph: GraphElement) => void;
+  onEditGraph?: (pageId: string, graph: GraphElement, resources?: Resources) => void;
   /** A key press switched tools; the host's toolbar should show the new one. */
   onToolChange?: (tool: ActiveTool) => void;
   /** Whether a plugin-owned toolbar tool is available for explicit selection. */
@@ -858,6 +863,8 @@ interface TextBoxView {
   zoomScaled: boolean;
   /** When it was last focused (`now()`), for the HUD's text-end line. */
   focusedAt: number;
+  /** Text before the current typing session, for one notebook undo step. */
+  beforeText: string | null;
 }
 
 /** A text-tool drag shorter than this (page px) is a tap: a box that fits its text. */
@@ -1207,6 +1214,7 @@ export class InkSurface {
   private readonly paperEl: HTMLElement;
   private readonly textBoxesEl: HTMLElement;
   private readonly textBoxInputs = new Map<string, TextBoxView>();
+  private activeTextTyping: TextBoxView | null = null;
   /** Dashed rectangle shown while dragging out a new text box. */
   private readonly textDraftEl: HTMLElement;
   private readonly ruler: RulerOverlay;
@@ -4438,6 +4446,7 @@ export class InkSurface {
       laidAt: 0,
       zoomScaled: false,
       focusedAt: 0,
+      beforeText: null,
     };
 
     // Text editing must never start an ink gesture on the scroll overlay
@@ -4465,6 +4474,8 @@ export class InkSurface {
       this.pendingFocusHold = null;
       if (snapshot) this.holdScroll(input, snapshot);
       const live = this.liveTextBox(view.pageId, view.id);
+      view.beforeText = live?.text ?? null;
+      this.activeTextTyping = view;
       if (live) this.callbacks.onTextEditing?.(textStyleOf(live));
       this.reportTextAnchor();
       this.watchTypingKeyboard(true);
@@ -4472,12 +4483,14 @@ export class InkSurface {
       if (!snapshot) this.keepTypingBoxVisible();
     });
     input.addEventListener("blur", (event) => {
+      if (this.activeTextTyping === view) this.activeTextTyping = null;
       if (!this.renderer) return;
       if (this.debug) this.noteTextEnd(view, event);
       // A handle drag finishes the edit itself when it lets go.
       if (root.hasClass("is-dragging")) return;
       if (onTextBox(event.relatedTarget)) {
         // Straight into another box: still editing, still the Text tool.
+        this.commitTextTyping(view);
         this.removeIfEmpty(view);
         return;
       }
@@ -4492,21 +4505,7 @@ export class InkSurface {
       event.preventDefault();
       this.setTextInput(input, edit);
     });
-    input.addEventListener("input", () => {
-      const live = this.liveTextBox(pageId, textBox.id);
-      if (!live) return;
-      live.text = input.value;
-      this.renderShownText(view, live.text);
-      // A fitted box widens with its text: a full sync sets the width first.
-      // The height is measured after it either way: a new line adds height
-      // without changing the width, which the sync's own measure keys on.
-      if (live.fit) this.syncTextBoxes();
-      if (live.h === undefined) this.autoSize(view, true);
-      // A new line can reach under the keyboard.
-      this.keepTypingBoxVisible();
-      this.reportTextAnchor();
-      this.changed();
-    });
+    input.addEventListener("input", () => this.typeInTextBox(view));
     moveHandle.addEventListener("pointerdown", (event) =>
       this.startFrameDrag(view, key, "move", event),
     );
@@ -4518,6 +4517,37 @@ export class InkSurface {
     return view;
   }
 
+  private typeInTextBox(view: TextBoxView): void {
+    const live = this.liveTextBox(view.pageId, view.id);
+    if (!live) return;
+    if (this.callbacks.isLocked?.()) {
+      view.input.value = live.text;
+      return;
+    }
+    live.text = view.input.value;
+    this.renderShownText(view, live.text);
+    // A fitted box widens with its text; otherwise a new line can grow its height.
+    if (live.fit) this.syncTextBoxes();
+    if (live.h === undefined) this.autoSize(view, true);
+    this.keepTypingBoxVisible();
+    this.reportTextAnchor();
+    this.changed();
+    this.syncHistory();
+  }
+
+  private commitTextTyping(view: TextBoxView): void {
+    const before = view.beforeText;
+    if (typeof before !== "string") return;
+    const page = this.doc.pages.find((candidate) => candidate.id === view.pageId);
+    const box = page?.textBoxes.find((candidate) => candidate.id === view.id);
+    if (page && box && before !== box.text)
+      this.pushTextCommand(
+        `${view.pageId}:${view.id}`,
+        new SetTextBoxOnPage(page, box, box.text, before),
+      );
+    view.beforeText = box?.text ?? null;
+  }
+
   /**
    * A box left with no text is litter: invisible (it has no fill) but still in
    * the note. Remove it. If creating it is still the latest undo step, take
@@ -4525,7 +4555,7 @@ export class InkSurface {
    */
   private removeIfEmpty(view: TextBoxView): void {
     const live = this.liveTextBox(view.pageId, view.id);
-    if (!live || live.text.trim() !== "") return;
+    if (!live || live.text.trim() !== "" || this.callbacks.isLocked?.()) return;
     const add = this.lastTextBoxAdd;
     const key = `${view.pageId}:${view.id}`;
     // The box's creation and every style or frame change made to it since
@@ -8212,6 +8242,8 @@ export class InkSurface {
    */
   refreshEditingActions(): void {
     this.syncActionBar();
+    this.cellEditor?.setActions(this.tableButtons());
+    if (this.cellEdit) this.placeCellEditor();
   }
 
   private syncActionBar(): void {
@@ -8496,17 +8528,33 @@ export class InkSurface {
     const graphs = sel.graphs ?? [];
     if (graphs.length === 1 && selectedCount(sel) === 1) {
       const graph = graphs[0];
-      actions.unshift({
-        id: "explore-graph",
-        icon: "move",
-        label: "Explore",
-        group: "graph",
-        bar: true,
-        run: () => this.exploreGraph(sel.pageId, graph),
-      });
       const edit = this.callbacks.onEditGraph;
-      if (edit) {
-        actions.splice(1, 0, {
+      const contributed = this.callbacks.editingActions?.(
+        { kind: "graph", canEdit: !!edit },
+        {
+          "explore-graph": () => {
+            this.exploreGraph(sel.pageId, graph);
+          },
+          "edit-graph": (resources) => {
+            this.clearSelection();
+            edit?.(sel.pageId, graph, resources);
+          },
+        },
+        () =>
+          this.sameSelection(sel) && this.doc.pages.some((page) => page.graphs?.includes(graph)),
+      );
+      const fallback: SelectionAction[] = [
+        {
+          id: "explore-graph",
+          icon: "move",
+          label: "Explore",
+          group: "graph",
+          bar: true,
+          run: () => this.exploreGraph(sel.pageId, graph),
+        },
+      ];
+      if (edit)
+        fallback.push({
           id: "edit-graph",
           icon: "function-square",
           label: "Edit graph",
@@ -8517,7 +8565,7 @@ export class InkSurface {
             edit(sel.pageId, graph);
           },
         });
-      }
+      actions.unshift(...(contributed ?? fallback));
     }
     if (sel.strokes.length > 0 || sel.textBoxes.length > 0) {
       actions.push({
@@ -11177,7 +11225,7 @@ export class InkSurface {
         this.renderer?.setHiddenGraphs(NO_GRAPHS);
         const at = this.boxForPage(pageId);
         if (view && page.graphs?.includes(graph)) {
-          this.history.push(this.doc, new EditGraph(pageId, graph, { view }));
+          this.history.push(this.doc, new EditGraph(page, graph, { view }));
         }
         if (at) this.renderer?.invalidateRegion(at.index, graphBounds(graph));
         this.renderDry();
@@ -11575,6 +11623,8 @@ export class InkSurface {
    */
   private stepHistory(redo: boolean, step: (doc: InkDocument) => Command | null): void {
     this.parkedText = null;
+    const typing = this.activeTextTyping;
+    if (typing) this.commitTextTyping(typing);
     // The cell's typing becomes its own step first, so the undo takes it back.
     this.endCellEdit(true);
     this.endCrop(false);
@@ -11585,6 +11635,11 @@ export class InkSurface {
     const place = this.readingPlace();
     const command = step(this.doc);
     if (!command) return;
+    if (typing) {
+      const box = this.liveTextBox(typing.pageId, typing.id);
+      typing.beforeText = box?.text ?? null;
+      if (box) typing.input.value = box.text;
+    }
     // What was selected may have moved, gone or come back: start afresh.
     this.dropSelection();
     this.strokeIndex.rebuild(this.doc.pages);
@@ -11605,12 +11660,18 @@ export class InkSurface {
 
   /** Whether Undo would do anything. */
   get canUndo(): boolean {
-    return this.history.canUndo();
+    return this.hasPendingText() || this.history.canUndo();
   }
 
   /** Whether Redo would do anything. */
   get canRedo(): boolean {
-    return this.history.canRedo();
+    return !this.hasPendingText() && this.history.canRedo();
+  }
+
+  private hasPendingText(): boolean {
+    const view = this.activeTextTyping;
+    const box = view && this.liveTextBox(view.pageId, view.id);
+    return !!box && view.beforeText !== null && box.text !== view.beforeText;
   }
 
   /**
@@ -11632,8 +11693,8 @@ export class InkSurface {
     // latest step (more ink, an undo, a withdrawn loop) the notice goes.
     if (this.offPageCommand && !this.history.isLatest(this.offPageCommand)) this.hideOffPage();
     if (this.textCopyCommand && !this.history.isLatest(this.textCopyCommand)) this.hideTextCopy();
-    const canUndo = this.history.canUndo();
-    const canRedo = this.history.canRedo();
+    const canUndo = this.canUndo;
+    const canRedo = this.canRedo;
     const shown = `${canUndo}/${canRedo}`;
     if (shown === this.historyShown) return;
     this.historyShown = shown;
@@ -11667,6 +11728,11 @@ export class InkSurface {
   private cellTap = false;
 
   /** The field being typed in, a text box's or a table cell's, if any. */
+  /** A text or cell edit must finish before an external text replacement. */
+  get editingText(): boolean {
+    return this.cellEdit !== null || this.activeTextTyping !== null;
+  }
+
   private typingField(): { root: HTMLElement; input: HTMLTextAreaElement } | null {
     const view = this.editingTextView();
     if (view) return view;
@@ -11739,9 +11805,10 @@ export class InkSurface {
       },
       onStep: (step) => this.stepCellEdit(step),
       onEscape: () => this.endCellEdit(true),
-      onAction: (action) => this.tableAction(action),
+      onAction: (action) => this.runTableAction(action),
       onGrip: (kind, event) => this.startGripDrag(kind, event),
     }));
+    editor.setActions(this.tableButtons());
     editor.input.value = this.cellEdit.before;
     this.renderer?.setEditingCell({ table, cell });
     if (previous && previous.table !== table) this.repaintTable(previous.pageId, previous.table);
@@ -11807,6 +11874,10 @@ export class InkSurface {
   private typeInCell(text: string): void {
     const edit = this.cellEdit;
     if (!edit) return;
+    if (this.callbacks.isLocked?.()) {
+      if (this.cellEditor) this.cellEditor.input.value = cellText(edit.table, edit.row, edit.col);
+      return;
+    }
     const before = this.tableFrameOf(edit.table);
     setCellText(edit.table, edit.row, edit.col, text);
     this.repaintTable(edit.pageId, edit.table, before);
@@ -11818,7 +11889,7 @@ export class InkSurface {
   /** Tab: the next cell (a new row past the last one); Shift+Tab: the one before. */
   private stepCellEdit(step: 1 | -1): void {
     const edit = this.cellEdit;
-    if (!edit) return;
+    if (!edit || this.callbacks.isLocked?.()) return;
     let next = stepCell(edit.table, edit.row, edit.col, step);
     if (!next && step === 1 && edit.table.rows.length < TABLE_MAX_ROWS) {
       this.commitCellEdit();
@@ -11832,10 +11903,51 @@ export class InkSurface {
     if (next) this.startCellEdit(edit.pageId, edit.table, next);
   }
 
+  private tablePluginActions(): SelectionAction[] | null {
+    const edit = this.cellEdit;
+    if (!edit) return null;
+    const operations = Object.fromEntries(
+      TABLE_BUTTONS.map(({ action }) => [action, () => this.tableAction(action)]),
+    ) as Partial<Record<EditingOperation, (resources: Resources) => void>>;
+    return (
+      this.callbacks.editingActions?.(
+        { kind: "table" },
+        operations,
+        () =>
+          this.cellEdit === edit &&
+          this.doc.pages.some((page) => page.tables?.includes(edit.table)),
+      ) ?? null
+    );
+  }
+
+  private tableButtons(): readonly TableButton[] {
+    const actions = this.tablePluginActions();
+    if (!actions) return TABLE_BUTTONS;
+    return actions.flatMap((action) => {
+      const fallback = TABLE_BUTTONS.find((button) => button.action === action.id);
+      return fallback
+        ? [
+            {
+              action: fallback.action,
+              icon: action.icon,
+              label: action.label,
+              text: action.shortLabel ?? action.label,
+            },
+          ]
+        : [];
+    });
+  }
+
+  private runTableAction(action: TableAction): void {
+    const actions = this.tablePluginActions();
+    if (!actions) this.tableAction(action);
+    else actions.find((entry) => entry.id === action)?.run?.();
+  }
+
   /** A button of the table's bar: one undo step, typing going on in the cell it leaves. */
   private tableAction(action: TableAction): void {
     const edit = this.cellEdit;
-    if (!edit) return;
+    if (!edit || this.callbacks.isLocked?.()) return;
     this.commitCellEdit();
     const { pageId, table } = edit;
     let { row, col } = edit;
@@ -11934,7 +12046,7 @@ export class InkSurface {
 
   private startGripDrag(kind: "col" | "row", event: PointerEvent): void {
     const edit = this.cellEdit;
-    if (!edit || this.gripDrag) return;
+    if (!edit || this.gripDrag || this.callbacks.isLocked?.()) return;
     const layout = this.tableLayout(edit.table);
     const index = kind === "col" ? edit.col : edit.row;
     const target = event.currentTarget as HTMLElement;
@@ -11957,6 +12069,10 @@ export class InkSurface {
     const drag = this.gripDrag;
     const edit = this.cellEdit;
     if (!drag || !edit || event.pointerId !== drag.pointerId) return;
+    if (this.callbacks.isLocked?.()) {
+      this.endGripDrag(false);
+      return;
+    }
     event.stopPropagation();
     const before = this.tableFrameOf(edit.table);
     const at = drag.kind === "col" ? event.clientX : event.clientY;
@@ -11991,7 +12107,7 @@ export class InkSurface {
     const list = drag.kind === "col" ? edit.table.cols : edit.table.rows;
     const size = list[drag.index];
     list[drag.index] = drag.was;
-    if (commit && size !== drag.was) {
+    if (commit && size !== drag.was && !this.callbacks.isLocked?.()) {
       this.history.push(
         this.doc,
         drag.kind === "col"
@@ -12268,6 +12384,7 @@ export class InkSurface {
     if (this.textSizePreview) this.previewTextSize(null);
     this.watchTypingKeyboard(false);
     this.releaseTextEditingClass();
+    this.commitTextTyping(view);
     this.removeIfEmpty(view);
     // Typed in with the lasso: the keyboard went, the box stays selected
     // with its options beside it, as in GoodNotes, until a tap beside it.

@@ -11,6 +11,7 @@ export type EditingState =
       canPaste: boolean;
     }
   | { kind: "graph"; canEdit: boolean }
+  | { kind: "table" }
   | { kind: "comment"; location: "selection" | "page" | "marker"; enabled: boolean }
   | { kind: "task"; hasTasks: boolean }
   | { kind: "link"; hasLinks: boolean; singleLink: boolean; canOpen: boolean };
@@ -33,6 +34,13 @@ export type EditingOperation =
   | "opacity-0.5"
   | "opacity-0.25"
   | "delete"
+  | "row-above"
+  | "row-below"
+  | "col-left"
+  | "col-right"
+  | "delete-row"
+  | "delete-col"
+  | "header"
   | "explore-graph"
   | "edit-graph"
   | "comment"
@@ -50,6 +58,7 @@ export interface EditingAction {
   operation: EditingOperation;
   icon: string;
   label: string;
+  shortLabel?: string;
   group: string;
   menuGroup?: string;
   enabled?: boolean;

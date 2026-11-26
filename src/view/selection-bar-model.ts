@@ -36,6 +36,8 @@ export interface SelectionAction {
   /** Lucide icon name, as `setIcon` takes it. */
   icon: string;
   label: string;
+  /** Short label for compact editor controls. */
+  shortLabel?: string;
   /**
    * Entries with the same group sit together, and a thin divider separates
    * groups — in the bar and among the menu's rows alike. Groups keep the

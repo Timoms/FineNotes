@@ -22,6 +22,8 @@ export type ContributionId = string;
 export type DocumentHandle = string;
 /** A page identity, valid only within the current document generation. */
 export type PageHandle = string;
+/** Text-box identity, valid only in its document generation. */
+export type TextBoxHandle = string;
 /** Host-minted handle of one notebook view (tab). */
 export type ViewHandle = string;
 
@@ -842,6 +844,7 @@ export interface PageInspection {
   readonly comments: number;
   readonly sections: readonly SectionSnapshot[];
   readonly textBoxes: readonly {
+    readonly id: TextBoxHandle;
     readonly text: string;
     readonly x: number;
     readonly y: number;
@@ -857,6 +860,12 @@ export type DocumentEditIntent =
   | { readonly kind: "set-page-title"; readonly page: PageHandle; readonly title: string | null }
   | { readonly kind: "set-page-tab"; readonly page: PageHandle; readonly tabbed: boolean }
   | { readonly kind: "add-page"; readonly after: PageHandle }
+  | {
+      readonly kind: "set-text";
+      readonly page: PageHandle;
+      readonly textBox: TextBoxHandle;
+      readonly text: string;
+    }
   | {
       readonly kind: "add-text";
       readonly page: PageHandle;

@@ -46,6 +46,67 @@ describe("text editing and SDK options", () => {
     expect(page.textBoxes[0]!.fontSize).toBe(48);
   });
 
+  it("restores the field without changing text when the notebook is locked", () => {
+    const box = { id: "text", text: "Saved" };
+    const view = { pageId: "p1", id: box.id, input: { value: "Changed" } };
+    const surface = Object.assign(Object.create(InkSurface.prototype), {
+      liveTextBox: () => box,
+      callbacks: { isLocked: () => true },
+      changed: vi.fn(),
+    });
+    surface.typeInTextBox(view);
+    expect(box.text).toBe("Saved");
+    expect(view.input.value).toBe("Saved");
+    expect(surface.changed).not.toHaveBeenCalled();
+  });
+
+  it("records typed text as one undo step and keeps the focused input in sync", () => {
+    const doc = emptyDocument();
+    const page = doc.pages[0]!;
+    const box = { id: "text", x: 1, y: 2, w: 100, text: "Changed", color: "#000000", fontSize: 20 };
+    page.textBoxes.push(box);
+    const history = new History();
+    const typing = {
+      pageId: page.id,
+      id: box.id,
+      beforeText: "Original",
+      input: { value: "Changed" },
+    };
+    const surface = Object.assign(Object.create(InkSurface.prototype), {
+      doc,
+      history,
+      parkedText: null,
+      renderer: null,
+      strokeIndex: { rebuild: vi.fn() },
+      activeTextTyping: typing,
+      liveTextBox: () => box,
+      pushTextCommand: (_key: string, command: Command) => history.push(doc, command),
+      endCellEdit: vi.fn(),
+      endCrop: vi.fn(),
+      cancelImageDrag: vi.fn(),
+      cancelGroupDrag: vi.fn(),
+      endExplore: vi.fn(),
+      readingPlace: () => null,
+      dropSelection: vi.fn(),
+      layoutStale: () => false,
+      renderAll: vi.fn(),
+      reportTextEditing: vi.fn(),
+      changed: vi.fn(),
+      revealChange: vi.fn(),
+      flashReadout: vi.fn(),
+    });
+    expect(surface.canUndo).toBe(true);
+    surface.undo();
+    expect(box.text).toBe("Original");
+    expect(typing.input.value).toBe("Original");
+    expect(typing.beforeText).toBe("Original");
+    expect(surface.canRedo).toBe(true);
+    surface.redo();
+    expect(box.text).toBe("Changed");
+    expect(typing.input.value).toBe("Changed");
+    expect(typing.beforeText).toBe("Changed");
+  });
+
   it("opens options for a new target without changing tools, refreshes after undo, and closes on release", () => {
     let hasTextTarget = false;
     const showOptions = vi.fn();

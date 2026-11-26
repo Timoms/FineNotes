@@ -1596,6 +1596,8 @@ describe("reference plugins", () => {
       "insertion",
       "images",
       "annotations",
+      "graph-editing",
+      "table-editing",
       "stickers",
       "page-templates",
       "math-symbols",

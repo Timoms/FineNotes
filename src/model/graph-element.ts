@@ -18,7 +18,13 @@
  */
 
 import type { Command } from "./commands";
-import { type GraphElement, type GraphSpecData, type InkDocument, pageById } from "./document";
+import {
+  type GraphElement,
+  type GraphSpecData,
+  type InkDocument,
+  type Page,
+  pageById,
+} from "./document";
 import { isHexColor } from "./text-style";
 import type { GraphSpec } from "./graph";
 import { normalizeGraphSpec } from "./graph-lines";
@@ -304,15 +310,27 @@ export class EditGraph implements Command {
   private before: GraphElement | null = null;
 
   constructor(
-    readonly pageId: string,
+    private readonly page: Page | string,
     private readonly graph: GraphElement,
     private readonly changes: GraphChanges,
     readonly label = changes.spec ? "Edit graph" : "Move graph view",
   ) {}
 
+  get pageId(): string {
+    return typeof this.page === "string" ? this.page : this.page.id;
+  }
+
+  private findPage(doc: InkDocument): Page | null {
+    return typeof this.page === "string"
+      ? pageById(doc, this.page)
+      : doc.pages.includes(this.page)
+        ? this.page
+        : null;
+  }
+
   apply(doc: InkDocument): void {
     this.before = null;
-    const page = pageById(doc, this.pageId);
+    const page = this.findPage(doc);
     if (!page?.graphs?.includes(this.graph)) return;
     this.before = structuredClone(this.graph);
     const c = this.changes;
@@ -336,7 +354,7 @@ export class EditGraph implements Command {
 
   invert(doc: InkDocument): void {
     const before = this.before;
-    const page = pageById(doc, this.pageId);
+    const page = this.findPage(doc);
     if (!before || !page?.graphs?.includes(this.graph)) return;
     restoreGraph(this.graph, before);
     this.before = null;

@@ -19,7 +19,7 @@
  */
 
 import type { Command } from "./commands";
-import { type InkDocument, type TextBoxElement, pageById } from "./document";
+import { type InkDocument, type Page, type TextBoxElement, pageById } from "./document";
 import { type TextStylePatch, applyTextStyle } from "./text-style";
 
 /** Every key a style change can touch; the inverse restores all of them. */
@@ -136,6 +136,38 @@ export class SetTextBoxText implements Command {
     const box = pageById(doc, this.pageId)?.textBoxes.find((b) => b.id === this.id);
     if (!box || this.before === null) return;
     box.text = this.before;
+    this.before = null;
+  }
+}
+
+/** Replace text on the exact page and box, including when stored IDs repeat. */
+export class SetTextBoxOnPage implements Command {
+  readonly label = "Edit text";
+  private before: string | null = null;
+
+  constructor(
+    private readonly page: Page,
+    private readonly box: TextBoxElement,
+    private readonly text: string,
+    private readonly originalText?: string,
+  ) {}
+  get pageId(): string {
+    return this.page.id;
+  }
+  apply(doc: InkDocument): void {
+    this.before = null;
+    if (!doc.pages.includes(this.page) || !this.page.textBoxes.includes(this.box)) return;
+    this.before = this.originalText ?? this.box.text;
+    this.box.text = this.text;
+  }
+  invert(doc: InkDocument): void {
+    if (
+      this.before === null ||
+      !doc.pages.includes(this.page) ||
+      !this.page.textBoxes.includes(this.box)
+    )
+      return;
+    this.box.text = this.before;
     this.before = null;
   }
 }

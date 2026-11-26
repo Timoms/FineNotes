@@ -387,6 +387,20 @@ describe("AddGraph and EditGraph", () => {
     expect(JSON.stringify(doc)).toBe(before);
   });
 
+  it("edits a graph by page identity when stored page IDs repeat", () => {
+    const doc = withGraph();
+    const originalPage = doc.pages[0]!;
+    const graph = sine("second");
+    const second = { ...originalPage, graphs: [graph] };
+    doc.pages.push(second);
+    const before = JSON.stringify(doc);
+    const edit = new EditGraph(second, graph, { view: { xRange: [0, 1], yRange: [2, 3] } });
+    edit.apply(doc);
+    expect(graph.spec.xMax).toBe(1);
+    edit.invert(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+  });
+
   it("does nothing to a graph no longer on its page", () => {
     const doc = withGraph();
     const stray = sine("f9");

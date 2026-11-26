@@ -70,7 +70,14 @@ const BAR_GAP_PX = 8;
 /** The bar's height, CSS px, as styles.css sets it: it goes below the table if there is no room. */
 const BAR_HEIGHT_PX = 36;
 
-const ACTIONS: ReadonlyArray<{ action: TableAction; icon: string; label: string; text: string }> = [
+export interface TableButton {
+  action: TableAction;
+  icon: string;
+  label: string;
+  text: string;
+}
+
+export const TABLE_BUTTONS: readonly TableButton[] = [
   { action: "row-above", icon: "arrow-up-to-line", label: "Add row above", text: "Row above" },
   { action: "row-below", icon: "arrow-down-to-line", label: "Add row below", text: "Row below" },
   { action: "col-left", icon: "arrow-left-to-line", label: "Add column left", text: "Column left" },
@@ -90,10 +97,14 @@ export class TableCellEditor {
   readonly root: HTMLElement;
   readonly input: HTMLTextAreaElement;
   readonly bar: HTMLElement;
-  private readonly headerButton: HTMLButtonElement;
+  private headerButton: HTMLButtonElement | null = null;
+  private actionsKey = "";
   private shown = false;
 
-  constructor(layer: HTMLElement, callbacks: CellEditorCallbacks) {
+  constructor(
+    layer: HTMLElement,
+    private readonly callbacks: CellEditorCallbacks,
+  ) {
     this.root = layer.createDiv({ cls: "finenotes-x-table-cell is-hidden" });
     this.input = this.root.createEl("textarea", {
       cls: "finenotes-x-table-cell-input",
@@ -120,20 +131,7 @@ export class TableCellEditor {
         event.preventDefault();
       });
     }
-    let header: HTMLButtonElement | null = null;
-    for (const entry of ACTIONS) {
-      if (entry.action === "delete-row") this.bar.createDiv({ cls: "finenotes-x-table-bar-gap" });
-      const button = this.bar.createEl("button", {
-        cls: "finenotes-x-table-bar-button clickable-icon",
-        attr: { "aria-label": entry.label, title: entry.label },
-      });
-      const icon = button.createSpan({ cls: "finenotes-x-table-bar-icon" });
-      setIcon(icon, entry.icon);
-      button.createSpan({ cls: "finenotes-x-table-bar-text", text: entry.text });
-      onPress(button, () => callbacks.onAction(entry.action));
-      if (entry.action === "header") header = button;
-    }
-    this.headerButton = header ?? this.bar.createEl("button");
+    this.setActions(TABLE_BUTTONS);
 
     // Text editing never starts ink on the page beneath.
     this.input.addEventListener("pointerdown", (event) => event.stopPropagation());
@@ -150,6 +148,27 @@ export class TableCellEditor {
         callbacks.onEscape();
       }
     });
+  }
+
+  /** Replace bar controls without disturbing the focused cell. */
+  setActions(actions: readonly TableButton[]): void {
+    const key = JSON.stringify(actions);
+    if (key === this.actionsKey) return;
+    this.actionsKey = key;
+    this.bar.empty();
+    this.headerButton = null;
+    for (const entry of actions) {
+      if (entry.action === "delete-row") this.bar.createDiv({ cls: "finenotes-x-table-bar-gap" });
+      const button = this.bar.createEl("button", {
+        cls: "finenotes-x-table-bar-button clickable-icon",
+        attr: { "aria-label": entry.label, title: entry.label },
+      });
+      const icon = button.createSpan({ cls: "finenotes-x-table-bar-icon" });
+      setIcon(icon, entry.icon);
+      button.createSpan({ cls: "finenotes-x-table-bar-text", text: entry.text });
+      onPress(button, () => this.callbacks.onAction(entry.action));
+      if (entry.action === "header") this.headerButton = button;
+    }
   }
 
   get visible(): boolean {
@@ -189,8 +208,8 @@ export class TableCellEditor {
       left: `${Math.max(0, at.tableLeft)}px`,
       top: `${above >= 0 ? above : at.top + at.height + BAR_GAP_PX}px`,
     });
-    this.headerButton.toggleClass("is-active", at.header);
-    this.headerButton.setAttribute("aria-pressed", String(at.header));
+    this.headerButton?.toggleClass("is-active", at.header);
+    this.headerButton?.setAttribute("aria-pressed", String(at.header));
   }
 
   /** Take the editor away; the caller has blurred it or is about to. */

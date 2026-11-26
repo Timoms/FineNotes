@@ -16,6 +16,7 @@
  * AI menu, pages, pictures, scans and export.
  */
 
+import { SetTextBoxOnPage } from "../model/text-commands";
 import { SetFurniture, furnitureText } from "../model/furniture";
 import { SetPageTab, nextTabColor } from "../model/page-tabs";
 import type {
@@ -1118,6 +1119,11 @@ export class InkView extends TextFileView {
     { view: string; epoch: number; id: string }
   >();
   private pluginSectionCount = 0;
+  private readonly pluginTextHandles = new WeakMap<
+    TextBoxElement,
+    { view: string; epoch: number; id: string }
+  >();
+  private pluginTextCount = 0;
 
   currentPluginPage(view: string, epoch: number): PluginPageSnapshot | null {
     const surface = this.surface;
@@ -1162,6 +1168,7 @@ export class InkView extends TextFileView {
           return item ? [item] : [];
         }) ?? [],
       textBoxes: page.textBoxes.map((box) => ({
+        id: this.pluginTextBoxId(view, epoch, box),
         text: box.text,
         x: box.x,
         y: box.y,
@@ -1170,6 +1177,15 @@ export class InkView extends TextFileView {
         color: box.color,
       })),
     };
+  }
+
+  private pluginTextBoxId(view: string, epoch: number, box: TextBoxElement): string {
+    let handle = this.pluginTextHandles.get(box);
+    if (!handle || handle.view !== view || handle.epoch !== epoch) {
+      handle = { view, epoch, id: `${view}/text-${++this.pluginTextCount}` };
+      this.pluginTextHandles.set(box, handle);
+    }
+    return handle.id;
   }
 
   choosePluginPageTransfer(
@@ -1289,6 +1305,7 @@ export class InkView extends TextFileView {
     const commands: Command[] = [];
     const changed = new Set<string>();
     const addedPages: Page[] = [];
+    const editedTextBoxes = new Set<TextBoxElement>();
     let nextTextId = Number(nextElementId(surface.document, "t").slice(1));
     for (const intent of request.intents) {
       if (!intent || typeof intent !== "object")
@@ -1338,6 +1355,25 @@ export class InkView extends TextFileView {
           if (!insert) return { code: "InvalidInput", message: "The page no longer exists." };
           addedPages.push(insert.page);
           commands.push(new AddPage(insert.index, insert.page));
+          break;
+        }
+        case "set-text": {
+          if (surface.editingText)
+            return { code: "Unsupported", message: "Finish typing before editing a text box." };
+          if (
+            typeof intent.textBox !== "string" ||
+            typeof intent.text !== "string" ||
+            intent.text.length > 10_000
+          )
+            return { code: "InvalidInput", message: "Invalid text box edit." };
+          const box = page.textBoxes.find((candidate) => {
+            const handle = this.pluginTextHandles.get(candidate);
+            return handle?.view === view && handle.epoch === epoch && handle.id === intent.textBox;
+          });
+          if (!box || editedTextBoxes.has(box))
+            return { code: "InvalidInput", message: "The text box is unavailable or repeated." };
+          editedTextBoxes.add(box);
+          if (box.text !== intent.text) commands.push(new SetTextBoxOnPage(page, box, intent.text));
           break;
         }
         case "add-text":
@@ -2467,13 +2503,24 @@ export class InkView extends TextFileView {
    * pane with this graph's expressions, view and angle; its Update graph
    * commits the edit as one undo step.
    */
-  private editGraph(pageId: string, graph: GraphElement): void {
-    if (this.isProtected()) return;
+  private editGraph(pageId: string, graph: GraphElement, resources?: Resources): void {
+    const surface = this.surface;
+    const page = surface?.document.pages.find(
+      (item) => item.id === pageId && item.graphs?.includes(graph),
+    );
+    if (!surface || !page || this.isProtected()) return;
+    const revision = this.pluginRevision;
     const spec = specOfGraph(graph);
     const edited = calculatorGraph(newGraphState(spec), {
       kind: "page",
       angle: spec.angle ?? "rad",
-      commit: (next) => this.applyGraphEdit(pageId, graph, next),
+      commit: (next) =>
+        !resources?.signal.aborted &&
+        this.surface === surface &&
+        this.pluginRevision === revision &&
+        surface.document.pages.includes(page) &&
+        !!page.graphs?.includes(graph) &&
+        this.applyGraphEdit(pageId, graph, next),
     });
     const view = this.pluginView;
     if (view === null || !this.plugin.calculatorEditors.editGraph(view, edited)) {
@@ -2578,12 +2625,14 @@ export class InkView extends TextFileView {
   applyGraphEdit(pageId: string, graph: GraphElement, spec: GraphSpec): boolean {
     const surface = this.surface;
     if (!surface || this.isProtected()) return false;
+    const page = surface.document.pages.find(
+      (item) => item.id === pageId && item.graphs?.includes(graph),
+    );
+    if (!page) return false;
     // Each curve keeps its colour by position; a new one takes the palette's next.
     const edited = graphFromSpec(graph.id, graph.x, graph.y, spec, graph.colors);
     if (edited.spec.expressions.length === 0) return false;
-    surface.applyCommand(
-      new EditGraph(pageId, graph, { spec: edited.spec, colors: edited.colors }),
-    );
+    surface.applyCommand(new EditGraph(page, graph, { spec: edited.spec, colors: edited.colors }));
     this.requestSave();
     return true;
   }
@@ -3898,7 +3947,7 @@ export class InkView extends TextFileView {
             () => this.surface === surface && this.pluginRevision === revision && current(),
           );
         },
-        onEditGraph: (pageId, graph) => this.editGraph(pageId, graph),
+        onEditGraph: (pageId, graph, resources) => this.editGraph(pageId, graph, resources),
         onChange: (pages, cause = "edit") => {
           if (this.surface) {
             this.sidebar?.setDocument(this.surface.document);

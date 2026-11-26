@@ -14,6 +14,7 @@ function setup() {
   const surface = {
     document: doc,
     currentPage: 1,
+    editingText: false,
     goToPage: vi.fn(),
     applyCommand: (command: Command) => {
       command.apply(doc);
@@ -27,6 +28,8 @@ function setup() {
     guard: { locked: false },
     pluginPageHandles: new WeakMap(),
     pluginPageCount: 0,
+    pluginTextHandles: new WeakMap(),
+    pluginTextCount: 0,
     pluginSectionHandles: new WeakMap(),
     pluginSectionCount: 0,
     requestSave,
@@ -127,6 +130,68 @@ describe("SDK page bookmark edits", () => {
     expect(second.sections[0]!.title).toBe("Heading");
     expect(view.inspectPluginPage("view-1", 2, handle)).toBeNull();
   });
+  it("replaces text by generation-bound identity and undoes it exactly", () => {
+    const { view, doc, surface, first, second, history } = setup();
+    first.textBoxes.push({
+      id: "t1",
+      x: 1,
+      y: 2,
+      w: 50,
+      text: "First",
+      color: "#000000",
+      fontSize: 20,
+    });
+    second.textBoxes.push({
+      id: "t1",
+      x: 3,
+      y: 4,
+      w: 60,
+      text: "Second",
+      color: "#000000",
+      fontSize: 20,
+    });
+    Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 0 });
+    const firstPage = view.pluginPageAt("view-1", 1, 0).id;
+    const secondPage = view.pluginPageAt("view-1", 1, 1).id;
+    const firstBox = view.inspectPluginPage("view-1", 1, firstPage).textBoxes[0].id;
+    const secondBox = view.inspectPluginPage("view-1", 1, secondPage).textBoxes[0].id;
+    expect(firstBox).not.toBe(secondBox);
+    const before = JSON.stringify(doc);
+    const request = {
+      label: "Replace text",
+      expectedRevision: 0,
+      intents: [{ kind: "set-text", page: secondPage, textBox: secondBox, text: "Changed" }],
+    };
+    expect(view.commitPluginDocument("view-1", 1, request)).toMatchObject({
+      version: 1,
+      changedPages: [secondPage],
+    });
+    expect(first.textBoxes[0]!.text).toBe("First");
+    expect(second.textBoxes[0]!.text).toBe("Changed");
+    const edit = history.pop()!;
+    edit.invert(doc);
+    expect(JSON.stringify(doc)).toBe(before);
+    edit.apply(doc);
+    expect(second.textBoxes[0]!.text).toBe("Changed");
+    expect(
+      view.commitPluginDocument("view-1", 1, {
+        ...request,
+        intents: [{ ...request.intents[0], page: firstPage }],
+      }),
+    ).toMatchObject({ code: "InvalidInput" });
+    expect(
+      view.commitPluginDocument("view-1", 1, {
+        ...request,
+        intents: [request.intents[0], request.intents[0]],
+      }),
+    ).toMatchObject({ code: "InvalidInput" });
+    surface.editingText = true;
+    expect(view.commitPluginDocument("view-1", 1, request)).toMatchObject({ code: "Unsupported" });
+    surface.editingText = false;
+    Object.assign(view, { pluginDocumentEpoch: 2 });
+    expect(view.commitPluginDocument("view-1", 2, request)).toMatchObject({ code: "InvalidInput" });
+  });
+
   it("commits validated page edits as one undo step with revision and detached snapshots", () => {
     const { view, doc, surface, first, second, history } = setup();
     const events = new DocumentEventRegistry();

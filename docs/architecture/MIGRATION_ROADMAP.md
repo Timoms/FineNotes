@@ -838,3 +838,29 @@ lock enforcement, stale results, lifetime cleanup, page identity and exact
 comment/task undo. Typecheck, lint, lint:review, format:check and
 `git diff --check` passed. Live touch, handwriting and device checks were not
 performed; the broader M7 and device acceptance gates remain open.
+
+### M7 resumed batch — text, table and graph editing
+
+The table-editing and graph-editing plugins supply the existing table bar and
+graph Explore/Edit controls through `ui.editingActions`. The host retains cell
+input/focus and geometry, graph rendering/exploration, commands and history.
+Switching the table contribution updates its controls without replacing the
+focused input; when disabled, the original host controls return. Edits check
+protection even if it changes while a text box, cell or resize gesture is open.
+A graph edit rejects a changed document or stopped plugin, and its command now
+resolves the actual page when stored IDs repeat.
+
+`document.inspectPage` exposes generation-bound text-box handles and
+`document.commit` accepts a validated `set-text` intent. Replacement refuses
+stale handles, duplicate targets, protected notebooks and an active typing
+session; it targets exact page/box objects and restores the prior text on undo.
+Ordinary text typing now records one notebook history step for the typing
+session, keeping the focused input in sync on undo/redo. The text formatting
+plugin and host text rendering remain unchanged.
+
+Automated evidence: `npm test` passed 359 files (1 skipped), 5,981 tests
+(9 skipped); typecheck, lint, lint:review, format:check and `git diff --check`
+passed. The six-suite notebook compatibility set passed 84 tests. An isolated
+production build in a task-owned temporary directory passed without a deploy.
+Desktop, camera and physical-device editing journeys remain to be verified;
+the M7 feature-group and device gates are not yet marked complete.
