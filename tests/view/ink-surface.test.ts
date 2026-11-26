@@ -53,6 +53,48 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("M7 selection notifications", () => {
+  it("reports settled selection and clearing without exposing document elements", () => {
+    const changes: Array<[string | null, boolean]> = [];
+    const surface = surfaceWith({
+      callbacks: {
+        onSelectionChange: (page: string | null, selected: boolean) =>
+          changes.push([page, selected]),
+      },
+      selection: null,
+      imageSel: null,
+      pressMenu: null,
+      toolState: { tool: "select" },
+      cancelGroupDrag: vi.fn(),
+      endCrop: vi.fn(),
+      syncSelectionOverlay: vi.fn(),
+      syncImageOverlay: vi.fn(),
+      editingTextView: () => null,
+    });
+    run(surface, "select", "p1", {
+      strokes: [{ id: "s1" }],
+      images: [],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    });
+    expect(changes).toEqual([["p1", true]]);
+    run(surface, "clearSelection");
+    expect(changes).toEqual([
+      ["p1", true],
+      [null, false],
+    ]);
+    run(surface, "select", "p1", {
+      strokes: [],
+      images: [],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    });
+    expect(changes.at(-1)).toEqual([null, false]);
+  });
+});
+
 describe("wheel zoom", () => {
   afterEach(() => {
     vi.useRealTimers();

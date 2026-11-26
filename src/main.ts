@@ -174,7 +174,7 @@ import type { TextStyle } from "./model/text-style";
 import { errorMessage } from "./util/errors";
 import { PluginHost, type PluginProblem } from "./plugin-host/host";
 import { CommandRegistry } from "./plugin-host/commands";
-import { documentProvider } from "./plugin-host/document";
+import { DocumentEventRegistry, documentProvider } from "./plugin-host/document";
 import { rulerProvider } from "./plugin-host/ruler";
 import { selectionProvider } from "./plugin-host/selection";
 import { nativeToolProvider } from "./plugin-host/native-tools";
@@ -279,6 +279,7 @@ export default class GoodObsidianPlugin extends Plugin {
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
   readonly pluginToolbar = new ToolbarRegistry();
   readonly pluginFurniture = new NotebookFurnitureRegistry();
+  readonly pluginDocumentEvents = new DocumentEventRegistry();
   /** The radial pen menu's sticker and sticky-note palettes, filled by SDK plugins. */
   readonly pluginCompanion = new CompanionPaletteRegistry();
   /** The calculator plugin, which Edit graph and the graph window open the calculator through. */
@@ -684,6 +685,14 @@ export default class GoodObsidianPlugin extends Plugin {
         }),
         commands: this.pluginCommands.provider,
         document: documentProvider({
+          snapshot: (view, epoch) =>
+            this.pluginViews.get(view)?.pluginDocumentSnapshot(view, epoch) ?? null,
+          commit: (view, epoch, request) =>
+            requireView(view).commitPluginDocument(view, epoch, request),
+          undo: (view, epoch) => requireView(view).undoPluginDocument(view, epoch, false),
+          redo: (view, epoch) => requireView(view).undoPluginDocument(view, epoch, true),
+          subscribe: (view, epoch, listener) =>
+            this.pluginDocumentEvents.subscribe(view, epoch, listener),
           currentPage: (view, epoch) =>
             this.pluginViews.get(view)?.currentPluginPage(view, epoch) ?? null,
           furniture: (view) => this.pluginViews.get(view)?.readPluginFurniture() ?? null,

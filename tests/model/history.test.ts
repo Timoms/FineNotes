@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { Command } from "../../src/model/commands";
 import { type InkDocument, emptyDocument } from "../../src/model/document";
 import { History, historyNotice } from "../../src/model/history";
+import { AtomicDocumentCommand } from "../../src/model/page-commands";
 
 class Logged implements Command {
   readonly label: string;
@@ -108,6 +109,38 @@ describe("History: push, undo, redo", () => {
     expect(() => history.push(doc, broken)).toThrow("no");
     expect(history.canUndo()).toBe(false);
     expect(changes()).toBe(0);
+  });
+
+  it("rolls back a failed batch and keeps undo/redo available after a failed step", () => {
+    const { doc, history, log, step } = setup();
+    let failApply = true;
+    let failUndo = false;
+    const unstable: Command = {
+      label: "unstable",
+      apply: () => {
+        if (failApply) throw new Error("apply failed");
+        log.push("+unstable");
+      },
+      invert: () => {
+        if (failUndo) throw new Error("undo failed");
+        log.push("-unstable");
+      },
+    };
+    const batch = new AtomicDocumentCommand("batch", [step("a"), unstable]);
+    expect(() => history.push(doc, batch)).toThrow("apply failed");
+    expect(log).toEqual(["+a", "-a"]);
+    expect(history.canUndo()).toBe(false);
+    failApply = false;
+    history.push(doc, batch);
+    failUndo = true;
+    expect(() => history.undo(doc)).toThrow("undo failed");
+    expect(history.canUndo()).toBe(true);
+    expect(history.canRedo()).toBe(false);
+    failUndo = false;
+    history.undo(doc);
+    failApply = true;
+    expect(() => history.redo(doc)).toThrow("apply failed");
+    expect(history.canRedo()).toBe(true);
   });
 });
 

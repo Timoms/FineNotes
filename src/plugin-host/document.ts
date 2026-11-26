@@ -1,8 +1,36 @@
 import { PluginHostError } from "../sdk/errors";
-import type { DocumentService, PageHandle, PageSnapshot, ViewContext, ViewHandle } from "../sdk";
+import type {
+  DocumentEditIntent,
+  DocumentEditReceipt,
+  DocumentEvent,
+  DocumentService,
+  DocumentSnapshot,
+  Disposable,
+  PageHandle,
+  PageSnapshot,
+  ViewContext,
+  ViewHandle,
+} from "../sdk";
 import type { PluginSession } from "./host";
 
 export interface DocumentPorts {
+  snapshot?(view: ViewHandle, epoch: number): DocumentSnapshot | null;
+  commit?(
+    view: ViewHandle,
+    epoch: number,
+    request: { label: string; expectedRevision: number; intents: readonly DocumentEditIntent[] },
+  ):
+    | DocumentEditReceipt
+    | { code: "ReadOnly" | "InvalidInput" | "Conflict" | "Unsupported"; message: string };
+  undo?(
+    view: ViewHandle,
+    epoch: number,
+  ): { code: "ReadOnly" | "Unsupported"; message: string } | null;
+  redo?(
+    view: ViewHandle,
+    epoch: number,
+  ): { code: "ReadOnly" | "Unsupported"; message: string } | null;
+  subscribe?(view: ViewHandle, epoch: number, listener: (event: DocumentEvent) => void): Disposable;
   currentPage(view: ViewHandle, epoch: number): PageSnapshot | null;
   furniture?(
     view: ViewHandle,
@@ -81,6 +109,88 @@ export function documentProvider(
       }
     };
     return {
+      snapshot: (view) => {
+        checkView(view);
+        const snapshot = ports.snapshot?.(view.id, view.documentEpoch);
+        if (!snapshot)
+          throw new PluginHostError("Unsupported", session.pluginId, "No notebook in this view");
+        return {
+          version: 1,
+          revision: snapshot.revision,
+          pages: snapshot.pages.map((page) => ({ ...page })),
+        };
+      },
+      page: (view, id) => {
+        checkView(view);
+        if (typeof id !== "string" || !id)
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page handle");
+        const page = ports
+          .snapshot?.(view.id, view.documentEpoch)
+          ?.pages.find((candidate) => candidate.id === id);
+        if (!page)
+          throw new PluginHostError("InvalidInput", session.pluginId, "The page no longer exists");
+        return { ...page };
+      },
+      commit: (view, request) => {
+        checkView(view);
+        if (
+          !request ||
+          typeof request.label !== "string" ||
+          !request.label.trim() ||
+          request.label.length > 100 ||
+          !Number.isSafeInteger(request.expectedRevision) ||
+          request.expectedRevision < 0 ||
+          !Array.isArray(request.intents) ||
+          request.intents.length < 1 ||
+          request.intents.length > 100
+        )
+          throw new PluginHostError(
+            "InvalidInput",
+            session.pluginId,
+            "Invalid document edit request",
+          );
+        if (!ports.commit)
+          throw new PluginHostError(
+            "Unsupported",
+            session.pluginId,
+            "Document editing is unavailable",
+          );
+        const result = ports.commit(view.id, view.documentEpoch, request);
+        if ("code" in result)
+          throw new PluginHostError(result.code, session.pluginId, result.message);
+        return { ...result, changedPages: [...result.changedPages] };
+      },
+      undo: (view) => {
+        checkView(view);
+        const error =
+          ports.undo?.(view.id, view.documentEpoch) ??
+          (!ports.undo ? { code: "Unsupported" as const, message: "Undo is unavailable" } : null);
+        if (error) throw new PluginHostError(error.code, session.pluginId, error.message);
+      },
+      redo: (view) => {
+        checkView(view);
+        const error =
+          ports.redo?.(view.id, view.documentEpoch) ??
+          (!ports.redo ? { code: "Unsupported" as const, message: "Redo is unavailable" } : null);
+        if (error) throw new PluginHostError(error.code, session.pluginId, error.message);
+      },
+      subscribe: (view, listener) => {
+        checkView(view);
+        if (typeof listener !== "function")
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid document listener");
+        if (!ports.subscribe)
+          throw new PluginHostError(
+            "Unsupported",
+            session.pluginId,
+            "Document events are unavailable",
+          );
+        const guarded = session.guard((event: DocumentEvent) => {
+          if (session.isCurrent(view)) listener(event);
+        });
+        return view.resources.add(
+          ports.subscribe(view.id, view.documentEpoch, (event) => void guarded(event)),
+        );
+      },
       furniture: (view) => {
         checkView(view);
         const value = ports.furniture?.(view.id, view.documentEpoch);
@@ -198,4 +308,52 @@ export function documentProvider(
       },
     };
   };
+}
+
+/** Post-commit observations; one failing plugin listener cannot stop another. */
+export class DocumentEventRegistry {
+  private readonly listeners = new Map<
+    ViewHandle,
+    Set<{ epoch: number; listener: (event: DocumentEvent) => void }>
+  >();
+  private readonly pending: { view: ViewHandle; epoch: number; event: DocumentEvent }[] = [];
+  private dispatching = false;
+
+  subscribe(view: ViewHandle, epoch: number, listener: (event: DocumentEvent) => void): Disposable {
+    const entries = this.listeners.get(view) ?? new Set();
+    this.listeners.set(view, entries);
+    const entry = { epoch, listener };
+    entries.add(entry);
+    return {
+      dispose: () => {
+        entries.delete(entry);
+        if (entries.size === 0) this.listeners.delete(view);
+      },
+    };
+  }
+
+  publish(view: ViewHandle, epoch: number, event: DocumentEvent): void {
+    this.publishMany(view, epoch, [event]);
+  }
+
+  publishMany(view: ViewHandle, epoch: number, events: readonly DocumentEvent[]): void {
+    this.pending.push(...events.map((event) => ({ view, epoch, event })));
+    if (this.dispatching) return;
+    this.dispatching = true;
+    try {
+      while (this.pending.length > 0) {
+        const next = this.pending.shift()!;
+        for (const entry of [...(this.listeners.get(next.view) ?? [])]) {
+          if (entry.epoch === next.epoch)
+            entry.listener(
+              "pages" in next.event
+                ? { ...next.event, pages: [...next.event.pages] }
+                : { ...next.event },
+            );
+        }
+      }
+    } finally {
+      this.dispatching = false;
+    }
+  }
 }

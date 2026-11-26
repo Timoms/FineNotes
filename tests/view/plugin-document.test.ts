@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Command } from "../../src/model/commands";
 import { blankPage, type InkDocument, type Page } from "../../src/model/document";
+import { DocumentEventRegistry } from "../../src/plugin-host/document";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkView } = await import("../../src/view/ink-view");
@@ -34,6 +35,148 @@ function setup() {
 }
 
 describe("SDK page bookmark edits", () => {
+  it("commits validated page edits as one undo step with revision and detached snapshots", () => {
+    const { view, doc, surface, first, second, history } = setup();
+    const events = new DocumentEventRegistry();
+    Object.assign(view, {
+      pluginView: "view-1",
+      pluginDocumentEpoch: 1,
+      pluginRevision: 0,
+      pluginKnownPages: [...doc.pages],
+      plugin: { pluginDocumentEvents: events },
+    });
+    const page = view.pluginPageAt("view-1", 1, 1).id;
+    const snapshot = view.pluginDocumentSnapshot("view-1", 1);
+    snapshot.pages[1].title = "tampered";
+    expect(second.title).toBeUndefined();
+    surface.applyCommand = (command: Command) => {
+      command.apply(doc);
+      history.push(command);
+      view.pluginDocumentChanged(undefined, "edit");
+    };
+    const request = {
+      label: "Page details",
+      expectedRevision: 0,
+      intents: [
+        { kind: "bookmark", page, bookmarked: true },
+        { kind: "set-page-title", page, title: "Chapter" },
+      ],
+    };
+    expect(view.commitPluginDocument("view-1", 1, request)).toEqual({
+      version: 1,
+      revision: 1,
+      changedPages: [page],
+    });
+    expect(first.bookmarked).toBeUndefined();
+    expect(second).toMatchObject({ bookmarked: true, title: "Chapter" });
+    expect(history).toHaveLength(1);
+    history[0]!.invert(doc);
+    expect(second.bookmarked).toBeUndefined();
+    expect(second.title).toBeUndefined();
+    expect(view.commitPluginDocument("view-1", 1, request)).toMatchObject({ code: "Conflict" });
+  });
+
+  it("rejects a later invalid intent before any mutation and blocks protected edits", () => {
+    const { view, doc, second, history } = setup();
+    Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 0 });
+    const page = view.pluginPageAt("view-1", 1, 1).id;
+    const intents = [
+      { kind: "bookmark", page, bookmarked: true },
+      { kind: "set-page-title", page, title: "  " },
+    ];
+    expect(
+      view.commitPluginDocument("view-1", 1, { label: "Invalid", expectedRevision: 0, intents }),
+    ).toMatchObject({ code: "InvalidInput" });
+    expect(second.bookmarked).toBeUndefined();
+    expect(history).toHaveLength(0);
+    doc.readOnly = true;
+    expect(
+      view.commitPluginDocument("view-1", 1, {
+        label: "Locked",
+        expectedRevision: 0,
+        intents: [intents[0]],
+      }),
+    ).toMatchObject({ code: "ReadOnly" });
+    expect(view.pluginDocumentSnapshot("view-1", 2)).toBeNull();
+    delete doc.readOnly;
+    expect(
+      view.commitPluginDocument("view-1", 1, {
+        label: "Invalid placement",
+        expectedRevision: 0,
+        intents: [
+          { kind: "bookmark", page, bookmarked: true },
+          {
+            kind: "add-text",
+            page,
+            text: "x",
+            x: Number.NaN,
+            y: 0,
+            width: 100,
+            fontSize: 18,
+            color: "#112233",
+          },
+        ],
+      }),
+    ).toMatchObject({ code: "InvalidInput" });
+    expect(second.bookmarked).toBeUndefined();
+  });
+
+  it("adds text to the intended duplicate-id page and inserts a page with exact undo", () => {
+    const { view, doc, first, second, history } = setup();
+    Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 0 });
+    const page = view.pluginPageAt("view-1", 1, 1).id;
+    const text = (value: string) => ({
+      kind: "add-text",
+      page,
+      text: value,
+      x: 10,
+      y: 20,
+      width: 100,
+      fontSize: 18,
+      color: "#112233",
+    });
+    const receipt = view.commitPluginDocument("view-1", 1, {
+      label: "Insert content",
+      expectedRevision: 0,
+      intents: [{ kind: "add-page", after: page }, text("first"), text("second")],
+    });
+    expect(receipt.changedPages).toHaveLength(2);
+    expect(doc.pages).toHaveLength(3);
+    expect(doc.pages[1]).toBe(second);
+    expect(first.textBoxes).toHaveLength(0);
+    expect(second.textBoxes.map((box: { text: string }) => box.text)).toEqual(["first", "second"]);
+    expect(second.textBoxes[0]!.id).not.toBe(second.textBoxes[1]!.id);
+    expect(history).toHaveLength(1);
+    history[0]!.invert(doc);
+    expect(doc.pages).toEqual([first, second]);
+    expect(second.textBoxes).toHaveLength(0);
+  });
+
+  it("reports page lifecycle with host-minted identities after a change", () => {
+    const { view, doc, second } = setup();
+    const events = new DocumentEventRegistry();
+    Object.assign(view, {
+      pluginView: "view-1",
+      pluginDocumentEpoch: 1,
+      pluginRevision: 0,
+      pluginKnownPages: [...doc.pages],
+      plugin: { pluginDocumentEvents: events },
+    });
+    const firstId = view.pluginPageAt("view-1", 1, 0).id;
+    const secondId = view.pluginPageAt("view-1", 1, 1).id;
+    const seen: string[] = [];
+    events.subscribe("view-1", 1, (event) =>
+      seen.push(`${event.kind}:${"page" in event ? event.page : event.revision}`),
+    );
+    doc.pages = [second, blankPage("duplicate")];
+    view.pluginDocumentChanged(undefined, "edit");
+    expect(seen).toEqual([
+      "document.changed:1",
+      `page.removed:${firstId}`,
+      `page.moved:${secondId}`,
+      expect.stringMatching(/^page.added:view-1\/page-/),
+    ]);
+  });
   it("edits headings by object identity with undo and refuses stale or protected headings", () => {
     const { view, doc, first, second, history } = setup();
     const section = { id: "same", title: "Heading", x: 1, y: 2, custom: "preserved" };

@@ -98,9 +98,10 @@ export class History {
 
   /** Run the newest command of `from` and hand it over to `to`. */
   private move(from: Command[], to: Command[], run: (command: Command) => void): Command | null {
-    const command = from.pop();
+    const command = from[from.length - 1];
     if (!command) return null;
     run(command);
+    from.pop();
     to.push(command);
     this.onChange?.();
     return command;

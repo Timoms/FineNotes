@@ -73,18 +73,30 @@ export class AddTextBoxToPage implements Command {
   readonly label = "Add text box";
 
   constructor(
-    readonly pageId: string,
+    private readonly page: string | Page,
     private readonly textBox: TextBoxElement,
   ) {}
 
+  get pageId(): string {
+    return typeof this.page === "string" ? this.page : this.page.id;
+  }
+
+  private resolve(doc: InkDocument): Page | null {
+    return typeof this.page === "string"
+      ? (pageById(doc, this.page) ?? null)
+      : doc.pages.includes(this.page)
+        ? this.page
+        : null;
+  }
+
   apply(doc: InkDocument): void {
-    pageById(doc, this.pageId)?.textBoxes.push(this.textBox);
+    this.resolve(doc)?.textBoxes.push(this.textBox);
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = this.resolve(doc);
     if (!page) return;
-    const index = page.textBoxes.findIndex((textBox) => textBox.id === this.textBox.id);
+    const index = page.textBoxes.indexOf(this.textBox);
     if (index >= 0) page.textBoxes.splice(index, 1);
   }
 }
@@ -354,6 +366,40 @@ export class CompositeCommand implements Command {
   invert(doc: InkDocument): void {
     // Reverse order, so each inverse sees the state its forward pass produced.
     for (let i = this.parts.length - 1; i >= 0; i--) this.parts[i].invert(doc);
+  }
+}
+
+/** A prepared SDK edit batch: a failing step restores earlier completed steps. */
+export class AtomicDocumentCommand extends CompositeCommand {
+  constructor(
+    label: string,
+    private readonly steps: readonly Command[],
+  ) {
+    super(label, steps);
+  }
+
+  override apply(doc: InkDocument): void {
+    let completed = 0;
+    try {
+      for (const step of this.steps) {
+        step.apply(doc);
+        completed += 1;
+      }
+    } catch (error) {
+      for (let index = completed - 1; index >= 0; index--) this.steps[index].invert(doc);
+      throw error;
+    }
+  }
+
+  override invert(doc: InkDocument): void {
+    let index = this.steps.length;
+    try {
+      while (index > 0) this.steps[--index].invert(doc);
+    } catch (error) {
+      for (let restore = index + 1; restore < this.steps.length; restore++)
+        this.steps[restore].apply(doc);
+      throw error;
+    }
   }
 }
 

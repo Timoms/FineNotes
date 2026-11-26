@@ -794,7 +794,73 @@ export interface SectionSnapshot {
   readonly title: string;
 }
 
+/** Immutable values from one open document generation. Version 1 is additive-only. */
+export interface DocumentSnapshot {
+  readonly version: 1;
+  readonly revision: number;
+  readonly pages: readonly PageSnapshot[];
+}
+
+/** Declarative edits that Core validates and records as one notebook history step. */
+export type DocumentEditIntent =
+  | { readonly kind: "bookmark"; readonly page: PageHandle; readonly bookmarked: boolean }
+  | { readonly kind: "set-page-title"; readonly page: PageHandle; readonly title: string | null }
+  | { readonly kind: "set-page-tab"; readonly page: PageHandle; readonly tabbed: boolean }
+  | { readonly kind: "add-page"; readonly after: PageHandle }
+  | {
+      readonly kind: "add-text";
+      readonly page: PageHandle;
+      readonly text: string;
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly fontSize: number;
+      readonly color: string;
+    };
+
+export interface DocumentEditReceipt {
+  readonly version: 1;
+  readonly revision: number;
+  readonly changedPages: readonly PageHandle[];
+}
+
+export type DocumentEvent =
+  | {
+      readonly version: 1;
+      readonly kind: "document.changed";
+      readonly revision: number;
+      readonly pages: readonly PageHandle[];
+      readonly cause: "edit" | "undo" | "redo" | "reload";
+    }
+  | {
+      readonly version: 1;
+      readonly kind: "page.added" | "page.removed" | "page.moved";
+      readonly revision: number;
+      readonly page: PageHandle;
+      readonly index: number;
+      readonly previousIndex?: number;
+    }
+  | {
+      readonly version: 1;
+      readonly kind: "page.active" | "selection.changed";
+      readonly revision: number;
+      readonly page: PageHandle | null;
+      readonly selected?: boolean;
+    };
+
 export interface DocumentService {
+  /** A detached page list and current ink revision; no internal arrays escape. */
+  snapshot(view: ViewContext): DocumentSnapshot;
+  page(view: ViewContext, page: PageHandle): PageSnapshot;
+  /** Validates every intent and revision before one host-owned undo step. */
+  commit(
+    view: ViewContext,
+    request: { label: string; expectedRevision: number; intents: readonly DocumentEditIntent[] },
+  ): DocumentEditReceipt;
+  undo(view: ViewContext): void;
+  redo(view: ViewContext): void;
+  /** The subscription ends with this document, view, or plugin. */
+  subscribe(view: ViewContext, listener: (event: DocumentEvent) => void): Disposable;
   /** Existing notebook header and page numbers remain ink metadata. */
   furniture(view: ViewContext): { header?: string; numbers?: "center" | "right" };
   /** One host-owned notebook undo step. */

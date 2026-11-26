@@ -40,6 +40,9 @@ import type { DocumentPorts } from "../plugin-host/document";
 import type {
   Control,
   Disposable,
+  DocumentEditIntent,
+  DocumentEvent,
+  DocumentSnapshot,
   DrawingSettings,
   EraserFilter,
   EraserMode,
@@ -227,6 +230,7 @@ import { GenerateImageModal } from "./generate-image-modal";
 import { AddPage, type Command, InsertImage, RemovePage } from "../model/commands";
 import {
   AddTextBoxToPage,
+  AtomicDocumentCommand,
   ClearPage,
   MovePage,
   duplicatePageAfter,
@@ -852,20 +856,30 @@ export class InkView extends TextFileView {
    * new places, repaint, and save. Also after undo and redo, which can bring
    * back a page background or picture recorded before the move.
    */
-  relinkMovedFiles(): void {
-    if (this.relinkDoc() === 0) return;
+  relinkMovedFiles(notify = true): boolean {
+    if (this.relinkDoc() === 0) return false;
     this.sidebar?.setDocument(this.doc);
     this.sidebar?.invalidate();
     this.surface?.repaint();
     this.audio?.syncChrome();
     this.requestSave();
+    if (notify) this.pluginDocumentChanged(undefined, "edit");
+    return true;
   }
 
   /** Hand the current notebook to everything that shows it. */
   private showDocument(): void {
-    // Plugins bound to the old document let go of it first.
-    if (this.pluginView !== null) this.plugin.pluginViewDocumentChanged(this.pluginView);
+    // Invalidate old handles before replacing the surface, then bind new views to the new document.
+    if (this.pluginView !== null) this.pluginDocumentEpoch += 1;
     this.surface?.setDocument(this.doc);
+    this.pluginRevision = 0;
+    this.pluginKnownPages = [...this.doc.pages];
+    if (this.pluginView !== null)
+      this.pluginKnownPages.forEach((_, index) =>
+        this.pluginPageAt(this.pluginView!, this.pluginDocumentEpoch, index),
+      );
+    if (this.pluginView !== null) this.plugin.pluginViewDocumentChanged(this.pluginView);
+    this.publishPluginReload();
     this.sidebar?.setDocument(this.doc);
     this.syncSingle();
   }
@@ -1099,6 +1113,9 @@ export class InkView extends TextFileView {
     { view: string; epoch: number; id: string }
   >();
   private pluginPageCount = 0;
+  private pluginDocumentEpoch = 0;
+  private pluginRevision = 0;
+  private pluginKnownPages: Page[] = [];
   private readonly pluginSectionHandles = new WeakMap<
     PageSection,
     { view: string; epoch: number; id: string }
@@ -1108,6 +1125,218 @@ export class InkView extends TextFileView {
   currentPluginPage(view: string, epoch: number): PluginPageSnapshot | null {
     const surface = this.surface;
     return surface ? this.pluginPageAt(view, epoch, surface.currentPage) : null;
+  }
+
+  pluginDocumentSnapshot(view: string, epoch: number): DocumentSnapshot | null {
+    const surface = this.surface;
+    if (
+      !surface ||
+      surface.document !== this.doc ||
+      view !== this.pluginView ||
+      epoch !== this.pluginDocumentEpoch
+    )
+      return null;
+    return {
+      version: 1,
+      revision: this.pluginRevision,
+      pages: surface.document.pages.map((_, index) => this.pluginPageAt(view, epoch, index)!),
+    };
+  }
+
+  commitPluginDocument(
+    view: string,
+    epoch: number,
+    request: { label: string; expectedRevision: number; intents: readonly DocumentEditIntent[] },
+  ): ReturnType<NonNullable<DocumentPorts["commit"]>> {
+    const snapshot = this.pluginDocumentSnapshot(view, epoch);
+    const surface = this.surface;
+    if (!snapshot || !surface)
+      return { code: "InvalidInput", message: "The notebook has moved on." };
+    if (snapshot.revision !== request.expectedRevision)
+      return { code: "Conflict", message: "The notebook changed since this edit was prepared." };
+    if (this.guard.locked || isReadOnly(surface.document))
+      return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (surface.exploring)
+      return { code: "Unsupported", message: "Finish graph exploration before editing." };
+
+    const commands: Command[] = [];
+    const changed = new Set<string>();
+    const addedPages: Page[] = [];
+    let nextTextId = Number(nextElementId(surface.document, "t").slice(1));
+    for (const intent of request.intents) {
+      if (!intent || typeof intent !== "object")
+        return { code: "InvalidInput", message: "Invalid document edit intent." };
+      const target = intent.kind === "add-page" ? intent.after : intent.page;
+      if (typeof target !== "string" || !target)
+        return { code: "InvalidInput", message: "Invalid page handle." };
+      const index = this.pluginPageIndex(view, epoch, target);
+      const page = surface.document.pages[index];
+      if (!page) return { code: "InvalidInput", message: "The page no longer exists." };
+      const previousCount = commands.length;
+      switch (intent.kind) {
+        case "bookmark":
+          if (typeof intent.bookmarked !== "boolean")
+            return { code: "InvalidInput", message: "Invalid bookmark value." };
+          if ((page.bookmarked === true) !== intent.bookmarked)
+            commands.push(new SetPageBookmark(page, intent.bookmarked));
+          break;
+        case "set-page-title":
+          if (
+            intent.title !== null &&
+            (typeof intent.title !== "string" || normalizePageTitle(intent.title) === undefined)
+          )
+            return { code: "InvalidInput", message: "Invalid page title." };
+          if (
+            (page.title ?? null) !==
+            (intent.title === null ? null : normalizePageTitle(intent.title))
+          )
+            commands.push(new SetPageTitle(page, intent.title));
+          break;
+        case "set-page-tab":
+          if (typeof intent.tabbed !== "boolean")
+            return { code: "InvalidInput", message: "Invalid page tab." };
+          if (surface.document.single === true || this.isPractice)
+            return { code: "Unsupported", message: "This page cannot have a tab." };
+          if ((page.tab !== undefined) !== intent.tabbed)
+            commands.push(
+              new SetPageTab(page, intent.tabbed ? nextTabColor(surface.document) : null),
+            );
+          break;
+        case "add-page": {
+          if (surface.document.single === true || this.isPractice)
+            return { code: "Unsupported", message: "This notebook cannot add pages." };
+          if (addedPages.length > 0)
+            return { code: "InvalidInput", message: "Add one page per edit batch." };
+          const insert = pageToInsertAfter(surface.document, index);
+          if (!insert) return { code: "InvalidInput", message: "The page no longer exists." };
+          addedPages.push(insert.page);
+          commands.push(new AddPage(insert.index, insert.page));
+          break;
+        }
+        case "add-text":
+          if (
+            typeof intent.text !== "string" ||
+            intent.text.length > 10_000 ||
+            !Number.isFinite(intent.x) ||
+            !Number.isFinite(intent.y) ||
+            !Number.isFinite(intent.width) ||
+            !Number.isFinite(intent.fontSize) ||
+            intent.x < 0 ||
+            intent.y < 0 ||
+            intent.width <= 0 ||
+            intent.x + intent.width > page.geometry.width ||
+            intent.y > page.geometry.height ||
+            intent.fontSize < 1 ||
+            intent.fontSize > 200 ||
+            typeof intent.color !== "string" ||
+            !/^#[0-9a-fA-F]{6}$/.test(intent.color)
+          )
+            return { code: "InvalidInput", message: "Invalid text box." };
+          commands.push(
+            new AddTextBoxToPage(page, {
+              id: `t${nextTextId++}`,
+              x: intent.x,
+              y: intent.y,
+              w: intent.width,
+              text: intent.text,
+              fontSize: intent.fontSize,
+              color: intent.color,
+            }),
+          );
+          break;
+        default:
+          return { code: "InvalidInput", message: "Unknown document edit intent." };
+      }
+      if (commands.length > previousCount) changed.add(target);
+    }
+    if (commands.length > 0) {
+      surface.applyCommand(new AtomicDocumentCommand(request.label, commands));
+      for (const page of addedPages) {
+        const index = surface.document.pages.indexOf(page);
+        if (index >= 0) changed.add(this.pluginPageAt(view, epoch, index)!.id);
+      }
+    }
+    return {
+      version: 1,
+      revision: request.expectedRevision + (commands.length > 0 ? 1 : 0),
+      changedPages: commands.length > 0 ? [...changed] : [],
+    };
+  }
+
+  undoPluginDocument(
+    view: string,
+    epoch: number,
+    redo: boolean,
+  ): { code: "ReadOnly" | "Unsupported"; message: string } | null {
+    if (!this.pluginDocumentSnapshot(view, epoch) || !this.surface)
+      return { code: "Unsupported", message: "No notebook is available." };
+    if (this.guard.locked || isReadOnly(this.surface.document))
+      return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (!(redo ? this.surface.canRedo : this.surface.canUndo))
+      return { code: "Unsupported", message: "There is no history step." };
+    if (redo) this.surface.redo();
+    else this.surface.undo();
+    return null;
+  }
+
+  private publishPluginEvent(event: DocumentEvent): void {
+    if (this.pluginView !== null)
+      this.plugin.pluginDocumentEvents.publish(this.pluginView, this.pluginDocumentEpoch, event);
+  }
+
+  private publishPluginReload(): void {
+    if (this.pluginView === null) return;
+    const snapshot = this.pluginDocumentSnapshot(this.pluginView, this.pluginDocumentEpoch);
+    if (snapshot)
+      this.publishPluginEvent({
+        version: 1,
+        kind: "document.changed",
+        revision: snapshot.revision,
+        pages: snapshot.pages.map((page) => page.id),
+        cause: "reload",
+      });
+  }
+
+  private pluginDocumentChanged(
+    pages: readonly string[] | undefined,
+    cause: "edit" | "undo" | "redo",
+  ): void {
+    const view = this.pluginView;
+    const surface = this.surface;
+    if (view === null || !surface) return;
+    const before = this.pluginKnownPages;
+    const after = surface.document.pages;
+    this.pluginRevision += 1;
+    const revision = this.pluginRevision;
+    const handles = after.map(
+      (_, index) => this.pluginPageAt(view, this.pluginDocumentEpoch, index)!.id,
+    );
+    const changed = pages
+      ? after.flatMap((page, index) => (pages.includes(page.id) ? [handles[index]] : []))
+      : handles;
+    this.pluginKnownPages = [...after];
+    const events: DocumentEvent[] = [
+      { version: 1, kind: "document.changed", revision, pages: changed, cause },
+    ];
+    for (const [index, page] of before.entries()) {
+      const next = after.indexOf(page);
+      const id = this.pluginPageHandles.get(page)?.id;
+      if (!id) continue;
+      if (next < 0) events.push({ version: 1, kind: "page.removed", revision, page: id, index });
+      else if (next !== index)
+        events.push({
+          version: 1,
+          kind: "page.moved",
+          revision,
+          page: id,
+          index: next,
+          previousIndex: index,
+        });
+    }
+    for (const [index, page] of after.entries())
+      if (!before.includes(page))
+        events.push({ version: 1, kind: "page.added", revision, page: handles[index], index });
+    this.plugin.pluginDocumentEvents.publishMany(view, this.pluginDocumentEpoch, events);
   }
 
   pluginPageAt(view: string, epoch: number, index: number): PluginPageSnapshot | null {
@@ -1461,6 +1690,11 @@ export class InkView extends TextFileView {
     this.buildDom();
     this.mounted = true;
     this.pluginView = this.plugin.openPluginView(this);
+    this.pluginKnownPages = [...this.doc.pages];
+    this.pluginKnownPages.forEach((_, index) =>
+      this.pluginPageAt(this.pluginView!, this.pluginDocumentEpoch, index),
+    );
+    this.publishPluginReload();
     this.sidebar?.refreshPageActions();
     this.toolbar?.syncActive();
     this.mountPluginLayer();
@@ -3451,7 +3685,7 @@ export class InkView extends TextFileView {
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
         onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),
         onEditGraph: (pageId, graph) => this.editGraph(pageId, graph),
-        onChange: (pages) => {
+        onChange: (pages, cause = "edit") => {
           if (this.surface) {
             this.sidebar?.setDocument(this.surface.document);
             this.writingControls?.setScrollDirection(scrollDirectionOf(this.surface.document));
@@ -3463,7 +3697,27 @@ export class InkView extends TextFileView {
           this.scheduleAutoTranscription();
           this.scheduleDeviceReading();
           this.requestSaveOf(pages);
-          this.relinkMovedFiles();
+          const relinked = this.relinkMovedFiles(false);
+          this.pluginDocumentChanged(relinked ? undefined : pages, cause);
+        },
+        onSelectionChange: (pageId, selected) => {
+          const matches = pageId
+            ? (this.surface?.document.pages.flatMap((page, index) =>
+                page.id === pageId ? [index] : [],
+              ) ?? [])
+            : [];
+          const index = matches.length === 1 ? matches[0] : -1;
+          const page =
+            this.pluginView !== null && index >= 0
+              ? (this.pluginPageAt(this.pluginView, this.pluginDocumentEpoch, index)?.id ?? null)
+              : null;
+          this.publishPluginEvent({
+            version: 1,
+            kind: "selection.changed",
+            revision: this.pluginRevision,
+            page,
+            selected,
+          });
         },
         // The zoom or the screen changed: keep PDF pages as sharp as the ink.
         onStatus: () => this.matchPdfResolution(),
@@ -3500,6 +3754,16 @@ export class InkView extends TextFileView {
           this.sidebar?.setCurrentPage(index);
           this.scheduleLastPage();
           this.scheduleWordCheck();
+          const page =
+            this.pluginView !== null
+              ? this.pluginPageAt(this.pluginView, this.pluginDocumentEpoch, index)
+              : null;
+          this.publishPluginEvent({
+            version: 1,
+            kind: "page.active",
+            revision: this.pluginRevision,
+            page: page?.id ?? null,
+          });
         },
         onFlaggedWord: (index, strokeIds, at) => this.askAboutWord(index, strokeIds, at),
         onReadingPoint: (index, y) => this.sidebar?.setReadingPoint(index, y),

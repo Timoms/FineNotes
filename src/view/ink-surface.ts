@@ -607,7 +607,9 @@ export interface InkSurfaceCallbacks {
    * that can say (a stroke, an erase, a selection's edit); without it,
    * anything may have changed, anywhere.
    */
-  onChange: (pages?: readonly string[]) => void;
+  onChange: (pages?: readonly string[], cause?: "edit" | "undo" | "redo") => void;
+  /** A settled lasso or image selection, without exposing selected elements. */
+  onSelectionChange?: (pageId: string | null, selected: boolean) => void;
   /** Something the host may display changed (stroke count, zoom, current page). */
   onStatus?: () => void;
   /**
@@ -2546,7 +2548,7 @@ export class InkSurface {
    * the ids of the only pages changed, only where that is certain (the
    * host's save cache trusts it; see InkSurfaceCallbacks.onChange).
    */
-  private changed(pages?: readonly string[]): void {
+  private changed(pages?: readonly string[], cause: "edit" | "undo" | "redo" = "edit"): void {
     this.reportStatus();
     this.syncPageTabs();
     // Ink moved or went: the underlines and ribbons follow it.
@@ -2555,7 +2557,7 @@ export class InkSurface {
     this.syncSpaceHandles();
     // A comment added, resolved or removed (an undo too).
     this.syncCommentMarkers();
-    this.callbacks.onChange(pages);
+    this.callbacks.onChange(pages, cause);
   }
 
   /** After an edit to the ink: put the tiles right at once, then tell the host. */
@@ -7995,13 +7997,16 @@ export class InkSurface {
    * its resize and rotate handles), or the group frame for anything else.
    */
   private select(pageId: string, elements: ElementLists): void {
-    this.clearSelection();
-    this.deselectImage();
+    this.clearSelection(false);
+    this.deselectImage(false);
     const { strokes, textBoxes } = elements;
     const tables = elements.tables ?? [];
     const graphs = elements.graphs ?? [];
     const images = elements.images.filter((image) => image.locked !== true);
-    if (isEmptySelection({ strokes, images, textBoxes, tables, graphs })) return;
+    if (isEmptySelection({ strokes, images, textBoxes, tables, graphs })) {
+      this.callbacks.onSelectionChange?.(null, false);
+      return;
+    }
     if (this.toolState.tool === "select") this.selectionToolUsed = true;
     if (
       strokes.length === 0 &&
@@ -8028,6 +8033,7 @@ export class InkSurface {
       graphs: [...graphs],
     };
     this.syncSelectionOverlay();
+    this.callbacks.onSelectionChange?.(pageId, true);
   }
 
   /**
@@ -8045,7 +8051,7 @@ export class InkSurface {
   }
 
   /** Let go of the lasso selection, if any, and of the tap-and-hold bar. */
-  private clearSelection(): void {
+  private clearSelection(notify = true): void {
     this.cancelGroupDrag();
     const pressed = this.pressMenu !== null;
     this.pressMenu = null;
@@ -8056,6 +8062,7 @@ export class InkSurface {
     }
     this.selection = null;
     this.syncSelectionOverlay();
+    if (notify) this.callbacks.onSelectionChange?.(null, false);
   }
 
   /** Let go of everything: a lasso being drawn, and either kind of selection. */
@@ -11073,12 +11080,13 @@ export class InkSurface {
   }
 
   /** Let go of the selected image, if any; crop mode on it ends without a change. */
-  deselectImage(): void {
+  deselectImage(notify = true): void {
     this.endCrop(false);
     if (!this.imageSel) return;
     this.cancelImageDrag();
     this.imageSel = null;
     this.syncImageOverlay();
+    if (notify) this.callbacks.onSelectionChange?.(null, false);
   }
 
   /** The selected image and its page, or `null`. */
@@ -11125,11 +11133,12 @@ export class InkSurface {
     }
     // One selection at a time: a lasso selection gives way to the picture.
     this.endCrop(false);
-    this.clearSelection();
+    this.clearSelection(false);
     this.cancelImageDrag();
     this.imageSel = { pageId, image };
     if (this.toolState.tool === "select") this.selectionToolUsed = true;
     this.syncImageOverlay();
+    this.callbacks.onSelectionChange?.(pageId, true);
   }
 
   private copySmartClip(pageIndex: number, bounds: Bounds): void {
@@ -11418,7 +11427,7 @@ export class InkSurface {
     if (command.keepsReading) this.keepReading(place);
     this.renderAll();
     this.reportTextEditing();
-    this.changed();
+    this.changed(undefined, redo ? "redo" : "undo");
     this.revealChange(command);
     this.flashReadout(historyNotice(redo, command.label), READOUT_NOTICE_HOLD_MS);
   }
