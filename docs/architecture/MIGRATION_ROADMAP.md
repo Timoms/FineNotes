@@ -4,9 +4,10 @@
 
 The initial architecture pass was documentation-only. M0–M6 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
-The M7 document/event/edit API foundation is approved and implemented. The
-feature-group migrations in the M7 row below remain open; M8–M11 require
-separate approval. Manual device verification remains.
+The M7 document/event/edit API foundation is approved and implemented. M7
+feature workflows have progressed through the batches recorded below, while
+feature parity and physical-device gates remain open. M8–M11 require separate
+approval.
 A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -886,4 +887,37 @@ history controls now refresh after the typing-session baseline is updated.
 The focused regression covers both undo and redo button states. `npm test`
 passed 359 files (1 skipped), 5,982 tests (9 skipped); static checks, the
 84-test notebook compatibility set and an isolated production build passed.
-The corrected build still needs the desktop redo recheck.
+The corrected build passed the desktop redo recheck.
+
+### M7 desktop verification and remaining gates
+
+The corrected production build was tested only in the dedicated Development
+vault, using separate notebook copies. Desktop checks covered page duplicate,
+bookmark and delete with undo; cross-notebook move and undo; text undo and
+redo; table creation, cell editing and row insertion; image insertion and
+opacity; comments, tasks and links; graph creation and editing; and the scan
+preview, including loading an existing image, rotation and greyscale. The
+original notebook and the main verification copy have identical file hashes
+after undo. The transfer destination was re-encoded, but its decompressed
+notebook JSON and surrounding Markdown match the original.
+
+The final full suite passed 359 files (1 skipped) and 5,982 tests (9 skipped).
+Typecheck, lint, lint:review, format:check and `git diff --check` passed. The
+six-suite notebook compatibility set passed 84 tests. The isolated production
+build passed without deploying to the primary vault. Coverage passed its
+thresholds: 94.07% statements, 88.12% branches, 94.54% functions and 95.72%
+lines.
+
+M7 remains open: comprehensive feature parity and the physical-device gates,
+including touch/stylus, camera capture and comparable device performance,
+have not been verified. Core still owns the existing input, rendering, scanner
+processing, file operations, protection and history backends; legacy action
+fallbacks remain for rollback.
+
+The Development vault retains the `UI Test/M7 verification 2026-11-26` and
+`UI Test/M7 transfer destination 2026-11-26` notebook copies. Task-owned
+temporary build directories were retained: `/private/tmp/finenotes-m7-build.dEY9oVW1`,
+`/private/tmp/finenotes-m7-final.5LcroRSt`,
+`/private/tmp/finenotes-m7-verified.Kto002Ie`,
+`/private/tmp/finenotes-m7-ui.g7NkLhlg` and
+`/private/tmp/finenotes-m7-desktop.YgDfVgoZ`.
