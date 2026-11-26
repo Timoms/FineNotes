@@ -38,6 +38,7 @@ export interface MovePagesOptions {
   /** Why moving is not on offer here (only Copy is), or `null` when it is. */
   copyOnly: string | null;
   onChoose: (choice: MoveChoice) => void;
+  onClose?: () => void;
 }
 
 /** How many notebooks the list shows before "Keep typing to narrow it". */
@@ -255,5 +256,6 @@ export class MovePagesModal extends Modal {
     this.note = null;
     this.keyboard.end();
     this.contentEl.empty();
+    this.options.onClose?.();
   }
 }

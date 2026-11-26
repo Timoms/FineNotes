@@ -15,6 +15,7 @@ import { pageTabsPlugin } from "./page-tabs";
 import { pageContentsPlugin } from "./page-contents";
 import { pageClearingPlugin } from "./page-clearing";
 import { pageOrderPlugin } from "./page-order";
+import { pageTransferPlugin } from "./page-transfer";
 import { pageStructurePlugin } from "./page-structure";
 import { pageFurniturePlugin } from "./page-furniture";
 import { rulerPlugin } from "./ruler";
@@ -58,6 +59,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     pageTabsPlugin(),
     pageClearingPlugin(),
     pageOrderPlugin(),
+    pageTransferPlugin(),
     pageStructurePlugin(),
     pageFurniturePlugin(),
     rulerPlugin(),

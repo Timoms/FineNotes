@@ -47,6 +47,8 @@ function setup(pageCount = 4) {
   const view = Object.assign(Object.create(InkView.prototype) as object, {
     surface,
     plugin,
+    pluginRevision: 0,
+    pluginDocumentEpoch: 1,
     requestSave: saves,
     sidebar: { flush: vi.fn() },
   });
@@ -123,6 +125,30 @@ describe("moving pages to another notebook", () => {
       copy: false,
     });
     expect(plugin.sendPagesToNewNotebook).toHaveBeenCalledWith("Ideas", [page]);
+  });
+
+  it("rolls back a destination copy if the source changes during the write", async () => {
+    const { view, doc, surface, plugin, undone } = setup();
+    let finish!: (value: { path: string; title: string; undo: typeof undone }) => void;
+    plugin.sendPages.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const transfer = view.sendPages(surface, [doc.pages[1]], {
+      destination: {
+        kind: "notebook",
+        target: { path: "Maths.notebook.md", title: "Maths", mtime: 1 },
+      },
+      copy: false,
+    });
+    Object.assign(view, { pluginRevision: 1 });
+    finish({ path: "Maths.notebook.md", title: "Maths", undo: undone });
+    await transfer;
+    expect(undone).toHaveBeenCalledOnce();
+    expect(doc.pages).toHaveLength(4);
+    expect(plugin.rememberTransferTarget).not.toHaveBeenCalled();
   });
 });
 

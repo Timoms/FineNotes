@@ -126,6 +126,7 @@ export interface PageSidebarCallbacks {
   onMovePages?: (indexes: number[], gap: number) => void;
   /** An action from the overview's selection bar, on `indexes` in page order. */
   onSelectionAction?: (action: SelectionAction, indexes: number[], anchor: HTMLElement) => void;
+  selectionActionAvailable?: (action: SelectionAction) => boolean;
   /** The overview opened or closed. */
   onOverviewChange?: (open: boolean) => void;
   /** The notebook view as it is on screen, for the overview to fly the page being read into its place. */
@@ -1492,6 +1493,7 @@ export class PageSidebar {
   private selectionAction(action: SelectionAction, anchor: HTMLElement): void {
     const indexes = this.selectedIndexes();
     if (indexes.length === 0) return;
+    if (this.callbacks.selectionActionAvailable?.(action) === false) return;
     if (action === "delete" && indexes.length >= (this.doc?.pages.length ?? 0)) return;
     this.callbacks.onSelectionAction?.(action, indexes, anchor);
   }
@@ -1519,6 +1521,7 @@ export class PageSidebar {
       item
         .setTitle("To another notebook…")
         .setIcon("folder-input")
+        .setDisabled(this.callbacks.selectionActionAvailable?.("move-to") === false)
         .onClick(() => this.selectionAction("move-to", anchor)),
     );
     menu.showAtMouseEvent(event);
@@ -1593,6 +1596,10 @@ export class PageSidebar {
       const icon = bookmark.querySelector<HTMLElement>(".finenotes-x-pagesidebar-selectbar-icon");
       if (icon) setIcon(icon, marked ? "bookmark-minus" : "bookmark");
     }
+  }
+
+  refreshSelectionActions(): void {
+    this.syncChrome();
   }
 
   private showMenu(index: number, anchor: HTMLElement): void {

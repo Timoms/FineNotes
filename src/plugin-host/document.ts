@@ -17,6 +17,12 @@ import type { PluginSession } from "./host";
 export interface DocumentPorts {
   snapshot?(view: ViewHandle, epoch: number): DocumentSnapshot | null;
   inspectPage?(view: ViewHandle, epoch: number, page: PageHandle): PageInspection | null;
+  choosePageTransfer?(
+    view: ViewHandle,
+    epoch: number,
+    pages: readonly PageHandle[],
+    onClose: () => void,
+  ): Disposable | { code: "InvalidInput" | "Unsupported"; message: string };
   commit?(
     view: ViewHandle,
     epoch: number,
@@ -147,6 +153,30 @@ export function documentProvider(
           sections: details.sections.map((section) => ({ ...section })),
           textBoxes: details.textBoxes.map((box) => ({ ...box })),
         };
+      },
+      choosePageTransfer: (view, pages) => {
+        checkView(view);
+        if (
+          !Array.isArray(pages) ||
+          pages.length === 0 ||
+          pages.length > 1000 ||
+          pages.some((id) => typeof id !== "string" || !id) ||
+          new Set(pages).size !== pages.length
+        )
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page selection");
+        if (!ports.choosePageTransfer)
+          throw new PluginHostError(
+            "Unsupported",
+            session.pluginId,
+            "Page transfer is unavailable",
+          );
+        let owned: Disposable | null = null;
+        const result = ports.choosePageTransfer(view.id, view.documentEpoch, pages, () =>
+          owned?.dispose(),
+        );
+        if ("code" in result)
+          throw new PluginHostError(result.code, session.pluginId, result.message);
+        owned = view.resources.add(result);
       },
       commit: (view, request) => {
         checkView(view);

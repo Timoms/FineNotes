@@ -185,6 +185,7 @@ import { textProvider } from "./plugin-host/text";
 import { assistanceProvider, pickerProvider } from "./plugin-host/pickers";
 import { MATH_SYMBOL_GROUPS } from "./model/math-symbols";
 import { PageActionRegistry } from "./plugin-host/page-actions";
+import { PageSelectionRegistry } from "./plugin-host/page-selection";
 import { NotebookFurnitureRegistry, ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { CompanionPaletteRegistry } from "./plugin-host/companion";
 import { CalculatorEditorRegistry, calculatorProvider } from "./plugin-host/calculator";
@@ -323,6 +324,10 @@ export default class GoodObsidianPlugin extends Plugin {
     (view, epoch, index, section) =>
       this.pluginViews.get(view)?.pluginSectionAt(view, epoch, index, section) ?? null,
     (options) => this.openPluginOptions(options),
+  );
+  readonly pluginPageSelection = new PageSelectionRegistry(
+    (view, epoch, index) => this.pluginViews.get(view)?.pluginPageAt(view, epoch, index) ?? null,
+    (message) => new Notice(message),
   );
   private readonly openPluginOptions: ToolPorts["openOptions"] = (options) => {
     const view = this.pluginViews.get(options.view);
@@ -689,6 +694,8 @@ export default class GoodObsidianPlugin extends Plugin {
             this.pluginViews.get(view)?.pluginDocumentSnapshot(view, epoch) ?? null,
           inspectPage: (view, epoch, page) =>
             this.pluginViews.get(view)?.inspectPluginPage(view, epoch, page) ?? null,
+          choosePageTransfer: (view, epoch, pages, onClose) =>
+            requireView(view).choosePluginPageTransfer(view, epoch, pages, onClose),
           commit: (view, epoch, request) =>
             requireView(view).commitPluginDocument(view, epoch, request),
           undo: (view, epoch) => requireView(view).undoPluginDocument(view, epoch, false),
@@ -861,6 +868,7 @@ export default class GoodObsidianPlugin extends Plugin {
           tools: this.pluginTools,
           openOptions: this.openPluginOptions,
           pageActions: this.pluginPageActions,
+          pageSelection: this.pluginPageSelection,
           companion: this.pluginCompanion,
           floatingWindows: (request) => requireView(request.view).openPluginWindow(request),
         }),

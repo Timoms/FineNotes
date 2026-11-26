@@ -584,6 +584,16 @@ export interface SectionActionContribution {
   run(view: ViewContext, page: PageSnapshot, section: SectionSnapshot): void | Promise<void>;
 }
 
+/** An existing sidebar selection-bar action, owned by one plugin. */
+export type PageSelectionSlot =
+  "move-start" | "move-end" | "move-to" | "duplicate" | "bookmark" | "delete";
+
+export interface PageSelectionActionContribution {
+  id: ContributionId;
+  slot: PageSelectionSlot;
+  run(view: ViewContext, pages: readonly PageSnapshot[]): void | Promise<void>;
+}
+
 export interface UiService {
   /** Fill the notebook settings' existing header and page-number section. */
   notebookFurniture(controls: (view: ViewContext) => readonly Control[]): Disposable;
@@ -598,6 +608,8 @@ export interface UiService {
   toolbar(item: ToolbarContribution): Disposable;
   /** Contribute an action to the sidebar's page menu. */
   pageAction(item: PageActionContribution): Disposable;
+  /** Own an action in the existing multi-page selection bar. */
+  pageSelectionAction(item: PageSelectionActionContribution): Disposable;
   /** Contribute an action to a contents heading's menu. */
   sectionAction(item: SectionActionContribution): Disposable;
   /** Prompt for a page or section title with the host's contents dialog. */
@@ -910,6 +922,8 @@ export interface DocumentService {
   setSectionTitle(view: ViewContext, page: PageHandle, section: string, title: string | null): void;
   /** Copy a link to this page, including its current position. */
   copyPageLink(view: ViewContext, page: PageHandle): void;
+  /** Host-controlled transfer picker and cross-notebook copy/move. */
+  choosePageTransfer(view: ViewContext, pages: readonly PageHandle[]): void;
 }
 
 export type SelectionMode = "freehand" | "rect" | "lines" | "single";

@@ -639,6 +639,7 @@ export class InkView extends TextFileView {
   private unwatchCompanionPalettes: (() => void) | null = null;
   private readonly pluginOptionsUpdates = new Map<string, () => void>();
   private unwatchPluginPageActions: (() => void) | null = null;
+  private unwatchPluginPageSelection: Disposable | null = null;
   /** The wait before the page in view is checked for misread words. */
   private wordCheckTimer = 0;
   private calculationTimer = 0;
@@ -1174,6 +1175,22 @@ export class InkView extends TextFileView {
         color: box.color,
       })),
     };
+  }
+
+  choosePluginPageTransfer(
+    view: string,
+    epoch: number,
+    ids: readonly string[],
+    onClose: () => void,
+  ): Disposable | { code: "InvalidInput" | "Unsupported"; message: string } {
+    if (!this.pluginDocumentSnapshot(view, epoch))
+      return { code: "InvalidInput", message: "The notebook has moved on." };
+    const indexes = ids.map((id) => this.pluginPageIndex(view, epoch, id));
+    if (indexes.some((index) => index < 0))
+      return { code: "InvalidInput", message: "A selected page no longer exists." };
+    const modal = this.chooseNotebookFor(indexes, onClose);
+    if (!modal) return { code: "Unsupported", message: "Page transfer is unavailable now." };
+    return { dispose: () => modal.close() };
   }
 
   commitPluginDocument(
@@ -1737,6 +1754,9 @@ export class InkView extends TextFileView {
     this.unwatchPluginPageActions = this.plugin.pluginPageActions.subscribe(() =>
       this.sidebar?.refreshPageActions(),
     );
+    this.unwatchPluginPageSelection = this.plugin.pluginPageSelection.subscribe(() =>
+      this.sidebar?.refreshSelectionActions(),
+    );
     this.unwatchCompanionPalettes = this.plugin.pluginCompanion.subscribe(() =>
       this.companion?.palettesChanged(),
     );
@@ -1823,6 +1843,8 @@ export class InkView extends TextFileView {
     this.unwatchPluginToolbar = null;
     this.unwatchPluginPageActions?.();
     this.unwatchPluginPageActions = null;
+    this.unwatchPluginPageSelection?.dispose();
+    this.unwatchPluginPageSelection = null;
     this.unwatchCompanionPalettes?.();
     this.unwatchCompanionPalettes = null;
     this.pluginLayer?.destroy();
@@ -3677,6 +3699,8 @@ export class InkView extends TextFileView {
         canEdit: () => !this.isProtected(),
         onMovePages: (indexes, gap) => this.movePages(indexes, gap),
         onSelectionAction: (action, indexes) => this.selectionAction(action, indexes),
+        selectionActionAvailable: (slot) =>
+          slot !== "move-to" || this.plugin.pluginPageSelection.has("move-to"),
         // The options pill floats over the page, which the overview covers.
         pageSnapshot: () => this.surface?.snapshotPage() ?? null,
         onOverviewChange: (open) => {
@@ -5171,26 +5195,44 @@ export class InkView extends TextFileView {
   }
 
   /** Ask where the pages at `indexes` should go: another notebook (FineNotes#33). */
-  private chooseNotebookFor(indexes: readonly number[]): void {
+  private chooseNotebookFor(
+    indexes: readonly number[],
+    onClose?: () => void,
+  ): MovePagesModal | null {
     const surface = this.surface;
     const file = this.file;
-    if (!surface || !file || this.isDamaged()) return;
+    if (!surface || !file || this.isDamaged()) return null;
     const pages = this.pagesAt(indexes);
-    if (pages.length === 0) return;
+    if (pages.length === 0) return null;
+    const revision = this.pluginRevision;
+    const epoch = this.pluginDocumentEpoch;
     let copyOnly: string | null = null;
     if (isReadOnly(surface.document)) {
       copyOnly = "This notebook is read-only, so its pages can be copied but not moved.";
     } else if (pages.length >= surface.document.pages.length) {
       copyOnly = "These are all the pages here, so they can be copied but not moved.";
     }
-    new MovePagesModal(this.app, {
+    const modal = new MovePagesModal(this.app, {
       count: pages.length,
       targets: this.plugin.transferTargets(),
       recent: this.plugin.recentTransferTargets(),
       exclude: file.path,
       copyOnly,
-      onChoose: (choice) => void this.sendPages(surface, pages, choice),
-    }).open();
+      onChoose: (choice) => {
+        if (
+          this.surface !== surface ||
+          this.pluginDocumentEpoch !== epoch ||
+          this.pluginRevision !== revision
+        ) {
+          new Notice("FineNotes: the selected pages changed. Choose them again.");
+          return;
+        }
+        void this.sendPages(surface, pages, choice);
+      },
+      onClose,
+    });
+    modal.open();
+    return modal;
   }
 
   /**
@@ -5204,6 +5246,8 @@ export class InkView extends TextFileView {
     { destination, copy }: MoveChoice,
   ): Promise<void> {
     if (this.surface !== surface) return;
+    const revision = this.pluginRevision;
+    const epoch = this.pluginDocumentEpoch;
     const here = pages.filter((page) => surface.document.pages.includes(page));
     if (here.length === 0) return;
     const receipt: TransferReceipt | string =
@@ -5212,6 +5256,22 @@ export class InkView extends TextFileView {
         : await this.plugin.sendPages(destination.target.path, here);
     if (typeof receipt === "string") {
       new Notice(`FineNotes: ${receipt}`, 8000);
+      return;
+    }
+    if (
+      this.surface !== surface ||
+      this.pluginDocumentEpoch !== epoch ||
+      this.pluginRevision !== revision
+    ) {
+      try {
+        await receipt.undo();
+      } catch (error) {
+        new Notice(
+          `FineNotes: the source changed; the destination copy could not be rolled back — ${errorMessage(error)}`,
+          8000,
+        );
+      }
+      new Notice("FineNotes: the source changed during transfer. Choose the pages again.");
       return;
     }
     this.plugin.rememberTransferTarget(receipt.path);
@@ -5307,10 +5367,11 @@ export class InkView extends TextFileView {
       this.exportPdf(indexes);
       return;
     }
-    if (action === "move-to") {
-      this.chooseNotebookFor(indexes);
+    if (
+      this.plugin.pluginPageSelection.run(action, this.pluginView, indexes) ||
+      action === "move-to"
+    )
       return;
-    }
     const surface = this.surface;
     if (!surface || this.isProtected()) return;
     const pages = this.pagesAt(indexes);

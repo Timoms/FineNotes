@@ -30,6 +30,7 @@ import type { CompanionPaletteRegistry } from "./companion";
 import type { FloatingPlace } from "../sdk/calculator";
 import type { PluginSession } from "./host";
 import type { PageActionRegistry } from "./page-actions";
+import type { PageSelectionRegistry } from "./page-selection";
 import type { ToolPorts, ToolRegistry } from "./tools";
 
 /** A plugin toolbar item, as the toolbar sees it. */
@@ -219,6 +220,7 @@ export interface UiPorts {
   /** Host presentation shared by plugin toolbar menus and tool options. */
   openOptions?: ToolPorts["openOptions"];
   pageActions?: PageActionRegistry;
+  pageSelection?: PageSelectionRegistry;
   /** The radial pen menu's palettes; without it `companionPalette` is refused. */
   companion?: CompanionPaletteRegistry;
   /** Windows floating over a notebook view; without it `floatingWindow` is refused. */
@@ -250,6 +252,15 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
           "This FineNotes has no page actions",
         );
       return ports.pageActions.register(session, item);
+    },
+    pageSelectionAction: (item) => {
+      if (!ports.pageSelection)
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "Page selection actions are unavailable",
+        );
+      return ports.pageSelection.register(session, item);
     },
     sectionAction: (item) => {
       if (!ports.pageActions)
