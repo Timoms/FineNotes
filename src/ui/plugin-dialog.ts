@@ -421,9 +421,18 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
     }
     case "text": {
       const value = guard(control.read)() ?? "";
-      new Setting(parent)
-        .setName(control.label)
-        .addText((text) => text.setValue(value).onChange((next) => guard(control.change)(next)));
+      const setting = new Setting(parent).setName(control.label);
+      if (control.hint) setting.setDesc(control.hint);
+      setting.addText((text) => {
+        text.setValue(value);
+        if (control.placeholder) text.setPlaceholder(control.placeholder);
+        if (control.commit === "change")
+          text.inputEl.addEventListener(
+            "change",
+            () => void guard(control.change)(text.getValue()),
+          );
+        else text.onChange((next) => guard(control.change)(next));
+      });
       return;
     }
     case "color": {
@@ -449,7 +458,9 @@ function renderControl(parent: HTMLElement, control: Control, context: RenderCon
         select.addEventListener("change", () => void guard(control.change)(select.value));
         return;
       }
-      new Setting(parent).setName(control.label).addDropdown((dropdown) => {
+      const setting = new Setting(parent).setName(control.label);
+      if (control.hint) setting.setDesc(control.hint);
+      setting.addDropdown((dropdown) => {
         for (const choice of control.choices) dropdown.addOption(choice.id, choice.label);
         dropdown.setValue(value).onChange((next) => guard(control.change)(next));
       });

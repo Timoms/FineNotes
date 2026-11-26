@@ -171,8 +171,46 @@ export interface HostFloatingWindow extends Disposable {
   raise(): void;
 }
 
+/** One plugin-owned furniture section in the host's existing notebook settings dialog. */
+export class NotebookFurnitureRegistry {
+  private owner: {
+    session: PluginSession;
+    controls: (view: ViewContext) => readonly Control[];
+  } | null = null;
+
+  register(
+    session: PluginSession,
+    controls: (view: ViewContext) => readonly Control[],
+  ): Disposable {
+    return session.contribute(() => {
+      if (this.owner)
+        throw new PluginHostError(
+          "DuplicateContribution",
+          session.pluginId,
+          "Notebook furniture controls already registered",
+        );
+      const owner = { session, controls };
+      this.owner = owner;
+      return {
+        dispose: () => {
+          if (this.owner === owner) this.owner = null;
+        },
+      };
+    });
+  }
+
+  forView(view: ViewHandle | null): { controls: readonly Control[]; guard: GuardedCall } | null {
+    const owner = this.owner;
+    const context = view && owner?.session.viewContext(view);
+    if (!owner || !context) return null;
+    const controls = owner.session.guard(owner.controls)(context);
+    return controls ? { controls, guard: owner.session.guard } : null;
+  }
+}
+
 export interface UiPorts {
   toolbar: ToolbarRegistry;
+  notebookFurniture?: NotebookFurnitureRegistry;
   commands: CommandRegistry;
   dialogs: DialogPort;
   notice: (message: string) => void;
@@ -190,6 +228,15 @@ export interface UiPorts {
 /** The `ui` capability provider, for the plugin host. */
 export function uiProvider(ports: UiPorts): (session: PluginSession) => UiService {
   return (session) => ({
+    notebookFurniture: (controls) => {
+      if (!ports.notebookFurniture)
+        throw new PluginHostError(
+          "Unsupported",
+          session.pluginId,
+          "Notebook settings are unavailable",
+        );
+      return ports.notebookFurniture.register(session, controls);
+    },
     openToolbarMenu: (view, id, title, controls) => {
       checkContributionId(session.pluginId, id);
       return openOwnedOptions(ports, session, view, id, title, controls);

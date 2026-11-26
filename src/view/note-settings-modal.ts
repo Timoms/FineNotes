@@ -18,11 +18,14 @@
  * The text fields follow the iPad keyboard (`DialogKeyboard`).
  */
 
-import { type App, type EventRef, Modal, Notice, Setting, setIcon } from "obsidian";
+import { type App, Component, type EventRef, Modal, Notice, Setting, setIcon } from "obsidian";
 import type { ScrollDirection } from "../model/document";
 import type { NotebookFurniture } from "../model/furniture";
 import { formatFileSize } from "../model/notebook-info";
 import { DialogKeyboard } from "./dialog-keyboard";
+import { renderControls } from "../ui/plugin-dialog";
+import type { Control } from "../sdk";
+import type { GuardedCall } from "../plugin-host/ui";
 import { errorMessage } from "../util/errors";
 
 /** What the summary card shows. */
@@ -49,6 +52,7 @@ export interface NoteSettingsHost {
   /** The notebook's header and page numbers, and setting them. */
   furniture?: () => NotebookFurniture;
   setFurniture?: (furniture: NotebookFurniture | undefined) => void;
+  furnitureControls?: () => { controls: readonly Control[]; guard: GuardedCall } | null;
   /** Whether the notebook is read-only, and setting it. */
   readOnly: () => boolean;
   setReadOnly: (on: boolean) => void;
@@ -73,6 +77,7 @@ const COVER_WIDTH = 96;
 export class NoteSettingsModal extends Modal {
   /** Keeps the field being typed in above the keyboard. */
   private readonly keyboard: DialogKeyboard;
+  private readonly controlOwner = new Component();
   /** The name and folder the summary card was drawn with. */
   private shown: { name: string; folder: string } | undefined;
   private renameRef: EventRef | undefined;
@@ -86,6 +91,7 @@ export class NoteSettingsModal extends Modal {
   }
 
   override onOpen(): void {
+    this.controlOwner.load();
     this.modalEl.addClass("finenotes-x-note-settings", "finenotes-x-dialog");
     this.titleEl.setText(this.host.single ? "Page settings" : "Notebook settings");
     this.render();
@@ -103,6 +109,7 @@ export class NoteSettingsModal extends Modal {
     if (this.renameRef) this.app.vault.offref(this.renameRef);
     this.renameRef = undefined;
     this.keyboard.end();
+    this.controlOwner.unload();
     this.contentEl.empty();
   }
 
@@ -228,6 +235,18 @@ export class NoteSettingsModal extends Modal {
 
   /** Page numbers and a header, printed on every page but the cover. */
   private renderFurniture(group: HTMLElement): void {
+    const plugin = this.host.furnitureControls?.();
+    if (plugin) {
+      renderControls(group, plugin.controls, {
+        app: this.app,
+        owner: this.controlOwner,
+        guard: plugin.guard,
+      });
+      const field = group.querySelector("input");
+      const row = field?.closest(".setting-item");
+      if (field && row instanceof HTMLElement) this.keyboard.watch(field, row);
+      return;
+    }
     const get = this.host.furniture;
     const set = this.host.setFurniture;
     if (!get || !set) return;

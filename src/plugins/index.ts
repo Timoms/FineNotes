@@ -16,6 +16,7 @@ import { pageContentsPlugin } from "./page-contents";
 import { pageClearingPlugin } from "./page-clearing";
 import { pageOrderPlugin } from "./page-order";
 import { pageStructurePlugin } from "./page-structure";
+import { pageFurniturePlugin } from "./page-furniture";
 import { rulerPlugin } from "./ruler";
 import { selectionPlugin } from "./selection";
 import { laserPlugin } from "./laser";
@@ -58,6 +59,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     pageClearingPlugin(),
     pageOrderPlugin(),
     pageStructurePlugin(),
+    pageFurniturePlugin(),
     rulerPlugin(),
     selectionPlugin(),
     laserPlugin(),

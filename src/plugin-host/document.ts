@@ -4,6 +4,15 @@ import type { PluginSession } from "./host";
 
 export interface DocumentPorts {
   currentPage(view: ViewHandle, epoch: number): PageSnapshot | null;
+  furniture?(
+    view: ViewHandle,
+    epoch: number,
+  ): { header?: string; numbers?: "center" | "right" } | null;
+  setFurniture?(
+    view: ViewHandle,
+    epoch: number,
+    value: { header?: string; numbers?: "center" | "right" },
+  ): boolean;
   setPageBookmark(
     view: ViewHandle,
     epoch: number,
@@ -72,6 +81,39 @@ export function documentProvider(
       }
     };
     return {
+      furniture: (view) => {
+        checkView(view);
+        const value = ports.furniture?.(view.id, view.documentEpoch);
+        if (!value)
+          throw new PluginHostError(
+            "Unsupported",
+            session.pluginId,
+            "No notebook furniture in this view",
+          );
+        return { ...value };
+      },
+      setFurniture: (view, value) => {
+        checkView(view);
+        if (
+          !value ||
+          typeof value !== "object" ||
+          (value.header !== undefined && typeof value.header !== "string") ||
+          (value.numbers !== undefined && value.numbers !== "center" && value.numbers !== "right")
+        )
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid notebook furniture");
+        if (!ports.setFurniture)
+          throw new PluginHostError(
+            "Unsupported",
+            session.pluginId,
+            "Notebook furniture cannot be edited",
+          );
+        if (!ports.setFurniture(view.id, view.documentEpoch, { ...value }))
+          throw new PluginHostError(
+            "Unsupported",
+            session.pluginId,
+            "Notebook furniture cannot be edited now",
+          );
+      },
       currentPage: (view) => {
         checkView(view);
         const page = ports.currentPage(view.id, view.documentEpoch);

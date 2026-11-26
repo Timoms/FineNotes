@@ -3819,11 +3819,9 @@ export class InkView extends TextFileView {
       setScrollDirection: (direction) => apply(new SetScrollDirection(direction)),
       openPluginSettings: () => this.plugin.openSettingsTab(),
       update: this.plugin.updates.available,
-      furniture: () => ({ ...this.doc.furniture }),
-      setFurniture: (furniture) => {
-        apply(new SetFurniture(furniture));
-        this.sidebar?.setDocument(this.doc);
-      },
+      furniture: () => this.readPluginFurniture(),
+      setFurniture: (furniture) => this.setPluginFurniture(furniture ?? {}),
+      furnitureControls: () => this.plugin.pluginFurniture.forView(this.pluginView),
       readOnly: () => isReadOnly(this.surface?.document ?? this.doc),
       setReadOnly: (on) => apply(new SetReadOnly(on)),
       info: () => this.notebookInfo(),
@@ -3843,6 +3841,17 @@ export class InkView extends TextFileView {
         return true;
       },
     }).open();
+  }
+
+  readPluginFurniture(): { header?: string; numbers?: "center" | "right" } {
+    return { ...this.doc.furniture };
+  }
+
+  setPluginFurniture(furniture: { header?: string; numbers?: "center" | "right" }): boolean {
+    if (!this.surface || this.isDamaged()) return false;
+    this.surface.applyCommand(new SetFurniture(furniture));
+    this.sidebar?.setDocument(this.doc);
+    return true;
   }
 
   /** What the gear's Notebook section shows. */

@@ -8,6 +8,11 @@
 
 type ElInfo = string | { cls?: string; text?: string; href?: string; type?: string };
 
+export class Component {
+  load(): void {}
+  unload(): void {}
+}
+
 export class FakeEl {
   readonly tag: string;
   readonly classes = new Set<string>();

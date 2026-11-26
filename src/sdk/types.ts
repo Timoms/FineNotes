@@ -215,6 +215,9 @@ export type Control =
       label: string;
       read: () => string;
       change: (value: string) => void | Promise<void>;
+      hint?: string;
+      placeholder?: string;
+      commit?: "input" | "change";
     }
   | {
       kind: "choice-cards";
@@ -398,6 +401,7 @@ export type Control =
       choices: readonly { id: string; label: string }[];
       read: () => string;
       change: (value: string) => void | Promise<void>;
+      hint?: string;
       /** Compact toolbar row instead of an Obsidian settings row. */
       compact?: boolean;
       ariaLabel?: string;
@@ -581,6 +585,8 @@ export interface SectionActionContribution {
 }
 
 export interface UiService {
+  /** Fill the notebook settings' existing header and page-number section. */
+  notebookFurniture(controls: (view: ViewContext) => readonly Control[]): Disposable;
   /** Show owned controls at the currently invoking toolbar/control anchor. */
   openToolbarMenu(
     view: ViewContext,
@@ -789,6 +795,10 @@ export interface SectionSnapshot {
 }
 
 export interface DocumentService {
+  /** Existing notebook header and page numbers remain ink metadata. */
+  furniture(view: ViewContext): { header?: string; numbers?: "center" | "right" };
+  /** One host-owned notebook undo step. */
+  setFurniture(view: ViewContext, value: { header?: string; numbers?: "center" | "right" }): void;
   /** The current page, or null if none is available. */
   currentPage(view: ViewContext): PageSnapshot | null;
   /** Set a bookmark as one undoable edit; throws when the page cannot be edited. */

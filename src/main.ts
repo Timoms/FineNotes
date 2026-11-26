@@ -185,7 +185,7 @@ import { textProvider } from "./plugin-host/text";
 import { assistanceProvider, pickerProvider } from "./plugin-host/pickers";
 import { MATH_SYMBOL_GROUPS } from "./model/math-symbols";
 import { PageActionRegistry } from "./plugin-host/page-actions";
-import { ToolbarRegistry, uiProvider } from "./plugin-host/ui";
+import { NotebookFurnitureRegistry, ToolbarRegistry, uiProvider } from "./plugin-host/ui";
 import { CompanionPaletteRegistry } from "./plugin-host/companion";
 import { CalculatorEditorRegistry, calculatorProvider } from "./plugin-host/calculator";
 import { drawMath } from "./view/math-box";
@@ -278,6 +278,7 @@ export default class GoodObsidianPlugin extends Plugin {
   pluginHost: PluginHost | null = null;
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
   readonly pluginToolbar = new ToolbarRegistry();
+  readonly pluginFurniture = new NotebookFurnitureRegistry();
   /** The radial pen menu's sticker and sticky-note palettes, filled by SDK plugins. */
   readonly pluginCompanion = new CompanionPaletteRegistry();
   /** The calculator plugin, which Edit graph and the graph window open the calculator through. */
@@ -685,6 +686,8 @@ export default class GoodObsidianPlugin extends Plugin {
         document: documentProvider({
           currentPage: (view, epoch) =>
             this.pluginViews.get(view)?.currentPluginPage(view, epoch) ?? null,
+          furniture: (view) => this.pluginViews.get(view)?.readPluginFurniture() ?? null,
+          setFurniture: (view, _epoch, value) => requireView(view).setPluginFurniture(value),
           setPageBookmark: (view, epoch, page, bookmarked) => {
             const notebook = this.pluginViews.get(view);
             return notebook
@@ -840,6 +843,7 @@ export default class GoodObsidianPlugin extends Plugin {
         }),
         ui: uiProvider({
           toolbar: this.pluginToolbar,
+          notebookFurniture: this.pluginFurniture,
           commands: this.pluginCommands,
           dialogs: obsidianDialogs(this.app, this),
           notice: (message) => new Notice(message),

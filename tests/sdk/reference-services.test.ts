@@ -8,7 +8,12 @@ import { PageActionRegistry } from "../../src/plugin-host/page-actions";
 import { cleanPrimitives, LayerRegistry, MAX_PRIMITIVES } from "../../src/plugin-host/layers";
 import { MAX_VALUE_BYTES, pluginDataOf, storageProvider } from "../../src/plugin-host/storage";
 import { checkSettings, ToolRegistry, type ToolPorts } from "../../src/plugin-host/tools";
-import { ToolbarRegistry, uiProvider, type DialogPort } from "../../src/plugin-host/ui";
+import {
+  NotebookFurnitureRegistry,
+  ToolbarRegistry,
+  uiProvider,
+  type DialogPort,
+} from "../../src/plugin-host/ui";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "../../src/plugins";
 import { pageBookmarksPlugin } from "../../src/plugins/page-bookmarks";
 import { pageLinksPlugin } from "../../src/plugins/page-links";
@@ -16,6 +21,7 @@ import { pageTabsPlugin } from "../../src/plugins/page-tabs";
 import { pageClearingPlugin } from "../../src/plugins/page-clearing";
 import { pageOrderPlugin } from "../../src/plugins/page-order";
 import { pageStructurePlugin } from "../../src/plugins/page-structure";
+import { pageFurniturePlugin } from "../../src/plugins/page-furniture";
 import { pageContentsPlugin } from "../../src/plugins/page-contents";
 import {
   DEFAULT_PRESETS,
@@ -97,6 +103,8 @@ function harness(
   let activeView: string | null = null;
   const commands = new CommandRegistry(port, () => activeView);
   const toolbar = new ToolbarRegistry();
+  const notebookFurniture = new NotebookFurnitureRegistry();
+  const furniture = new Map<string, { header?: string; numbers?: "center" | "right" }>();
   const dialogs: { title: string; controls: readonly Control[]; disposed: boolean }[] = [];
   const contentsPrompts: {
     index: number;
@@ -164,6 +172,11 @@ function harness(
       commands: commands.provider,
       document: documentProvider({
         currentPage: (view) => pages.get(view) ?? null,
+        furniture: (view) => furniture.get(view) ?? {},
+        setFurniture: (view, _epoch, value) => {
+          furniture.set(view, value);
+          return true;
+        },
         setPageBookmark: (view, _epoch, id, bookmarked) => {
           const failure = bookmarkFailures.get(view);
           if (failure) return failure;
@@ -247,6 +260,7 @@ function harness(
       }),
       ui: uiProvider({
         toolbar,
+        notebookFurniture,
         commands,
         dialogs: dialogPort,
         notice: (message) => notices.push(message),
@@ -276,6 +290,8 @@ function harness(
     writes,
     palette,
     toolbar,
+    notebookFurniture,
+    furniture,
     dialogs,
     contentsPrompts,
     pens,
@@ -1404,6 +1420,26 @@ describe("overlays and decorations", () => {
     expect(h.host.liveResourceCount()).toBe(0);
   });
 
+  it("fails an opted-in export when a decoration cannot be built", async () => {
+    const h = harness([
+      layerPlugin("broken-export", (context, view) => {
+        context.service("decorations").add(view, {
+          targets: ["export"],
+          paint: () => {
+            throw new Error("paint failed");
+          },
+        });
+      }),
+    ]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    expect(() => h.layers.pagePrimitives("v1", PAGE, "export")).toThrowError(
+      expect.objectContaining({ code: "ProviderFailure" }),
+    );
+    await settle();
+    expect(h.host.status("broken-export")?.state).toBe("failed");
+  });
+
   it("offers a press to the topmost overlay first, and guards its move and end", async () => {
     const calls: string[] = [];
     const h = harness([
@@ -1505,6 +1541,28 @@ describe("overlays and decorations", () => {
   });
 });
 
+describe("notebook furniture UI", () => {
+  it("edits the existing notebook metadata through the public document service", async () => {
+    const h = harness([pageFurniturePlugin()]);
+    await h.host.start();
+    h.host.openView("v1", "doc");
+    const mounted = h.notebookFurniture.forView("v1");
+    expect(mounted?.controls.map((control) => ("label" in control ? control.label : null))).toEqual(
+      ["Page numbers", "Header"],
+    );
+    const numbers = mounted?.controls[0];
+    const header = mounted?.controls[1];
+    if (numbers?.kind !== "select" || header?.kind !== "text") throw new Error("missing controls");
+    numbers.change("center");
+    header.change("{title} · {page}");
+    expect(h.furniture.get("v1")).toEqual({ numbers: "center", header: "{title} · {page}" });
+    expect(header.commit).toBe("change");
+    await h.host.disable("page-furniture");
+    expect(h.notebookFurniture.forView("v1")).toBeNull();
+    expect(h.furniture.get("v1")?.header).toBe("{title} · {page}");
+  });
+});
+
 describe("reference plugins", () => {
   it("are bundled, and listed as the reference set", () => {
     const ids = bundledPlugins({ releaseNotes: () => "" }).map(
@@ -1519,6 +1577,7 @@ describe("reference plugins", () => {
       "page-clearing",
       "page-order",
       "page-structure",
+      "page-furniture",
       "ruler",
       "selection",
       "laser",
@@ -1721,6 +1780,7 @@ describe("reference plugins", () => {
       expect(h.layers.pagePrimitives("v1", PAGE)).toMatchObject([{ kind: "text", text: "DRAFT" }]);
       expect(h.layers.pagePrimitives("v1", PAGE, "thumbnail")).toMatchObject([{ text: "DRAFT" }]);
       expect(h.layers.pagePrimitives("v1", PAGE, "export")).toEqual([]);
+      expect(h.layers.pagePrimitives("v1", PAGE, "print")).toEqual([]);
       let repaints = 0;
       h.layers.subscribe("v1", () => repaints++);
       h.toolbar.get("reference-watermark/button")?.run("v1");
@@ -1745,6 +1805,7 @@ describe("reference plugins", () => {
       exportControl.change(true);
       await settle();
       expect(h.layers.pagePrimitives("v1", PAGE, "export")).toMatchObject([{ text: "ENTWURF" }]);
+      expect(h.layers.pagePrimitives("v1", PAGE, "print")).toMatchObject([{ text: "ENTWURF" }]);
       h.host.closeView("v1");
       expect(h.options[0]!.disposed).toBe(true);
       h.run("reference-watermark/settings");
