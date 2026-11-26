@@ -801,6 +801,28 @@ export interface DocumentSnapshot {
   readonly pages: readonly PageSnapshot[];
 }
 
+/** Bounded page details for inspection; element arrays and ink samples stay in Core. */
+export interface PageInspection {
+  readonly version: 1;
+  readonly page: PageSnapshot;
+  readonly geometry: { readonly width: number; readonly height: number };
+  readonly cover: boolean;
+  readonly strokes: number;
+  readonly images: number;
+  readonly tables: number;
+  readonly graphs: number;
+  readonly comments: number;
+  readonly sections: readonly SectionSnapshot[];
+  readonly textBoxes: readonly {
+    readonly text: string;
+    readonly x: number;
+    readonly y: number;
+    readonly width: number;
+    readonly fontSize: number;
+    readonly color: string;
+  }[];
+}
+
 /** Declarative edits that Core validates and records as one notebook history step. */
 export type DocumentEditIntent =
   | { readonly kind: "bookmark"; readonly page: PageHandle; readonly bookmarked: boolean }
@@ -852,6 +874,7 @@ export interface DocumentService {
   /** A detached page list and current ink revision; no internal arrays escape. */
   snapshot(view: ViewContext): DocumentSnapshot;
   page(view: ViewContext, page: PageHandle): PageSnapshot;
+  inspectPage(view: ViewContext, page: PageHandle): PageInspection;
   /** Validates every intent and revision before one host-owned undo step. */
   commit(
     view: ViewContext,

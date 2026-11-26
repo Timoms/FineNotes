@@ -7,6 +7,7 @@ import type {
   DocumentSnapshot,
   Disposable,
   PageHandle,
+  PageInspection,
   PageSnapshot,
   ViewContext,
   ViewHandle,
@@ -15,6 +16,7 @@ import type { PluginSession } from "./host";
 
 export interface DocumentPorts {
   snapshot?(view: ViewHandle, epoch: number): DocumentSnapshot | null;
+  inspectPage?(view: ViewHandle, epoch: number, page: PageHandle): PageInspection | null;
   commit?(
     view: ViewHandle,
     epoch: number,
@@ -130,6 +132,21 @@ export function documentProvider(
         if (!page)
           throw new PluginHostError("InvalidInput", session.pluginId, "The page no longer exists");
         return { ...page };
+      },
+      inspectPage: (view, id) => {
+        checkView(view);
+        if (typeof id !== "string" || !id)
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page handle");
+        const details = ports.inspectPage?.(view.id, view.documentEpoch, id);
+        if (!details)
+          throw new PluginHostError("InvalidInput", session.pluginId, "The page no longer exists");
+        return {
+          ...details,
+          page: { ...details.page },
+          geometry: { ...details.geometry },
+          sections: details.sections.map((section) => ({ ...section })),
+          textBoxes: details.textBoxes.map((box) => ({ ...box })),
+        };
       },
       commit: (view, request) => {
         checkView(view);

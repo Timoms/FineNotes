@@ -43,6 +43,7 @@ import type {
   DocumentEditIntent,
   DocumentEvent,
   DocumentSnapshot,
+  PageInspection,
   DrawingSettings,
   EraserFilter,
   EraserMode,
@@ -1140,6 +1141,38 @@ export class InkView extends TextFileView {
       version: 1,
       revision: this.pluginRevision,
       pages: surface.document.pages.map((_, index) => this.pluginPageAt(view, epoch, index)!),
+    };
+  }
+
+  inspectPluginPage(view: string, epoch: number, id: string): PageInspection | null {
+    if (!this.pluginDocumentSnapshot(view, epoch)) return null;
+    const index = this.pluginPageIndex(view, epoch, id);
+    const page = this.surface?.document.pages[index];
+    const snapshot = this.pluginPageAt(view, epoch, index);
+    if (!page || !snapshot) return null;
+    return {
+      version: 1,
+      page: snapshot,
+      geometry: { ...page.geometry },
+      cover: isCoverRuling(page.backdrop.kind),
+      strokes: page.strokes.length,
+      images: page.images.length,
+      tables: page.tables?.length ?? 0,
+      graphs: page.graphs?.length ?? 0,
+      comments: page.comments?.length ?? 0,
+      sections:
+        page.sections?.flatMap((section) => {
+          const item = this.pluginSectionAt(view, epoch, index, section);
+          return item ? [item] : [];
+        }) ?? [],
+      textBoxes: page.textBoxes.map((box) => ({
+        text: box.text,
+        x: box.x,
+        y: box.y,
+        width: box.w,
+        fontSize: box.fontSize,
+        color: box.color,
+      })),
     };
   }
 

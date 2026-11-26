@@ -687,6 +687,8 @@ export default class GoodObsidianPlugin extends Plugin {
         document: documentProvider({
           snapshot: (view, epoch) =>
             this.pluginViews.get(view)?.pluginDocumentSnapshot(view, epoch) ?? null,
+          inspectPage: (view, epoch, page) =>
+            this.pluginViews.get(view)?.inspectPluginPage(view, epoch, page) ?? null,
           commit: (view, epoch, request) =>
             requireView(view).commitPluginDocument(view, epoch, request),
           undo: (view, epoch) => requireView(view).undoPluginDocument(view, epoch, false),

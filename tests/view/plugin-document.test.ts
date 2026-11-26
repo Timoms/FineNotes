@@ -35,6 +35,36 @@ function setup() {
 }
 
 describe("SDK page bookmark edits", () => {
+  it("inspects page geometry and content without lending mutable model objects", () => {
+    const { view, second } = setup();
+    Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 0 });
+    second.textBoxes.push({
+      id: "t1",
+      x: 2,
+      y: 3,
+      w: 40,
+      text: "safe",
+      color: "#123456",
+      fontSize: 18,
+    });
+    second.sections = [{ id: "section", x: 1, y: 2, title: "Heading" }];
+    const handle = view.pluginPageAt("view-1", 1, 1).id;
+    const details = view.inspectPluginPage("view-1", 1, handle);
+    expect(details).toMatchObject({
+      version: 1,
+      strokes: 0,
+      images: 0,
+      textBoxes: [{ text: "safe" }],
+      sections: [{ title: "Heading" }],
+    });
+    details.geometry.width = 1;
+    details.textBoxes[0].text = "changed";
+    details.sections[0].title = "changed";
+    expect(second.geometry.width).not.toBe(1);
+    expect(second.textBoxes[0]!.text).toBe("safe");
+    expect(second.sections[0]!.title).toBe("Heading");
+    expect(view.inspectPluginPage("view-1", 2, handle)).toBeNull();
+  });
   it("commits validated page edits as one undo step with revision and detached snapshots", () => {
     const { view, doc, surface, first, second, history } = setup();
     const events = new DocumentEventRegistry();

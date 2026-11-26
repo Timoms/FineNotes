@@ -22,6 +22,19 @@ describe("M7 document contract", () => {
       canReorder: false,
       canDuplicate: false,
     };
+    const details = {
+      version: 1 as const,
+      page,
+      geometry: { width: 800, height: 1200 },
+      cover: false,
+      strokes: 0,
+      images: 0,
+      tables: 0,
+      graphs: 0,
+      comments: 0,
+      sections: [],
+      textBoxes: [],
+    };
     let service: DocumentService;
     let view: ViewContext;
     const host = new PluginHost({
@@ -49,6 +62,7 @@ describe("M7 document contract", () => {
         document: documentProvider({
           currentPage: () => page,
           snapshot: () => ({ version: 1, revision: 2, pages: [page] }),
+          inspectPage: () => details,
           subscribe: (id: string, epoch: number, listener: (event: DocumentEvent) => void) =>
             events.subscribe(id, epoch, listener),
         } as unknown as DocumentPorts),
@@ -63,6 +77,9 @@ describe("M7 document contract", () => {
     (snapshot.pages[0] as { id: string }).id = "changed";
     expect(page.id).toBe("page-1");
     expect(service!.page(view!, "page-1").id).toBe("page-1");
+    const inspected = service!.inspectPage(view!, "page-1");
+    (inspected.geometry as { width: number }).width = 1;
+    expect(details.geometry.width).toBe(800);
     expect(() => service!.page(view!, "missing")).toThrowError(
       expect.objectContaining({ code: "InvalidInput" }),
     );
