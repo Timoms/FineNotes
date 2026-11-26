@@ -77,12 +77,13 @@ function harness(
   definitions: PluginDefinition[],
   saved: Record<string, Record<string, JsonValue>> = {},
   closeOptionsImmediately = false,
+  readCompanion?: (path: string) => Promise<string | null>,
 ) {
   const data = saved;
   const companions = new Map<string, string>();
   const documentStorage = new DocumentStorageManager({
     notePath: (view) => `${view}.notebook.md`,
-    read: async (path) => companions.get(path) ?? null,
+    read: (path) => readCompanion?.(path) ?? Promise.resolve(companions.get(path) ?? null),
     write: async (path, text) => {
       companions.set(path, text);
     },
@@ -1720,6 +1721,27 @@ describe("reference plugins", () => {
   });
 
   describe("watermark", () => {
+    it("ignores a document read that finishes after its view changes", async () => {
+      let releaseFirst!: () => void;
+      const first = new Promise<void>((resolve) => {
+        releaseFirst = resolve;
+      });
+      let reads = 0;
+      const h = harness([referenceWatermarkPlugin()], {}, false, async () => {
+        if (++reads === 1) await first;
+        return null;
+      });
+      await h.host.start();
+      h.host.openView("v1", "old");
+      h.toolbar.get("reference-watermark/button")?.run("v1");
+      expect(h.options[0]?.controls[0]?.kind).toBe("note");
+      h.host.changeViewDocument("v1", "new");
+      releaseFirst();
+      await settle();
+      expect(h.host.status("reference-watermark")?.state).toBe("active");
+      expect(reads).toBe(2);
+      expect(h.problems).toEqual([]);
+    });
     it("decodes settings field by field, clamped", () => {
       expect(decodeWatermark("x")).toBe(DEFAULT_WATERMARK);
       expect(

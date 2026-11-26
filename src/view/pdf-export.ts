@@ -75,7 +75,9 @@ export async function exportPagesToPdf(
     // Let the dialog paint its progress before the next page blocks the thread.
     await new Promise((resolve) => window.setTimeout(resolve, 0));
     if (composer && page.backdrop.kind === "pdf") {
-      await composer.addPdf(page, () => renderAnnotationLayers(page, sources, options, decorations[i]));
+      await composer.addPdf(page, () =>
+        renderAnnotationLayers(page, sources, options, decorations[i]),
+      );
     } else {
       const rendered = await renderPageJpeg(page, sources, decorations[i]);
       if (composer) await composer.addImage(rendered);

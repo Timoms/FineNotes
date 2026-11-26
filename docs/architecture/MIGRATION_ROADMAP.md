@@ -2,9 +2,9 @@
 
 ## Scope
 
-The initial architecture pass was documentation-only. M0–M5 were subsequently
+The initial architecture pass was documentation-only. M0–M6 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
-Manual device verification remains. M6–M11 remain subject to further approval.
+Manual device verification remains. M7–M11 remain subject to further approval.
 A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -506,6 +506,49 @@ content was edited during this check. The calculator and symbol windows on
 iPad (keyboard, drag, resize, symbol drag onto the page) still need a manual
 check.
 
+### M6 — Page decorations and document storage
+
+The SDK decoration service now declares screen, thumbnail, export and print
+targets plus paper-furniture and above-content placement. The host composes
+them in viewport canvases, page thumbnails and image previews, the streaming
+JPEG PDF writer, and transparent layers above PDF source vectors. Export lists
+are captured before output starts; a failing opted-in decoration aborts export.
+Watermark retains its page range, location, rotation, size, colour and opacity.
+Screen and thumbnails show it when enabled; PDF/image export requires its
+explicit opt-in. Print is a target contract; there is no separate native print
+route in this release.
+
+The `documentStorage` SDK service keeps per-notebook overrides in a visible
+`<note basename>.fnplugins.json` companion. Opening a note does not create one.
+Writes compare the companion revision, preserve other plugin records, reject
+corruption and stale edits, and keep persistent companion-only undo/redo
+history. The host moves companions on notebook rename or move and provides a
+tested copy operation for whole-notebook copy callers. FineNotes has no
+whole-notebook copy command; an external Obsidian duplicate does not identify
+its source, so that action cannot automatically pair a companion. Existing
+`.ink.md` and frontmatter-marked ink notes use the same companion convention.
+No ink codec or notebook format changed.
+
+Watermark offers notebook overrides through the host store and keeps its
+existing global settings command. The bundled `page-furniture` plugin owns the
+header and page-number controls in Notebook settings through the public SDK.
+The host still applies `SetFurniture`, renders the saved content and shows its
+original controls if the plugin is disabled.
+
+Automated evidence: the full suite, typecheck, lint, lint:review,
+format:check, `git diff --check`, the six-suite notebook compatibility set,
+and an isolated production build to the `Development` vault pass. In the
+desktop Development vault, the Watermark canvas contained 6,439 marked pixels
+above content while export opt-in was off; the two UI-exported ordinary-page
+PDFs differed only in the watermark region when opt-in changed. The
+notebook-specific settings dialog created and later cleared an override in
+the companion without changing the test notebook's checksum during this
+verification. Reload after the asynchronous view-read race fix leaves both
+Watermark and furniture active. Vector-backed PDF layering is covered by
+contract tests; that vault has no PDF-backed notebook for a live check.
+Physical iPad/mobile rendering, gestures and an independent native print flow
+remain unverified.
+
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.
 Internal APIs, settings and toolbar layouts may change; preserving them is not
@@ -662,7 +705,7 @@ benchmark/hardware journey or executable prototype is claimed.
 
 Remaining design validation: view-scoped transform gesture events; public
 specialized mount visuals; complete typed element/intent/provider DTOs;
-companion page identity/sync/copy/history semantics; frozen export decoration
-layers in both PDF paths; actual native print route (none verified); safe
-partial-command rollback. Each is assigned to a milestone rather than hidden
-behind an oversized "plugin framework" implementation.
+companion cross-device sync coordination and source-aware external file copies;
+actual native print route (none verified); safe partial-command rollback.
+Each is assigned to a milestone rather than hidden behind an oversized
+"plugin framework" implementation.

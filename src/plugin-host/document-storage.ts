@@ -37,11 +37,9 @@ export interface DocumentStoragePorts {
 const KEY = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const EMPTY = (): Companion => ({ format: 1, revision: 0, plugins: {} });
 
-/** Null for a non-notebook path. Companion names remain visible to vault sync. */
+/** The caller supplies an ink note path; companion names remain visible to vault sync. */
 export function companionPath(notePath: string): string | null {
-  return /\.(?:notebook|page|practice)\.md$/i.test(notePath)
-    ? notePath.replace(/\.md$/i, ".fnplugins.json")
-    : null;
+  return /\.md$/i.test(notePath) ? notePath.replace(/\.md$/i, ".fnplugins.json") : null;
 }
 
 function record(value: unknown): value is Record<string, unknown> {

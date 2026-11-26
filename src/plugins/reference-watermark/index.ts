@@ -20,6 +20,7 @@ import type {
   PluginDefinition,
   ValueStore,
 } from "../../sdk";
+import { isPluginHostError } from "../../sdk";
 
 export const WATERMARK_PLUGIN_ID = "reference-watermark";
 
@@ -223,8 +224,16 @@ export function referenceWatermarkPlugin(): PluginDefinition {
         const layers = new Set<LayerHandle>();
         const perView = new Map<string, DocumentValueStore<WatermarkSettings>>();
         const controlsFor = (view: { id: string } | null) => {
-          const document = view ? perView.get(view.id) : undefined;
-          if (!document) return settingControls(store);
+          if (!view) return settingControls(store);
+          const document = perView.get(view.id);
+          if (!document)
+            return [
+              {
+                kind: "note" as const,
+                id: "loading",
+                text: "Notebook settings are loading. Open this menu again in a moment.",
+              },
+            ];
           return settingControls(
             {
               get: () => (document.hasOverride ? document.get() : store.get()),
@@ -234,12 +243,14 @@ export function referenceWatermarkPlugin(): PluginDefinition {
           );
         };
         context.onView(async (view) => {
-          const document = await documents.open(
-            view,
-            "settings",
-            DEFAULT_WATERMARK,
-            decodeWatermark,
-          );
+          let document: DocumentValueStore<WatermarkSettings>;
+          try {
+            document = await documents.open(view, "settings", DEFAULT_WATERMARK, decodeWatermark);
+          } catch (error) {
+            if (isPluginHostError(error, "StaleContext") || isPluginHostError(error, "Unsupported"))
+              return;
+            throw error;
+          }
           perView.set(view.id, document);
           view.resources.add({ dispose: () => perView.delete(view.id) });
           const layer = decorations.add(view, {
@@ -269,7 +280,7 @@ export function referenceWatermarkPlugin(): PluginDefinition {
         context.service("commands").register({
           id: "reference-watermark/notebook-settings",
           label: "Watermark settings for this notebook",
-          available: (view) => view !== null,
+          available: (view) => view !== null && perView.has(view.id),
           run: (view) => {
             if (view) ui.openDialog(view, "Watermark", controlsFor(view));
           },

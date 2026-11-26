@@ -12,7 +12,8 @@ vi.mock("../../src/canvas/renderer", () => ({
   }),
 }));
 const { renderPageThumbnail } = await import("../../src/canvas/renderer");
-const { exportPagesToPdf, writePagesToPdf } = await import("../../src/view/pdf-export");
+const { exportPagesToPdf, paintPagePreview, writePagesToPdf } =
+  await import("../../src/view/pdf-export");
 const jpg = readFileSync(new URL("../export/fixtures/white.jpg", import.meta.url));
 const png = Uint8Array.from(
   Buffer.from(
@@ -103,32 +104,83 @@ describe("existing PDF export integration", () => {
     expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
   });
   it("captures decorations before streaming and paints them on ordinary pages", async () => {
-    const mark = { kind: "text" as const, at: { x: 10, y: 20 }, text: "DRAFT", fontSize: 12, color: "#123456" };
+    const mark = {
+      kind: "text" as const,
+      at: { x: 10, y: 20 },
+      text: "DRAFT",
+      fontSize: 12,
+      color: "#123456",
+    };
     const decorations = vi.fn(() => ({ paperFurniture: [], aboveContent: [mark] }));
     const chunks: Uint8Array[] = [];
-    await writePagesToPdf([blankPage("p1")], { ...sources, decorations }, { title: "Marked" }, async (chunk) => {
-      chunks.push(chunk);
-    });
-    expect(decorations).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: "p1" }), "export");
-    expect(vi.mocked(renderPageThumbnail).mock.calls[0][5].decorations?.aboveContent).toEqual([mark]);
+    await writePagesToPdf(
+      [blankPage("p1")],
+      { ...sources, decorations },
+      { title: "Marked" },
+      async (chunk) => {
+        chunks.push(chunk);
+      },
+    );
+    expect(decorations).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "p1" }),
+      "export",
+    );
+    expect(vi.mocked(renderPageThumbnail).mock.calls[0][5].decorations?.aboveContent).toEqual([
+      mark,
+    ]);
     expect(chunks.length).toBeGreaterThan(0);
   });
+  it("uses the export target for an image preview when requested", async () => {
+    const decorations = vi.fn(() => ({ paperFurniture: [], aboveContent: [] }));
+    await paintPagePreview(
+      createEl("canvas"),
+      blankPage("p1"),
+      { ...sources, decorations },
+      200,
+      1,
+      "export",
+    );
+    expect(decorations).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), "export");
+    expect(vi.mocked(renderPageThumbnail).mock.calls[0][5].decorations).toEqual({
+      paperFurniture: [],
+      aboveContent: [],
+    });
+  });
   it("composes decorations above PDF source vectors and fails before publication", async () => {
-    const mark = { kind: "text" as const, at: { x: 10, y: 20 }, text: "DRAFT", fontSize: 12, color: "#123456" };
-    await exportPagesToPdf([pdfPage()], {
-      ...sources,
-      readPdf: source,
-      decorations: () => ({ paperFurniture: [mark], aboveContent: [mark] }),
-    }, { title: "Marked vector" });
+    const mark = {
+      kind: "text" as const,
+      at: { x: 10, y: 20 },
+      text: "DRAFT",
+      fontSize: 12,
+      color: "#123456",
+    };
+    await exportPagesToPdf(
+      [pdfPage()],
+      {
+        ...sources,
+        readPdf: source,
+        decorations: () => ({ paperFurniture: [mark], aboveContent: [mark] }),
+      },
+      { title: "Marked vector" },
+    );
     expect(vi.mocked(renderPageThumbnail).mock.calls.map((call) => call[5].decorations)).toEqual([
       { paperFurniture: [mark], aboveContent: [] },
       { paperFurniture: [], aboveContent: [mark] },
     ]);
     const write = vi.fn();
-    await expect(writePagesToPdf([blankPage("p1")], {
-      ...sources,
-      decorations: () => { throw new Error("Decoration failed"); },
-    }, { title: "Failed" }, write)).rejects.toThrow("Decoration failed");
+    await expect(
+      writePagesToPdf(
+        [blankPage("p1")],
+        {
+          ...sources,
+          decorations: () => {
+            throw new Error("Decoration failed");
+          },
+        },
+        { title: "Failed" },
+        write,
+      ),
+    ).rejects.toThrow("Decoration failed");
     expect(write).not.toHaveBeenCalled();
   });
   it("streams a 200-page ordinary notebook as independently writable chunks", async () => {

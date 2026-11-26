@@ -27,7 +27,9 @@ function setup() {
     guard: (callback: unknown) => callback,
   } as unknown as PluginSession;
   const view = {
-    id: "view", document: "doc", documentEpoch: 0,
+    id: "view",
+    document: "doc",
+    documentEpoch: 0,
     resources: { add: (resource: unknown) => resource },
   } as ViewContext;
   const service = store.provider(session);
@@ -49,7 +51,9 @@ describe("document companion storage", () => {
   it("uses visible sidecars and does not create one merely by opening", async () => {
     const h = setup();
     expect(companionPath("Notes/Draft.notebook.md")).toBe("Notes/Draft.notebook.fnplugins.json");
-    expect(companionPath("Notes/Draft.md")).toBeNull();
+    expect(companionPath("Notes/Legacy.ink.md")).toBe("Notes/Legacy.ink.fnplugins.json");
+    expect(companionPath("Notes/Frontmatter.md")).toBe("Notes/Frontmatter.fnplugins.json");
+    expect(companionPath("Notes/Draft.pdf")).toBeNull();
     const value = await h.open();
     expect(value.get()).toEqual({ text: "default" });
     expect(value.hasOverride).toBe(false);
