@@ -3,6 +3,8 @@ import type { Command } from "../../src/model/commands";
 import { blankPage, type InkDocument, type Page } from "../../src/model/document";
 import { DocumentEventRegistry } from "../../src/plugin-host/document";
 
+const confirmation = vi.hoisted(() => ({ ask: vi.fn<() => Promise<boolean>>() }));
+vi.mock("../../src/ui/confirm-modal", () => ({ ConfirmModal: { confirm: confirmation.ask } }));
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkView } = await import("../../src/view/ink-view");
 
@@ -38,6 +40,52 @@ function setup() {
 }
 
 describe("SDK page bookmark edits", () => {
+  it("restores multi-page workflows when their plugins are disabled", async () => {
+    const { view, doc, first, second, history } = setup();
+    const transfer = vi.fn();
+    Object.assign(view, {
+      plugin: { pluginPageSelection: { run: () => false } },
+      pluginView: "view-1",
+      pluginDocumentEpoch: 1,
+      pluginRevision: 0,
+      isProtected: () => false,
+      chooseNotebookFor: transfer,
+    });
+    view.movePages([1], 0);
+    expect(doc.pages).toEqual([second, first]);
+    history.pop()!.invert(doc);
+    expect(doc.pages).toEqual([first, second]);
+    view.selectionAction("bookmark", [0, 1]);
+    expect([first.bookmarked, second.bookmarked]).toEqual([true, true]);
+    history.pop()!.invert(doc);
+    expect(first.bookmarked).toBeUndefined();
+    expect(second.bookmarked).toBeUndefined();
+    view.selectionAction("duplicate", [0]);
+    expect(doc.pages).toHaveLength(3);
+    history.pop()!.invert(doc);
+    expect(doc.pages).toEqual([first, second]);
+    view.selectionAction("move-to", [0]);
+    expect(transfer).toHaveBeenCalledWith([0]);
+    let answer!: (value: boolean) => void;
+    confirmation.ask.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    view.selectionAction("delete", [1]);
+    view.pluginRevision++;
+    answer(true);
+    await Promise.resolve();
+    expect(doc.pages).toEqual([first, second]);
+    confirmation.ask.mockResolvedValueOnce(true);
+    view.selectionAction("delete", [1]);
+    await Promise.resolve();
+    expect(doc.pages).toEqual([first]);
+    history.pop()!.invert(doc);
+    expect(doc.pages).toEqual([first, second]);
+  });
+
   it("edits selected pages as one undoable host command with stable ordering", () => {
     const { view, doc, history } = setup();
     const third = blankPage("third");

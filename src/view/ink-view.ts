@@ -249,6 +249,7 @@ import { SetPageTitle, SetSection, nextSectionId, normalizePageTitle } from "../
 import { DuplicatePages, MovePages, RemovePages, isNoOpBlockMove } from "../model/page-order";
 import { ReceivePages, transferNotice, transferRefusal } from "../model/page-transfer";
 import type { TransferReceipt } from "../main";
+import { ConfirmModal } from "../ui/confirm-modal";
 import { type MoveChoice, MovePagesModal } from "./move-pages-modal";
 import {
   externalUrl,
@@ -3895,8 +3896,6 @@ export class InkView extends TextFileView {
         canEdit: () => !this.isProtected(),
         onMovePages: (indexes, gap) => this.movePages(indexes, gap),
         onSelectionAction: (action, indexes) => this.selectionAction(action, indexes),
-        selectionActionAvailable: (slot) =>
-          slot === "export" || this.plugin.pluginPageSelection.has(slot),
         // The options pill floats over the page, which the overview covers.
         pageSnapshot: () => this.surface?.snapshotPage() ?? null,
         onOverviewChange: (open) => {
@@ -5388,9 +5387,25 @@ export class InkView extends TextFileView {
     this.requestSave();
   }
 
-  /** Sidebar and overview drops use the page-order plugin's revision-checked edit. */
+  /** Sidebar and overview drops use the page-order plugin, or its host fallback. */
   private movePages(indexes: readonly number[], gap: number): void {
-    this.plugin.pluginPageSelection.run("move-gap", this.pluginView, indexes, gap);
+    if (this.plugin.pluginPageSelection.run("move-gap", this.pluginView, indexes, gap)) return;
+    const surface = this.surface;
+    if (!surface || this.isProtected() || this.isSinglePage || this.isPractice) return;
+    const pages = this.pagesAt(indexes);
+    if (
+      pages.length !== indexes.length ||
+      pages.length === 0 ||
+      new Set(pages).size !== pages.length ||
+      !Number.isInteger(gap) ||
+      gap < 0 ||
+      gap > surface.document.pages.length ||
+      isNoOpBlockMove(surface.document.pages.length, indexes, gap)
+    )
+      return;
+    surface.applyCommand(new MovePages(pages, gap));
+    this.sidebar?.flush();
+    this.requestSave();
   }
 
   /** The pages at `indexes`, by identity, for commands that must outlive a reorder. */
@@ -5572,7 +5587,73 @@ export class InkView extends TextFileView {
       this.exportPdf(indexes);
       return;
     }
-    this.plugin.pluginPageSelection.run(action, this.pluginView, indexes);
+    if (this.plugin.pluginPageSelection.run(action, this.pluginView, indexes)) return;
+    if (action === "move-to") {
+      this.chooseNotebookFor(indexes);
+      return;
+    }
+    const surface = this.surface;
+    if (!surface || this.isProtected()) return;
+    const pages = this.pagesAt(indexes);
+    if (
+      pages.length !== indexes.length ||
+      pages.length === 0 ||
+      new Set(pages).size !== pages.length
+    )
+      return;
+    switch (action) {
+      case "move-start":
+        this.movePages(indexes, 0);
+        return;
+      case "move-end":
+        this.movePages(indexes, surface.document.pages.length);
+        return;
+      case "duplicate":
+        if (this.refuseSinglePage()) return;
+        surface.applyCommand(new DuplicatePages(pages));
+        break;
+      case "bookmark": {
+        const on = !pages.every((page) => page.bookmarked === true);
+        surface.applyCommand(
+          new CompositeCommand(
+            on ? "Bookmark pages" : "Remove bookmarks",
+            pages.map((page) => new SetPageBookmark(page, on)),
+          ),
+        );
+        break;
+      }
+      case "delete": {
+        const count = pages.length;
+        if (count >= surface.document.pages.length) return;
+        const revision = this.pluginRevision;
+        const epoch = this.pluginDocumentEpoch;
+        const what = count === 1 ? "this page" : `these ${count} pages`;
+        void ConfirmModal.confirm(this.app, {
+          title: count === 1 ? "Delete 1 page?" : `Delete ${count} pages?`,
+          message: `Everything on ${what} goes with it. Undo (Cmd/Ctrl+Z) brings it back.`,
+          cta: "Delete",
+        }).then((yes) => {
+          if (
+            !yes ||
+            this.surface !== surface ||
+            this.pluginDocumentEpoch !== epoch ||
+            this.pluginRevision !== revision ||
+            this.isProtected() ||
+            !pages.every((page) => surface.document.pages.includes(page))
+          )
+            return;
+          surface.applyCommand(new RemovePages(pages));
+          this.sidebar?.flush();
+          this.requestSave();
+          new Notice(
+            `Deleted ${count === 1 ? "1 page" : `${count} pages`}. Undo (Cmd/Ctrl+Z) brings ${count === 1 ? "it" : "them"} back.`,
+          );
+        });
+        return;
+      }
+    }
+    this.sidebar?.flush();
+    this.requestSave();
   }
 
   /** Copy the PDF text under the highlights on the page in view. */

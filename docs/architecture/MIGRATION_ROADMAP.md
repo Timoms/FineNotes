@@ -864,3 +864,16 @@ passed. The six-suite notebook compatibility set passed 84 tests. An isolated
 production build in a task-owned temporary directory passed without a deploy.
 Desktop, camera and physical-device editing journeys remain to be verified;
 the M7 feature-group and device gates are not yet marked complete.
+
+### M7 resumed batch — page-action rollback
+
+Disabling the page-order, page-bookmarks, page-structure or page-transfer
+plugin now restores the corresponding host selection and drag workflows.
+Only one handler runs per action. The fallback uses the existing undoable page
+commands and refuses a deletion if the document revision, view or protection
+changed while its confirmation was open.
+
+Automated evidence: `npm test` passed 359 files (1 skipped), 5,982 tests
+(9 skipped). Typecheck, lint, lint:review, format:check, `git diff --check`,
+the 84-test notebook compatibility set and an isolated production build
+passed. The five focused page/transfer suites passed 71 tests.
