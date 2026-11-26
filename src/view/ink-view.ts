@@ -244,17 +244,10 @@ import {
   pageFromTemplate,
 } from "../model/page-commands";
 import { SetPageTitle, SetSection, nextSectionId, normalizePageTitle } from "../model/contents";
-import {
-  DuplicatePages,
-  MovePages,
-  RemovePages,
-  isNoOpBlockMove,
-  moveIndexForGap,
-} from "../model/page-order";
+import { DuplicatePages, MovePages, RemovePages, isNoOpBlockMove } from "../model/page-order";
 import { ReceivePages, transferNotice, transferRefusal } from "../model/page-transfer";
 import type { TransferReceipt } from "../main";
 import { type MoveChoice, MovePagesModal } from "./move-pages-modal";
-import { ConfirmModal } from "../ui/confirm-modal";
 import {
   externalUrl,
   isExternalTarget,
@@ -1191,6 +1184,88 @@ export class InkView extends TextFileView {
     const modal = this.chooseNotebookFor(indexes, onClose);
     if (!modal) return { code: "Unsupported", message: "Page transfer is unavailable now." };
     return { dispose: () => modal.close() };
+  }
+
+  editPluginPages(
+    view: string,
+    epoch: number,
+    request: {
+      operation: "move-start" | "move-end" | "move-gap" | "duplicate" | "bookmark" | "delete";
+      pages: readonly string[];
+      expectedRevision: number;
+      gap?: number;
+    },
+  ): ReturnType<NonNullable<DocumentPorts["editPages"]>> {
+    const snapshot = this.pluginDocumentSnapshot(view, epoch);
+    const surface = this.surface;
+    if (!snapshot || !surface)
+      return { code: "InvalidInput", message: "The notebook has moved on." };
+    if (snapshot.revision !== request.expectedRevision)
+      return { code: "Conflict", message: "The notebook changed since this edit was prepared." };
+    if (this.guard.locked || isReadOnly(surface.document))
+      return { code: "ReadOnly", message: READ_ONLY_NOTICE };
+    if (surface.exploring)
+      return { code: "Unsupported", message: "Finish graph exploration before editing." };
+    const indexes = request.pages.map((id) => this.pluginPageIndex(view, epoch, id));
+    if (indexes.some((index) => index < 0) || new Set(indexes).size !== indexes.length)
+      return { code: "InvalidInput", message: "A selected page no longer exists." };
+    const pages = indexes.map((index) => surface.document.pages[index]);
+    const count = surface.document.pages.length;
+    let command: Command | null = null;
+    switch (request.operation) {
+      case "move-start":
+      case "move-end":
+      case "move-gap": {
+        if (surface.document.single || this.isPractice)
+          return { code: "Unsupported", message: "This notebook cannot reorder pages." };
+        const gap =
+          request.operation === "move-start"
+            ? 0
+            : request.operation === "move-end"
+              ? count
+              : request.gap;
+        if (typeof gap !== "number" || !Number.isSafeInteger(gap) || gap < 0 || gap > count)
+          return { code: "InvalidInput", message: "Invalid page drop position." };
+        if (!isNoOpBlockMove(count, indexes, gap)) command = new MovePages(pages, gap);
+        break;
+      }
+      case "duplicate":
+        if (surface.document.single || this.isPractice)
+          return { code: "Unsupported", message: "This notebook cannot duplicate pages." };
+        command = new DuplicatePages(pages);
+        break;
+      case "bookmark": {
+        const bookmarked = !pages.every((page) => page.bookmarked === true);
+        command = new CompositeCommand(
+          bookmarked ? "Bookmark pages" : "Remove bookmarks",
+          pages.map((page) => new SetPageBookmark(page, bookmarked)),
+        );
+        break;
+      }
+      case "delete":
+        if (pages.length >= count)
+          return { code: "Unsupported", message: "A notebook must keep one page." };
+        command = new RemovePages(pages);
+        break;
+      default:
+        return { code: "InvalidInput", message: "Unknown page edit." };
+    }
+    if (!command) return { version: 1, revision: snapshot.revision, changedPages: [] };
+    surface.applyCommand(command);
+    const added =
+      command instanceof DuplicatePages
+        ? command.added.flatMap((page) => {
+            const index = surface.document.pages.indexOf(page);
+            return index < 0 ? [] : [this.pluginPageAt(view, epoch, index)!.id];
+          })
+        : [];
+    this.sidebar?.flush();
+    this.requestSave();
+    return {
+      version: 1,
+      revision: snapshot.revision + 1,
+      changedPages: [...request.pages, ...added],
+    };
   }
 
   commitPluginDocument(
@@ -3700,7 +3775,7 @@ export class InkView extends TextFileView {
         onMovePages: (indexes, gap) => this.movePages(indexes, gap),
         onSelectionAction: (action, indexes) => this.selectionAction(action, indexes),
         selectionActionAvailable: (slot) =>
-          slot !== "move-to" || this.plugin.pluginPageSelection.has("move-to"),
+          slot === "export" || this.plugin.pluginPageSelection.has(slot),
         // The options pill floats over the page, which the overview covers.
         pageSnapshot: () => this.surface?.snapshotPage() ?? null,
         onOverviewChange: (open) => {
@@ -5164,28 +5239,9 @@ export class InkView extends TextFileView {
     this.requestSave();
   }
 
-  /**
-   * Pages dragged in the sidebar or its overview: `indexes` (page order) to
-   * gap `gap`. One page is a `MovePage`, as its menu's Move up and down are;
-   * several are one `MovePages`. Either way one undo step, and the page being
-   * read stays the page being read (`keepsReading`).
-   */
+  /** Sidebar and overview drops use the page-order plugin's revision-checked edit. */
   private movePages(indexes: readonly number[], gap: number): void {
-    const surface = this.surface;
-    if (!surface || this.isProtected() || this.isSinglePage) return;
-    const doc = surface.document;
-    const total = doc.pages.length;
-    if (indexes.length === 1) {
-      const to = moveIndexForGap(indexes[0], gap, total);
-      if (to === null) return;
-      surface.applyCommand(new MovePage(indexes[0], to));
-    } else {
-      if (indexes.length === 0 || isNoOpBlockMove(total, indexes, gap)) return;
-      surface.applyCommand(new MovePages(this.pagesAt(indexes), gap));
-    }
-    // Show the new order at once, not after the edit debounce.
-    this.sidebar?.flush();
-    this.requestSave();
+    this.plugin.pluginPageSelection.run("move-gap", this.pluginView, indexes, gap);
   }
 
   /** The pages at `indexes`, by identity, for commands that must outlive a reorder. */
@@ -5367,60 +5423,7 @@ export class InkView extends TextFileView {
       this.exportPdf(indexes);
       return;
     }
-    if (
-      this.plugin.pluginPageSelection.run(action, this.pluginView, indexes) ||
-      action === "move-to"
-    )
-      return;
-    const surface = this.surface;
-    if (!surface || this.isProtected()) return;
-    const pages = this.pagesAt(indexes);
-    if (pages.length === 0) return;
-    switch (action) {
-      case "move-start":
-        this.movePages(indexes, 0);
-        return;
-      case "move-end":
-        this.movePages(indexes, surface.document.pages.length);
-        return;
-      case "duplicate":
-        if (this.refuseSinglePage()) return;
-        surface.applyCommand(new DuplicatePages(pages));
-        break;
-      case "bookmark": {
-        // Like the page menu: all bookmarked already takes the bookmarks off.
-        const on = !pages.every((page) => page.bookmarked === true);
-        const label = on ? "Bookmark pages" : "Remove bookmarks";
-        surface.applyCommand(
-          new CompositeCommand(
-            label,
-            pages.map((page) => new SetPageBookmark(page, on)),
-          ),
-        );
-        break;
-      }
-      case "delete": {
-        const n = pages.length;
-        if (n >= surface.document.pages.length) return;
-        const what = n === 1 ? "this page" : `these ${n} pages`;
-        void ConfirmModal.confirm(this.app, {
-          title: n === 1 ? "Delete 1 page?" : `Delete ${n} pages?`,
-          message: `Everything on ${what} goes with it. Undo (Cmd/Ctrl+Z) brings it back.`,
-          cta: "Delete",
-        }).then((yes) => {
-          if (!yes || this.surface !== surface || this.isProtected()) return;
-          surface.applyCommand(new RemovePages(pages));
-          this.sidebar?.flush();
-          this.requestSave();
-          new Notice(
-            `Deleted ${n === 1 ? "1 page" : `${n} pages`}. Undo (Cmd/Ctrl+Z) brings ${n === 1 ? "it" : "them"} back.`,
-          );
-        });
-        return;
-      }
-    }
-    this.sidebar?.flush();
-    this.requestSave();
+    this.plugin.pluginPageSelection.run(action, this.pluginView, indexes);
   }
 
   /** Copy the PDF text under the highlights on the page in view. */

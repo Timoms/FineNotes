@@ -764,3 +764,27 @@ companion cross-device sync coordination and source-aware external file copies;
 actual native print route (none verified); safe partial-command rollback.
 Each is assigned to a milestone rather than hidden behind an oversized
 "plugin framework" implementation.
+
+### M7 resumed batch — multi-page actions
+
+Resumed from `6d0dfbb` and the existing uncommitted page-selection work.
+`page-order`, `page-bookmarks` and `page-structure` now own the selection-bar
+move/start/end, duplicate, bookmark and confirmed deletion actions. Sidebar
+and overview drag use `ui.pageMove`; `document.editPages` resolves page handles,
+checks the expected revision, protection and structural constraints, and applies
+one existing undoable command. Selection order, fresh duplicate IDs, bookmark
+key absence on undo and the last-page guard are preserved. Export stays in Core
+(M8); transfer uses the previous batch's picker and rollback backend.
+
+`ui.confirm` is owned by the invoking plugin's document lifetime. Closing that
+lifetime closes the confirmation; a queued yes from a replaced document is
+refused. Disabled plugins withdraw their selection actions and drag handler;
+history and saved pages remain in Core. No notebook encoding or attachment
+format changes. Regression coverage includes drag routing/revocation, pending
+delete cancellation, replaced-document confirmation, exact command inverses,
+read-only/conflict/all-page refusals and the existing transfer rollback tests.
+
+Batch verification: `npm test` passed 355 files (1 skipped), 5,962 tests
+(9 skipped). Typecheck, lint, lint:review, format:check and `git diff --check`
+passed. The focused six-suite page/transfer/SDK run passed 56 tests.
+Live UI and physical-device checks are not claimed for this batch.

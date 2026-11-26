@@ -4,6 +4,7 @@ import { CommandRegistry, type CommandPort } from "../../src/plugin-host/command
 import { documentProvider, type DocumentPorts } from "../../src/plugin-host/document";
 import { DocumentStorageManager } from "../../src/plugin-host/document-storage";
 import { PluginHost, type PluginProblem } from "../../src/plugin-host/host";
+import { PageSelectionRegistry } from "../../src/plugin-host/page-selection";
 import { PageActionRegistry } from "../../src/plugin-host/page-actions";
 import { cleanPrimitives, LayerRegistry, MAX_PRIMITIVES } from "../../src/plugin-host/layers";
 import { MAX_VALUE_BYTES, pluginDataOf, storageProvider } from "../../src/plugin-host/storage";
@@ -268,6 +269,10 @@ function harness(
         tools,
         openOptions: toolPorts.openOptions,
         pageActions,
+        pageSelection: new PageSelectionRegistry(
+          (view) => pages.get(view) ?? null,
+          (message) => notices.push(message),
+        ),
       }),
       storage: storageProvider({
         read: (pluginId, key) => data[pluginId]?.[key],
@@ -1577,6 +1582,7 @@ describe("reference plugins", () => {
       "page-tabs",
       "page-clearing",
       "page-order",
+      "page-transfer",
       "page-structure",
       "page-furniture",
       "ruler",

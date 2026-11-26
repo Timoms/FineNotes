@@ -696,6 +696,8 @@ export default class GoodObsidianPlugin extends Plugin {
             this.pluginViews.get(view)?.inspectPluginPage(view, epoch, page) ?? null,
           choosePageTransfer: (view, epoch, pages, onClose) =>
             requireView(view).choosePluginPageTransfer(view, epoch, pages, onClose),
+          editPages: (view, epoch, request) =>
+            requireView(view).editPluginPages(view, epoch, request),
           commit: (view, epoch, request) =>
             requireView(view).commitPluginDocument(view, epoch, request),
           undo: (view, epoch) => requireView(view).undoPluginDocument(view, epoch, false),
@@ -869,6 +871,10 @@ export default class GoodObsidianPlugin extends Plugin {
           openOptions: this.openPluginOptions,
           pageActions: this.pluginPageActions,
           pageSelection: this.pluginPageSelection,
+          confirm: (options) => {
+            const modal = new ConfirmModal(this.app, options);
+            return { answer: modal.ask(), dispose: () => modal.close() };
+          },
           companion: this.pluginCompanion,
           floatingWindows: (request) => requireView(request.view).openPluginWindow(request),
         }),

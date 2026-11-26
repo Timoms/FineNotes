@@ -27,9 +27,12 @@ export class ConfirmModal extends Modal {
 
   /** Ask, and wait for the answer. */
   static confirm(app: App, options: ConfirmOptions): Promise<boolean> {
-    const dialog = new ConfirmModal(app, options);
-    const answered = new Promise<boolean>((resolve) => (dialog.answer = resolve));
-    dialog.open();
+    return new ConfirmModal(app, options).ask();
+  }
+
+  ask(): Promise<boolean> {
+    const answered = new Promise<boolean>((resolve) => (this.answer = resolve));
+    this.open();
     return answered;
   }
 

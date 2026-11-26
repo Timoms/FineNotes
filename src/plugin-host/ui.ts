@@ -221,6 +221,10 @@ export interface UiPorts {
   openOptions?: ToolPorts["openOptions"];
   pageActions?: PageActionRegistry;
   pageSelection?: PageSelectionRegistry;
+  confirm?: (options: { title: string; message: string; cta: string; warning?: boolean }) => {
+    answer: Promise<boolean>;
+    dispose(): void;
+  };
   /** The radial pen menu's palettes; without it `companionPalette` is refused. */
   companion?: CompanionPaletteRegistry;
   /** Windows floating over a notebook view; without it `floatingWindow` is refused. */
@@ -261,6 +265,31 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
           "Page selection actions are unavailable",
         );
       return ports.pageSelection.register(session, item);
+    },
+    pageMove: (item) => {
+      if (!ports.pageSelection)
+        throw new PluginHostError("Unsupported", session.pluginId, "Page moving is unavailable");
+      return ports.pageSelection.registerMove(session, item);
+    },
+    confirm: async (view, options) => {
+      if (!session.isCurrent(view))
+        throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+      if (!ports.confirm)
+        throw new PluginHostError("Unsupported", session.pluginId, "Confirmation is unavailable");
+      if (
+        !options ||
+        [options.title, options.message, options.cta].some(
+          (value) => typeof value !== "string" || !value.trim() || value.length > 500,
+        )
+      )
+        throw new PluginHostError("InvalidInput", session.pluginId, "Invalid confirmation text");
+      const dialog = ports.confirm(options);
+      const owned = view.resources.add(dialog);
+      try {
+        return (await dialog.answer) && session.isCurrent(view);
+      } finally {
+        owned.dispose();
+      }
     },
     sectionAction: (item) => {
       if (!ports.pageActions)

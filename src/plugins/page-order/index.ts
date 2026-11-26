@@ -14,6 +14,22 @@ export function pageOrderPlugin(): PluginDefinition {
       activate: (context) => {
         const document = context.service("document");
         const ui = context.service("ui");
+        ui.pageMove({
+          id: "page-order/drag",
+          run: (view, pages, gap) => {
+            try {
+              document.editPages(view, {
+                operation: "move-gap",
+                pages: pages.map((page) => page.id),
+                expectedRevision: document.snapshot(view).revision,
+                gap,
+              });
+            } catch (error) {
+              if (!isPluginHostError(error)) throw error;
+              ui.notice(error.message);
+            }
+          },
+        });
         for (const direction of ["up", "down"] as const) {
           ui.pageAction({
             id: `page-order/${direction}`,
@@ -31,6 +47,29 @@ export function pageOrderPlugin(): PluginDefinition {
                 document.movePage(view, page.id, direction);
               } catch (error) {
                 if (!isPluginHostError(error) || !["ReadOnly", "Unsupported"].includes(error.code))
+                  throw error;
+                ui.notice(error.message);
+              }
+            },
+          });
+        }
+        for (const operation of ["move-start", "move-end"] as const) {
+          ui.pageSelectionAction({
+            id: `page-order/${operation}`,
+            slot: operation,
+            run: (view, pages) => {
+              try {
+                const snapshot = document.snapshot(view);
+                document.editPages(view, {
+                  operation,
+                  pages: pages.map((page) => page.id),
+                  expectedRevision: snapshot.revision,
+                });
+              } catch (error) {
+                if (
+                  !isPluginHostError(error) ||
+                  !["ReadOnly", "Unsupported", "Conflict", "InvalidInput"].includes(error.code)
+                )
                   throw error;
                 ui.notice(error.message);
               }

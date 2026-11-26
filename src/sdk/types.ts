@@ -594,6 +594,11 @@ export interface PageSelectionActionContribution {
   run(view: ViewContext, pages: readonly PageSnapshot[]): void | Promise<void>;
 }
 
+export interface PageMoveContribution {
+  id: ContributionId;
+  run(view: ViewContext, pages: readonly PageSnapshot[], gap: number): void | Promise<void>;
+}
+
 export interface UiService {
   /** Fill the notebook settings' existing header and page-number section. */
   notebookFurniture(controls: (view: ViewContext) => readonly Control[]): Disposable;
@@ -610,6 +615,13 @@ export interface UiService {
   pageAction(item: PageActionContribution): Disposable;
   /** Own an action in the existing multi-page selection bar. */
   pageSelectionAction(item: PageSelectionActionContribution): Disposable;
+  /** Own page drag reordering in the sidebar. */
+  pageMove(item: PageMoveContribution): Disposable;
+  /** Ask a view-scoped yes/no question; closing the view or plugin answers no. */
+  confirm(
+    view: ViewContext,
+    options: { title: string; message: string; cta: string; warning?: boolean },
+  ): Promise<boolean>;
   /** Contribute an action to a contents heading's menu. */
   sectionAction(item: SectionActionContribution): Disposable;
   /** Prompt for a page or section title with the host's contents dialog. */
@@ -924,6 +936,17 @@ export interface DocumentService {
   copyPageLink(view: ViewContext, page: PageHandle): void;
   /** Host-controlled transfer picker and cross-notebook copy/move. */
   choosePageTransfer(view: ViewContext, pages: readonly PageHandle[]): void;
+  /** One revision-checked, undoable edit to the selected pages. */
+  editPages(
+    view: ViewContext,
+    request: {
+      readonly operation:
+        "move-start" | "move-end" | "move-gap" | "duplicate" | "bookmark" | "delete";
+      readonly pages: readonly PageHandle[];
+      readonly expectedRevision: number;
+      readonly gap?: number;
+    },
+  ): DocumentEditReceipt;
 }
 
 export type SelectionMode = "freehand" | "rect" | "lines" | "single";

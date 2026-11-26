@@ -1506,14 +1506,14 @@ export class PageSidebar {
       item
         .setTitle("Move to the start")
         .setIcon("arrow-up-to-line")
-        .setDisabled(whole)
+        .setDisabled(whole || this.callbacks.selectionActionAvailable?.("move-start") === false)
         .onClick(() => this.selectionAction("move-start", anchor)),
     );
     menu.addItem((item) =>
       item
         .setTitle("Move to the end")
         .setIcon("arrow-down-to-line")
-        .setDisabled(whole)
+        .setDisabled(whole || this.callbacks.selectionActionAvailable?.("move-end") === false)
         .onClick(() => this.selectionAction("move-end", anchor)),
     );
     menu.addSeparator();
@@ -1585,7 +1585,14 @@ export class PageSidebar {
     for (const [action, button] of this.selectBarButtons) {
       // Move stays: every page can still be copied to another notebook.
       const whole = action === "delete" && count >= total;
-      button.disabled = count === 0 || whole;
+      const unavailable =
+        action === "move"
+          ? ["move-start", "move-end", "move-to"].every(
+              (slot) =>
+                this.callbacks.selectionActionAvailable?.(slot as SelectionAction) === false,
+            )
+          : this.callbacks.selectionActionAvailable?.(action) === false;
+      button.disabled = count === 0 || whole || unavailable;
     }
     const bookmark = this.selectBarButtons.get("bookmark");
     if (bookmark) {

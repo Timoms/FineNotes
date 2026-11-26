@@ -40,6 +40,27 @@ export function pageBookmarksPlugin(): PluginDefinition {
               : null,
           run: toggle,
         });
+        ui.pageSelectionAction({
+          id: "page-bookmarks/selection",
+          slot: "bookmark",
+          run: (view, pages) => {
+            try {
+              const snapshot = document.snapshot(view);
+              document.editPages(view, {
+                operation: "bookmark",
+                pages: pages.map((page) => page.id),
+                expectedRevision: snapshot.revision,
+              });
+            } catch (error) {
+              if (
+                !isPluginHostError(error) ||
+                !["ReadOnly", "Conflict", "InvalidInput"].includes(error.code)
+              )
+                throw error;
+              ui.notice(error.message);
+            }
+          },
+        });
         ui.toolbar({
           id: "page-bookmarks/button",
           legacyToolbarId: "bookmark-page",

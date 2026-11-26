@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PageSelectionRegistry } from "../../src/plugin-host/page-selection";
 import { PluginHost } from "../../src/plugin-host/host";
 import { documentProvider, type DocumentPorts } from "../../src/plugin-host/document";
-import { uiProvider, type UiPorts } from "../../src/plugin-host/ui";
+import { ToolbarRegistry, uiProvider, type UiPorts } from "../../src/plugin-host/ui";
 import { type PageSnapshot, type PluginDefinition } from "../../src/sdk";
+import { pageOrderPlugin } from "../../src/plugins/page-order";
+import { pageStructurePlugin } from "../../src/plugins/page-structure";
+import { type UiService, type ViewContext } from "../../src/sdk";
 import { pageTransferPlugin } from "../../src/plugins/page-transfer";
 
 const page: PageSnapshot = {
@@ -65,6 +68,144 @@ describe("SDK page selection actions", () => {
     expect(registry.has("move-to")).toBe(false);
     expect(registry.run("move-to", "view-1", [0])).toBe(false);
     expect(host.liveResourceCount()).toBe(0);
+    await host.dispose();
+  });
+
+  it("routes drag and selection moves through revision-checked edits and revokes both", async () => {
+    const edits = vi.fn(() => ({ version: 1, revision: 8, changedPages: [page.id] }));
+    const registry = new PageSelectionRegistry(
+      () => ({ ...page }),
+      () => undefined,
+    );
+    const host = new PluginHost({
+      definitions: [pageOrderPlugin()],
+      services: {
+        ui: uiProvider({
+          toolbar: new ToolbarRegistry(),
+          pageSelection: registry,
+          pageActions: { register: () => ({ dispose() {} }) },
+          notice: () => undefined,
+        } as unknown as UiPorts),
+        document: documentProvider({
+          snapshot: () => ({ version: 1, revision: 7, pages: [page] }),
+          editPages: edits,
+        } as unknown as DocumentPorts),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    host.openView("view", "doc");
+    await host.start();
+    registry.run("move-gap", "view", [0], 1);
+    expect(edits).toHaveBeenLastCalledWith("view", 0, {
+      operation: "move-gap",
+      pages: [page.id],
+      gap: 1,
+      expectedRevision: 7,
+    });
+    registry.run("move-end", "view", [0]);
+    expect(edits).toHaveBeenLastCalledWith("view", 0, {
+      operation: "move-end",
+      pages: [page.id],
+      expectedRevision: 7,
+    });
+    await host.disable("page-order");
+    expect(registry.run("move-gap", "view", [0], 0)).toBe(false);
+    expect(registry.run("move-end", "view", [0])).toBe(false);
+    expect(host.liveResourceCount()).toBe(0);
+    await host.dispose();
+  });
+
+  it("cancels a pending page deletion when its plugin stops", async () => {
+    const edits = vi.fn();
+    const registry = new PageSelectionRegistry(
+      () => ({ ...page }),
+      () => undefined,
+    );
+    const close = vi.fn();
+    let answer!: (yes: boolean) => void;
+    const host = new PluginHost({
+      definitions: [pageStructurePlugin()],
+      services: {
+        ui: uiProvider({
+          toolbar: new ToolbarRegistry(),
+          pageSelection: registry,
+          pageActions: { register: () => ({ dispose() {} }) },
+          confirm: () => ({
+            answer: new Promise<boolean>((resolve) => {
+              answer = resolve;
+            }),
+            dispose: () => {
+              close();
+              answer(false);
+            },
+          }),
+        } as unknown as UiPorts),
+        document: documentProvider({
+          snapshot: () => ({ version: 1, revision: 7, pages: [page] }),
+          editPages: edits,
+        } as unknown as DocumentPorts),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    host.openView("view", "doc");
+    await host.start();
+    registry.run("delete", "view", [0]);
+    await host.disable("page-structure");
+    await Promise.resolve();
+    expect(close).toHaveBeenCalledOnce();
+    expect(edits).not.toHaveBeenCalled();
+    expect(host.liveResourceCount()).toBe(0);
+    await host.dispose();
+  });
+
+  it("a confirmation from a replaced document cannot approve an edit", async () => {
+    let ui!: UiService;
+    let view!: ViewContext;
+    let answer!: (yes: boolean) => void;
+    const host = new PluginHost({
+      definitions: [
+        {
+          manifest: {
+            id: "demo",
+            name: "Demo",
+            version: "1.0.0",
+            api: "^0.1.0",
+            capabilities: ["ui"],
+          },
+          create: () => ({
+            activate(context) {
+              ui = context.service("ui");
+              context.onView((bound) => {
+                view = bound;
+              });
+            },
+          }),
+        },
+      ],
+      services: {
+        ui: uiProvider({
+          confirm: () => ({
+            answer: new Promise<boolean>((resolve) => {
+              answer = resolve;
+            }),
+            dispose() {},
+          }),
+        } as unknown as UiPorts),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    host.openView("view", "doc");
+    await host.start();
+    const pending = ui.confirm(view, { title: "Delete?", message: "Remove pages", cta: "Delete" });
+    answer(true);
+    host.changeViewDocument("view", "other");
+    expect(await pending).toBe(false);
     await host.dispose();
   });
 

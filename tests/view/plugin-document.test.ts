@@ -35,6 +35,68 @@ function setup() {
 }
 
 describe("SDK page bookmark edits", () => {
+  it("edits selected pages as one undoable host command with stable ordering", () => {
+    const { view, doc, history } = setup();
+    const third = blankPage("third");
+    doc.pages.push(third);
+    Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 0 });
+    const firstId = view.pluginPageAt("view-1", 1, 0).id;
+    const thirdId = view.pluginPageAt("view-1", 1, 2).id;
+    const moved = view.editPluginPages("view-1", 1, {
+      operation: "move-start",
+      pages: [thirdId],
+      expectedRevision: 0,
+    });
+    expect(moved).toMatchObject({ version: 1, changedPages: [thirdId] });
+    expect(doc.pages[0]).toBe(third);
+    expect(history).toHaveLength(1);
+    history.pop()!.invert(doc);
+    expect(doc.pages[2]).toBe(third);
+    const duplicate = view.editPluginPages("view-1", 1, {
+      operation: "duplicate",
+      pages: [firstId],
+      expectedRevision: 0,
+    });
+    expect(duplicate.changedPages).toHaveLength(2);
+    expect(doc.pages).toHaveLength(4);
+    history.pop()!.invert(doc);
+    expect(doc.pages).toHaveLength(3);
+    view.editPluginPages("view-1", 1, {
+      operation: "bookmark",
+      pages: [firstId, thirdId],
+      expectedRevision: 0,
+    });
+    expect([doc.pages[0]!.bookmarked, doc.pages[2]!.bookmarked]).toEqual([true, true]);
+    history.pop()!.invert(doc);
+    expect("bookmarked" in doc.pages[0]!).toBe(false);
+    expect("bookmarked" in doc.pages[2]!).toBe(false);
+    view.editPluginPages("view-1", 1, {
+      operation: "delete",
+      pages: [thirdId],
+      expectedRevision: 0,
+    });
+    expect(doc.pages).toHaveLength(2);
+    history.pop()!.invert(doc);
+    expect(doc.pages[2]).toBe(third);
+  });
+
+  it("rejects stale, protected and all-page selection edits without mutation", () => {
+    const { view, doc, history } = setup();
+    Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 2 });
+    const ids = [0, 1].map((index) => view.pluginPageAt("view-1", 1, index).id);
+    const request = { operation: "delete", pages: ids, expectedRevision: 2 };
+    expect(view.editPluginPages("view-1", 1, request)).toMatchObject({ code: "Unsupported" });
+    expect(
+      view.editPluginPages("view-1", 1, { ...request, pages: [ids[0]], expectedRevision: 1 }),
+    ).toMatchObject({ code: "Conflict" });
+    doc.readOnly = true;
+    expect(view.editPluginPages("view-1", 1, { ...request, pages: [ids[0]] })).toMatchObject({
+      code: "ReadOnly",
+    });
+    expect(history).toHaveLength(0);
+    expect(doc.pages).toHaveLength(2);
+  });
+
   it("inspects page geometry and content without lending mutable model objects", () => {
     const { view, second } = setup();
     Object.assign(view, { pluginView: "view-1", pluginDocumentEpoch: 1, pluginRevision: 0 });

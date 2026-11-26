@@ -23,6 +23,18 @@ export interface DocumentPorts {
     pages: readonly PageHandle[],
     onClose: () => void,
   ): Disposable | { code: "InvalidInput" | "Unsupported"; message: string };
+  editPages?(
+    view: ViewHandle,
+    epoch: number,
+    request: {
+      operation: "move-start" | "move-end" | "move-gap" | "duplicate" | "bookmark" | "delete";
+      pages: readonly PageHandle[];
+      expectedRevision: number;
+      gap?: number;
+    },
+  ):
+    | DocumentEditReceipt
+    | { code: "ReadOnly" | "InvalidInput" | "Conflict" | "Unsupported"; message: string };
   commit?(
     view: ViewHandle,
     epoch: number,
@@ -177,6 +189,31 @@ export function documentProvider(
         if ("code" in result)
           throw new PluginHostError(result.code, session.pluginId, result.message);
         owned = view.resources.add(result);
+      },
+      editPages: (view, request) => {
+        checkView(view);
+        if (
+          !request ||
+          !["move-start", "move-end", "move-gap", "duplicate", "bookmark", "delete"].includes(
+            request.operation,
+          ) ||
+          !Array.isArray(request.pages) ||
+          request.pages.length === 0 ||
+          request.pages.length > 1000 ||
+          request.pages.some((id) => typeof id !== "string" || !id) ||
+          new Set(request.pages).size !== request.pages.length ||
+          !Number.isSafeInteger(request.expectedRevision) ||
+          request.expectedRevision < 0 ||
+          (request.operation === "move-gap" &&
+            (!Number.isSafeInteger(request.gap) || request.gap! < 0))
+        )
+          throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page edit");
+        if (!ports.editPages)
+          throw new PluginHostError("Unsupported", session.pluginId, "Page editing is unavailable");
+        const result = ports.editPages(view.id, view.documentEpoch, request);
+        if ("code" in result)
+          throw new PluginHostError(result.code, session.pluginId, result.message);
+        return { ...result, changedPages: [...result.changedPages] };
       },
       commit: (view, request) => {
         checkView(view);

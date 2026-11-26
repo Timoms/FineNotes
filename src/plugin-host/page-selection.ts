@@ -3,6 +3,8 @@ import { checkContributionId } from "../sdk/ids";
 import type {
   Disposable,
   PageSelectionActionContribution,
+  PageMoveContribution,
+  ViewContext,
   PageSelectionSlot,
   PageSnapshot,
   ViewHandle,
@@ -21,8 +23,11 @@ const SLOTS: readonly PageSelectionSlot[] = [
 /** Resolves selected pages at invocation, then revokes handlers with their plugin. */
 export class PageSelectionRegistry {
   private readonly entries = new Map<
-    PageSelectionSlot,
-    { session: PluginSession; item: PageSelectionActionContribution }
+    PageSelectionSlot | "move-gap",
+    {
+      session: PluginSession;
+      run: (view: ViewContext, pages: readonly PageSnapshot[], gap: number) => void | Promise<void>;
+    }
   >();
   private readonly listeners = new Set<() => void>();
 
@@ -36,27 +41,44 @@ export class PageSelectionRegistry {
   ) {}
 
   register(session: PluginSession, item: PageSelectionActionContribution): Disposable {
-    checkContributionId(session.pluginId, item.id);
     if (!SLOTS.includes(item.slot) || typeof item.run !== "function")
       throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page selection action");
+    return this.registerAction(session, item.slot, item.id, (view, pages) => item.run(view, pages));
+  }
+
+  registerMove(session: PluginSession, item: PageMoveContribution): Disposable {
+    return this.registerAction(session, "move-gap", item.id, (view, pages, gap) =>
+      item.run(view, pages, gap),
+    );
+  }
+
+  private registerAction(
+    session: PluginSession,
+    slot: PageSelectionSlot | "move-gap",
+    id: string,
+    run: (view: ViewContext, pages: readonly PageSnapshot[], gap: number) => void | Promise<void>,
+  ): Disposable {
+    checkContributionId(session.pluginId, id);
+    if (typeof run !== "function")
+      throw new PluginHostError("InvalidInput", session.pluginId, "Invalid page move action");
     const check = (): void => {
-      if (this.entries.has(item.slot))
+      if (this.entries.has(slot))
         throw new PluginHostError(
           "DuplicateContribution",
           session.pluginId,
-          `Selection action ${item.slot} is already owned`,
+          `Selection action ${slot} is already owned`,
         );
     };
     check();
     return session.contribute(() => {
       check();
-      const entry = { session, item };
-      this.entries.set(item.slot, entry);
+      const entry = { session, run };
+      this.entries.set(slot, entry);
       this.changed();
       return {
         dispose: () => {
-          if (this.entries.get(item.slot) === entry) {
-            this.entries.delete(item.slot);
+          if (this.entries.get(slot) === entry) {
+            this.entries.delete(slot);
             this.changed();
           }
         },
@@ -64,11 +86,16 @@ export class PageSelectionRegistry {
     });
   }
 
-  has(slot: PageSelectionSlot): boolean {
+  has(slot: PageSelectionSlot | "move-gap"): boolean {
     return this.entries.has(slot);
   }
 
-  run(slot: PageSelectionSlot, view: ViewHandle | null, indexes: readonly number[]): boolean {
+  run(
+    slot: PageSelectionSlot | "move-gap",
+    view: ViewHandle | null,
+    indexes: readonly number[],
+    gap = 0,
+  ): boolean {
     const entry = this.entries.get(slot);
     if (!entry) return false;
     const context = entry.session.viewContext(view);
@@ -81,7 +108,7 @@ export class PageSelectionRegistry {
       this.notice("FineNotes: the selected pages have changed.");
       return true;
     }
-    void entry.session.guard(() => entry.item.run(context, pages as PageSnapshot[]))();
+    void entry.session.guard(() => entry.run(context, pages as PageSnapshot[], gap))();
     return true;
   }
 
