@@ -54,6 +54,16 @@ in print/PDF export and thumbnails (the watermark saves its choice but cannot
 honour it yet — M6); stroke snapping to an overlay edge and multi-touch
 gestures (the ruler — M9); per-document storage (M6); an activation timeout.
 
+**Implementation status (M7 API foundation):** the shipped `document` service
+extends its existing page operations with version-1 detached document/page
+snapshots, revision-checked declarative edit batches, notebook undo/redo and
+view-scoped typed events. Core supports bookmark, title, tab, inherited page
+and plain text-box intents; it owns command construction, validation, history
+and saves. Per-document companion settings retain their separate history.
+The `document` capability remains unified in this draft SDK, so existing
+built-ins do not need duplicate reader/editor adapters. The broader M7
+feature-group migrations described below are not yet implemented.
+
 **M4.5b/c runtime (implemented; legacy removed in M4.5c):** replace the Intelligent Strip
 presentation with host-owned expansion connected to the originating toolbar
 item, including when that item is grouped. Plugins supply submenu definitions
@@ -826,13 +836,20 @@ decorations or silently drop captured required export data.
 
 ## Document reading and edits (incremental family expansion)
 
+The shipped M7 addition extends the existing `DocumentService` (which already
+has bookmark, contents and page-action methods):
+
 ```ts
-export interface DocumentReader {
-  revision(view: ViewContext): number;
-  pages(view: ViewContext): readonly PageSnapshot[];
-  page(view: ViewContext, id: PageHandle): PageSnapshot;
+interface DocumentSnapshot {
+  readonly version: 1;
+  readonly revision: number;
+  readonly pages: readonly PageSnapshot[];
 }
-export type EditIntent =
+type DocumentEditIntent =
+  | { kind: "bookmark"; page: PageHandle; bookmarked: boolean }
+  | { kind: "set-page-title"; page: PageHandle; title: string | null }
+  | { kind: "set-page-tab"; page: PageHandle; tabbed: boolean }
+  | { kind: "add-page"; after: PageHandle }
   | {
       kind: "add-text";
       page: PageHandle;
@@ -842,42 +859,39 @@ export type EditIntent =
       width: number;
       fontSize: number;
       color: string;
-    }
-  | { kind: "add-page"; after: PageHandle; template: ContributionId }
-  | { kind: "set-page-title"; page: PageHandle; title: string }
-  | { kind: "bookmark"; page: PageHandle; bookmarked: boolean };
-export interface EditReceipt {
-  readonly revision: number;
-  readonly changedPages: readonly PageHandle[];
-}
-export interface DocumentEditor {
+    };
+interface DocumentService {
+  snapshot(view: ViewContext): DocumentSnapshot;
+  page(view: ViewContext, id: PageHandle): PageSnapshot;
   commit(
     view: ViewContext,
-    request: {
-      label: string;
-      expectedRevision: number;
-      intents: readonly EditIntent[];
-    },
-  ): Promise<EditReceipt>;
-  undo(view: ViewContext): Promise<void>;
-  redo(view: ViewContext): Promise<void>;
+    request: { label: string; expectedRevision: number; intents: readonly DocumentEditIntent[] },
+  ): DocumentEditReceipt;
+  undo(view: ViewContext): void;
+  redo(view: ViewContext): void;
+  subscribe(view: ViewContext, listener: (event: DocumentEvent) => void): Disposable;
 }
 ```
 
-Small initial union illustrates the host-owned intent boundary, **not the final
-set sufficient to migrate every feature**. Add image, selection, graph, table,
+These intents are the initial host-owned boundary, **not the set sufficient to
+migrate every feature**. Add image, selection, graph, table,
 comments/tasks/links, page-transfer and protection operations with their own
-batches. Published intents are declarative values mapped to host commands;
-never user-defined `apply` callbacks.
-
-Prepare/validate all targets/data/permissions before applying. Host must test
-failure rollback before promising atomic ink batches. Missing/stale targets
-are explicit errors, not current private-command silent no-ops. Host-owned
-inverse deltas restore original identity, order and absent fields. Fast drawing
-uses a host drawing-session commit, not this asynchronous generic method.
-No raw page arrays, file paths or arbitrary document JSON writes.
+batches. A page insertion currently inherits paper from the preceding page;
+template selection remains in the existing `templates` service. Published
+intents are declarative values mapped to host commands, never plugin-defined
+`apply` callbacks. Core validates the complete batch and rolls back completed
+steps on failure. Missing/stale targets are explicit errors. Fast drawing uses
+its host pipeline, not this generic edit method. No raw page arrays, file paths
+or arbitrary document JSON writes.
 
 ## Settings, storage and events
+
+The following remains an early design sketch for a wider event catalogue.
+M7 ships document, page and selection notifications through
+`DocumentService.subscribe`, with version-1 `DocumentEvent` payloads and
+view-scoped automatic disposal; it does not ship the general `EventService`
+shown here. M4/M6 storage is implemented through the current `storage` and
+`documentStorage` services described above.
 
 ```ts
 export interface ValueStore<T> {

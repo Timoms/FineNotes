@@ -4,7 +4,9 @@
 
 The initial architecture pass was documentation-only. M0–M6 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
-Manual device verification remains. M7–M11 remain subject to further approval.
+The M7 document/event/edit API foundation is approved and implemented. The
+feature-group migrations in the M7 row below remain open; M8–M11 require
+separate approval. Manual device verification remains.
 A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -548,6 +550,56 @@ Watermark and furniture active. Vector-backed PDF layering is covered by
 contract tests; that vault has no PDF-backed notebook for a live check.
 Physical iPad/mobile rendering, gestures and an independent native print flow
 remain unverified.
+
+### M7 — Document, event and editing API foundation
+
+The public `document` service now provides version-1 detached snapshots of an
+open document's page metadata, page inspection by generation-bound handle,
+and a per-view ink revision. The host validates a declarative batch against
+that revision before applying it as one undo step. Supported intents are
+bookmark, page title, page tab, inherited page insertion and plain text-box
+insertion. Inserted text targets the exact page object even when stored page
+IDs repeat; Core assigns fresh text IDs. The host retains serialization,
+protection checks, page geometry validation, save scheduling and history.
+Companion settings remain on their separate M6 history and cannot be mixed in
+an ink batch.
+
+The same service offers notebook undo/redo and scoped subscriptions. Events
+carry a version, revision and typed cause (`edit`, `undo`, `redo`, `reload`);
+page add/remove/move, active-page and selection changes are separate typed
+notifications. Subscriptions are disposed on document replacement, view close
+or plugin stop. The host copies event payloads per listener and batches a
+commit's events before dispatch so a listener's nested edit cannot reorder
+the original page lifecycle notifications. A page with a duplicated stored ID
+has no unambiguous selection page handle; its selection event reports `null`
+instead of attributing it to the wrong page.
+
+The M7 batch uses the existing `document` capability rather than adding a
+second reader/editor service beside the already shipped page operations.
+Version-1 DTOs make the new contract explicit while the overall SDK remains
+the draft `0.1.0`. The new atomic command restores completed steps if a
+prepared edit fails. `History` leaves a failed undo/redo step on its original
+stack. The supported intents have host-side validation before mutation;
+arbitrary plugin commands, raw document arrays and notebook JSON writes are
+not exposed.
+
+This is the **API foundation**, not completion of the M7 feature-group row.
+The existing SDK-backed page navigation, contents, bookmark and page-action
+controls remain. Page transfer, image/scan editing, comments/tasks/links and
+text/table/graph editor migration still require their own parity batches and
+source-file integrity checks. M8's roadmap prerequisite remains open until
+those M7 groups pass. No critical drawing engine was migrated.
+
+Verification: `npm test` passed 354 files (1 skipped), 5,952 tests (9 skipped).
+Typecheck, lint, lint:review, format:check and `git diff --check` passed.
+The six-suite notebook compatibility set passed 153 tests. The isolated
+production build deployed only to the `Development` test vault. After plugin
+reload, its desktop Obsidian UI had the test notebook open with a version-1
+two-page snapshot, four page canvases and the toolbar present; all bundled
+plugins remained active. The test notebook checksum was unchanged. The new
+edit API has contract and Core adapter tests but no production UI control yet,
+so the live check exercised notebook loading and existing controls rather
+than a live SDK batch edit. Physical mobile and stylus behavior remain open.
 
 Migrate one coherent feature group at a time, prove feature parity, then remove
 the obsolete implementation. Do not run old/new edit handlers together.
