@@ -57,7 +57,9 @@ gestures (the ruler — M9); per-document storage (M6); an activation timeout.
 **Implementation status (M7 API foundation):** the shipped `document` service
 extends its existing page operations with version-1 detached document/page
 snapshots, revision-checked declarative edit batches, notebook undo/redo and
-view-scoped typed events. Core supports bookmark, title, tab, inherited page
+view-scoped typed events. `inspectPage` returns geometry, cover state, counts,
+sections and detached text-box summaries without exposing ink samples or
+mutable document arrays. Core supports bookmark, title, tab, inherited page
 and plain text-box intents; it owns command construction, validation, history
 and saves. Per-document companion settings retain their separate history.
 The `document` capability remains unified in this draft SDK, so existing
@@ -863,6 +865,7 @@ type DocumentEditIntent =
 interface DocumentService {
   snapshot(view: ViewContext): DocumentSnapshot;
   page(view: ViewContext, id: PageHandle): PageSnapshot;
+  inspectPage(view: ViewContext, id: PageHandle): PageInspection;
   commit(
     view: ViewContext,
     request: { label: string; expectedRevision: number; intents: readonly DocumentEditIntent[] },

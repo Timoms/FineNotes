@@ -555,7 +555,9 @@ remain unverified.
 
 The public `document` service now provides version-1 detached snapshots of an
 open document's page metadata, page inspection by generation-bound handle,
-and a per-view ink revision. The host validates a declarative batch against
+and a per-view ink revision. Page inspection supplies geometry, cover state,
+element counts, sections and detached text-box summaries; raw strokes and
+mutable element arrays stay in Core. The host validates a declarative batch against
 that revision before applying it as one undo step. Supported intents are
 bookmark, page title, page tab, inherited page insertion and plain text-box
 insertion. Inserted text targets the exact page object even when stored page
@@ -590,13 +592,14 @@ text/table/graph editor migration still require their own parity batches and
 source-file integrity checks. M8's roadmap prerequisite remains open until
 those M7 groups pass. No critical drawing engine was migrated.
 
-Verification: `npm test` passed 354 files (1 skipped), 5,952 tests (9 skipped).
+Verification: `npm test` passed 354 files (1 skipped), 5,953 tests (9 skipped).
 Typecheck, lint, lint:review, format:check and `git diff --check` passed.
 The six-suite notebook compatibility set passed 153 tests. The isolated
 production build deployed only to the `Development` test vault. After plugin
 reload, its desktop Obsidian UI had the test notebook open with a version-1
-two-page snapshot, four page canvases and the toolbar present; all bundled
-plugins remained active. The test notebook checksum was unchanged. The new
+two-page snapshot and page inspection reporting 1024 × 1448 geometry and one
+text box on its first page; the toolbar was present and all bundled plugins
+remained active. The test notebook checksum was unchanged. The new
 edit API has contract and Core adapter tests but no production UI control yet,
 so the live check exercised notebook loading and existing controls rather
 than a live SDK batch edit. Physical mobile and stylus behavior remain open.
