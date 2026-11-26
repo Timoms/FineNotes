@@ -11639,6 +11639,7 @@ export class InkSurface {
       const box = this.liveTextBox(typing.pageId, typing.id);
       typing.beforeText = box?.text ?? null;
       if (box) typing.input.value = box.text;
+      this.syncHistory();
     }
     // What was selected may have moved, gone or come back: start afresh.
     this.dropSelection();

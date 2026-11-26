@@ -66,6 +66,7 @@ describe("text editing and SDK options", () => {
     const box = { id: "text", x: 1, y: 2, w: 100, text: "Changed", color: "#000000", fontSize: 20 };
     page.textBoxes.push(box);
     const history = new History();
+    const historyChanged = vi.fn();
     const typing = {
       pageId: page.id,
       id: box.id,
@@ -75,6 +76,8 @@ describe("text editing and SDK options", () => {
     const surface = Object.assign(Object.create(InkSurface.prototype), {
       doc,
       history,
+      callbacks: { onHistoryChange: historyChanged },
+      historyShown: "",
       parkedText: null,
       renderer: null,
       strokeIndex: { rebuild: vi.fn() },
@@ -95,16 +98,19 @@ describe("text editing and SDK options", () => {
       revealChange: vi.fn(),
       flashReadout: vi.fn(),
     });
+    history.onChange = () => surface.syncHistory();
     expect(surface.canUndo).toBe(true);
     surface.undo();
     expect(box.text).toBe("Original");
     expect(typing.input.value).toBe("Original");
     expect(typing.beforeText).toBe("Original");
     expect(surface.canRedo).toBe(true);
+    expect(historyChanged).toHaveBeenLastCalledWith(false, true);
     surface.redo();
     expect(box.text).toBe("Changed");
     expect(typing.input.value).toBe("Changed");
     expect(typing.beforeText).toBe("Changed");
+    expect(historyChanged).toHaveBeenLastCalledWith(true, false);
   });
 
   it("opens options for a new target without changing tools, refreshes after undo, and closes on release", () => {

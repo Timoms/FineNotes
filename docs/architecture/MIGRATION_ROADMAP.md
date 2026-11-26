@@ -877,3 +877,13 @@ Automated evidence: `npm test` passed 359 files (1 skipped), 5,982 tests
 (9 skipped). Typecheck, lint, lint:review, format:check, `git diff --check`,
 the 84-test notebook compatibility set and an isolated production build
 passed. The five focused page/transfer suites passed 71 tests.
+
+### M7 desktop regression — text history buttons
+
+Desktop testing in a separate Development-vault notebook found that text undo
+restored the text but left Redo disabled while the input retained focus. The
+history controls now refresh after the typing-session baseline is updated.
+The focused regression covers both undo and redo button states. `npm test`
+passed 359 files (1 skipped), 5,982 tests (9 skipped); static checks, the
+84-test notebook compatibility set and an isolated production build passed.
+The corrected build still needs the desktop redo recheck.
