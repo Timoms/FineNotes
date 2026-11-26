@@ -592,7 +592,7 @@ text/table/graph editor migration still require their own parity batches and
 source-file integrity checks. M8's roadmap prerequisite remains open until
 those M7 groups pass. No critical drawing engine was migrated.
 
-Verification: `npm test` passed 354 files (1 skipped), 5,953 tests (9 skipped).
+Verification: `npm test` passed 354 files (1 skipped), 5,954 tests (9 skipped).
 Typecheck, lint, lint:review, format:check and `git diff --check` passed.
 The six-suite notebook compatibility set passed 153 tests. The isolated
 production build deployed only to the `Development` test vault. After plugin

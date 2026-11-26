@@ -142,6 +142,22 @@ describe("History: push, undo, redo", () => {
     expect(() => history.redo(doc)).toThrow("apply failed");
     expect(history.canRedo()).toBe(true);
   });
+
+  it("reapplies completed inverses when a later undo step fails", () => {
+    const { doc, history, log, step } = setup();
+    const failing: Command = {
+      label: "failing",
+      apply: () => log.push("+failing"),
+      invert: () => {
+        throw new Error("undo failed");
+      },
+    };
+    history.push(doc, new AtomicDocumentCommand("batch", [failing, step("later")]));
+    expect(() => history.undo(doc)).toThrow("undo failed");
+    expect(log).toEqual(["+failing", "+later", "-later", "+later"]);
+    expect(history.canUndo()).toBe(true);
+    expect(history.canRedo()).toBe(false);
+  });
 });
 
 describe("History: the limit", () => {
