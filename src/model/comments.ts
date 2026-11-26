@@ -10,7 +10,7 @@
  */
 
 import type { Command } from "./commands";
-import { type InkDocument, type PageComment, pageById } from "./document";
+import { type InkDocument, type Page, type PageComment, pageById } from "./document";
 
 /** Longest comment kept, characters; a longer one is cut. */
 export const MAX_COMMENT_LENGTH = 2000;
@@ -54,6 +54,15 @@ export function normalizeComment(raw: unknown, mintId: () => string): PageCommen
   };
 }
 
+/** Resolve an identity target, or an older id-based caller. */
+function commentPage(doc: InkDocument, target: Page | string): Page | undefined {
+  return typeof target === "string"
+    ? (pageById(doc, target) ?? undefined)
+    : doc.pages.includes(target)
+      ? target
+      : undefined;
+}
+
 /** Pin a comment to a page. */
 export class AddComment implements Command {
   readonly label = "Add comment";
@@ -61,19 +70,23 @@ export class AddComment implements Command {
   private created = false;
 
   constructor(
-    readonly pageId: string,
+    private readonly page: Page | string,
     private readonly comment: PageComment,
   ) {}
 
+  get pageId(): string {
+    return typeof this.page === "string" ? this.page : this.page.id;
+  }
+
   apply(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = commentPage(doc, this.page);
     if (!page) return;
     this.created = page.comments === undefined;
     (page.comments ??= []).push(this.comment);
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = commentPage(doc, this.page);
     const comments = page?.comments;
     if (!page || !comments) return;
     const index = comments.indexOf(this.comment);
@@ -88,13 +101,17 @@ export class RemoveComment implements Command {
   private removed: { index: number } | null = null;
 
   constructor(
-    readonly pageId: string,
+    private readonly page: Page | string,
     private readonly comment: PageComment,
   ) {}
 
+  get pageId(): string {
+    return typeof this.page === "string" ? this.page : this.page.id;
+  }
+
   apply(doc: InkDocument): void {
     this.removed = null;
-    const page = pageById(doc, this.pageId);
+    const page = commentPage(doc, this.page);
     const comments = page?.comments;
     if (!page || !comments) return;
     const index = comments.indexOf(this.comment);
@@ -105,7 +122,7 @@ export class RemoveComment implements Command {
   }
 
   invert(doc: InkDocument): void {
-    const page = pageById(doc, this.pageId);
+    const page = commentPage(doc, this.page);
     if (!page || !this.removed) return;
     const comments = (page.comments ??= []);
     comments.splice(Math.min(this.removed.index, comments.length), 0, this.comment);
@@ -119,22 +136,26 @@ export class SetCommentResolved implements Command {
   private before: boolean | null = null;
 
   constructor(
-    readonly pageId: string,
+    private readonly page: Page | string,
     private readonly comment: PageComment,
     private readonly resolved: boolean,
   ) {
     this.label = resolved ? "Resolve comment" : "Reopen comment";
   }
 
+  get pageId(): string {
+    return typeof this.page === "string" ? this.page : this.page.id;
+  }
+
   apply(doc: InkDocument): void {
     this.before = null;
-    if (!onPage(doc, this.pageId, this.comment)) return;
+    if (!onPage(doc, this.page, this.comment)) return;
     this.before = this.comment.resolved === true;
     setResolved(this.comment, this.resolved);
   }
 
   invert(doc: InkDocument): void {
-    if (this.before === null || !onPage(doc, this.pageId, this.comment)) return;
+    if (this.before === null || !onPage(doc, this.page, this.comment)) return;
     setResolved(this.comment, this.before);
     this.before = null;
   }
@@ -147,29 +168,33 @@ export class SetCommentText implements Command {
   private readonly text: string;
 
   constructor(
-    readonly pageId: string,
+    private readonly page: Page | string,
     private readonly comment: PageComment,
     text: string,
   ) {
     this.text = text.trim().slice(0, MAX_COMMENT_LENGTH);
   }
 
+  get pageId(): string {
+    return typeof this.page === "string" ? this.page : this.page.id;
+  }
+
   apply(doc: InkDocument): void {
     this.before = null;
-    if (!this.text || !onPage(doc, this.pageId, this.comment)) return;
+    if (!this.text || !onPage(doc, this.page, this.comment)) return;
     this.before = this.comment.text;
     this.comment.text = this.text;
   }
 
   invert(doc: InkDocument): void {
-    if (this.before === null || !onPage(doc, this.pageId, this.comment)) return;
+    if (this.before === null || !onPage(doc, this.page, this.comment)) return;
     this.comment.text = this.before;
     this.before = null;
   }
 }
 
-function onPage(doc: InkDocument, pageId: string, comment: PageComment): boolean {
-  return pageById(doc, pageId)?.comments?.includes(comment) === true;
+function onPage(doc: InkDocument, page: Page | string, comment: PageComment): boolean {
+  return commentPage(doc, page)?.comments?.includes(comment) === true;
 }
 
 function setResolved(comment: PageComment, resolved: boolean): void {

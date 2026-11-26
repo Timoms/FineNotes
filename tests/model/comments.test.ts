@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type PageComment, emptyDocument } from "../../src/model/document";
+import { type PageComment, blankPage, emptyDocument } from "../../src/model/document";
 import { decodeDocument, encodeDocument } from "../../src/model/serialize";
 import {
   AddComment,
@@ -98,6 +98,32 @@ describe("comments", () => {
     new RemoveComment(page.id, other).apply(doc);
     add.invert(doc);
     expect("comments" in page).toBe(false);
+  });
+
+  it("edits the selected page by identity when stored page IDs repeat", () => {
+    const doc = emptyDocument();
+    const first = doc.pages[0]!;
+    const second = blankPage(first.id);
+    doc.pages.push(second);
+    const c = comment();
+    const add = new AddComment(second, c);
+    add.apply(doc);
+    expect(first.comments).toBeUndefined();
+    expect(second.comments).toEqual([c]);
+    const edit = new SetCommentText(second, c, "Changed");
+    edit.apply(doc);
+    expect(c.text).toBe("Changed");
+    edit.invert(doc);
+    const resolve = new SetCommentResolved(second, c, true);
+    resolve.apply(doc);
+    expect(c.resolved).toBe(true);
+    resolve.invert(doc);
+    const remove = new RemoveComment(second, c);
+    remove.apply(doc);
+    remove.invert(doc);
+    expect(second.comments).toEqual([c]);
+    add.invert(doc);
+    expect(second.comments).toBeUndefined();
   });
 
   it("does nothing to a comment no longer on its page", () => {

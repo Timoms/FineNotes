@@ -6,6 +6,7 @@ import type {
   EditingActionsContribution,
   EditingOperation,
   EditingState,
+  Resources,
   ViewHandle,
 } from "../sdk";
 import type { SelectionAction } from "../view/selection-bar-model";
@@ -32,7 +33,7 @@ export class EditingActionsRegistry {
   register(session: PluginSession, item: EditingActionsContribution): Disposable {
     checkContributionId(session.pluginId, item.id);
     if (
-      !["image", "graph", "task", "link"].includes(item.kind) ||
+      !["image", "graph", "comment", "task", "link"].includes(item.kind) ||
       typeof item.actions !== "function"
     )
       throw new PluginHostError("InvalidInput", session.pluginId, "Invalid content menu");
@@ -60,7 +61,7 @@ export class EditingActionsRegistry {
   actions(
     view: ViewHandle | null,
     state: EditingState,
-    operations: Partial<Record<EditingOperation, () => void>>,
+    operations: Partial<Record<EditingOperation, (resources: Resources) => void>>,
     current: () => boolean,
   ): SelectionAction[] | null {
     const entry = this.entries.get(state.kind);
@@ -103,7 +104,7 @@ export class EditingActionsRegistry {
             !current()
           )
             return;
-          operation();
+          operation(context.resources);
         },
       };
     });

@@ -29,6 +29,7 @@ export class TaskModal extends Modal {
     /** Its text now; `undefined` for a new task. */
     private readonly current: string | undefined,
     private readonly submit: (text: string) => void,
+    private readonly closed?: () => void,
   ) {
     super(app);
     this.keyboard = new DialogKeyboard(this.modalEl);
@@ -103,5 +104,6 @@ export class TaskModal extends Modal {
     this.fieldRow = null;
     this.keyboard.end();
     this.contentEl.empty();
+    this.closed?.();
   }
 }

@@ -1,4 +1,4 @@
-import type { EditingState, EditingOperation } from "../sdk";
+import type { EditingState, EditingOperation, Resources } from "../sdk";
 import { bindScrollThumb } from "./scroll-thumb-drag";
 import type { PdfRenderArea } from "../canvas/pdf-raster";
 /**
@@ -603,7 +603,7 @@ export interface InkSurfaceOptions {
 export interface InkSurfaceCallbacks {
   editingActions?: (
     state: EditingState,
-    operations: Partial<Record<EditingOperation, () => void>>,
+    operations: Partial<Record<EditingOperation, (resources: Resources) => void>>,
     current: () => boolean,
   ) => SelectionAction[] | null;
   /**
@@ -697,12 +697,17 @@ export interface InkSurfaceCallbacks {
    * applies `linkStrokes` for these stroke ids on page `index`. `current`
    * is where the ink leads now, when all of it is in one link.
    */
-  onLinkStrokes?: (index: number, strokeIds: string[], current: string | null) => void;
+  onLinkStrokes?: (
+    index: number,
+    strokeIds: string[],
+    current: string | null,
+    resources?: Resources,
+  ) => void;
   /**
    * Turn into › Task on a lasso selection of ink (2.5): the host asks what
    * it says, and applies `makeTask` for these stroke ids on page `index`.
    */
-  onMakeTask?: (index: number, strokeIds: string[]) => void;
+  onMakeTask?: (index: number, strokeIds: string[], resources?: Resources) => void;
   /** Evaluate selected handwriting and place its result as ink beside it. */
   onQuickMath?: (index: number, strokeIds: string[], bounds: Bounds) => void;
   /** Read selected ink and copy its recognised text. */
@@ -714,9 +719,14 @@ export interface InkSurfaceCallbacks {
   /** Open a link's target: a finger tap on linked ink, or Open link on its selection. */
   onOpenLink?: (target: string) => void;
   /** A comment's marker was tapped (`anchor` is the marker). */
-  onTapComment?: (index: number, comment: PageComment, anchor: HTMLElement) => void;
+  onTapComment?: (
+    index: number,
+    comment: PageComment,
+    anchor: HTMLElement,
+    resources?: Resources,
+  ) => void;
   /** The press menu's Comment: pin a new comment at page point `at` of page `index`. */
-  onAddComment?: (index: number, at: { x: number; y: number }) => void;
+  onAddComment?: (index: number, at: { x: number; y: number }, resources?: Resources) => void;
   /**
    * A finger tapped a `[[link]]` written by hand and found on the device:
    * the host offers to link those strokes to `target`.
@@ -8631,19 +8641,29 @@ export class InkSurface {
     }
     const comment = this.callbacks.onAddComment;
     if (heading && index >= 0 && comment) {
-      actions.push({
-        id: "comment",
-        icon: "message-square-plus",
-        label: "Comment",
-        group: "turn",
-        submenu: TURN_INTO,
-        run: () => {
-          // Pinned at the selection's top-right corner, beside what it is about.
-          const at = { x: heading.maxX, y: heading.minY };
-          this.clearSelection();
-          comment(index, at);
-        },
-      });
+      const open = (resources?: Resources): void => {
+        const at = { x: heading.maxX, y: heading.minY };
+        this.clearSelection();
+        if (resources) comment(index, at, resources);
+        else comment(index, at);
+      };
+      const contributed = this.callbacks.editingActions?.(
+        { kind: "comment", location: "selection", enabled: true },
+        { comment: open },
+        () => this.sameSelection(sel),
+      );
+      actions.push(
+        ...(contributed ?? [
+          {
+            id: "comment",
+            icon: "message-square-plus",
+            label: "Comment",
+            group: "turn",
+            submenu: TURN_INTO,
+            run: open,
+          },
+        ]),
+      );
     }
     // Task last under Turn into.
     actions.push(...this.taskActions(sel, index));
@@ -8666,7 +8686,48 @@ export class InkSurface {
    * Turn into › Task for selected ink (2.5), last under Turn into; with ink
    * that is in a task, Remove task as well.
    */
+  private sameSelection(selection: GroupSelection): boolean {
+    const live = this.selection;
+    if (!live || live.pageId !== selection.pageId) return false;
+    return (["strokes", "images", "textBoxes", "tables", "graphs"] as const).every((kind) => {
+      const before = selection[kind] ?? [];
+      const after = live[kind] ?? [];
+      return (
+        before.length === after.length && before.every((element, index) => element === after[index])
+      );
+    });
+  }
+
   private taskActions(sel: GroupSelection, index: number): SelectionAction[] {
+    const page = this.doc.pages[index];
+    const make = this.callbacks.onMakeTask;
+    if (!page || !make || sel.strokes.length === 0) return [];
+    const ids = sel.strokes.map((stroke) => stroke.id);
+    const held = tasksOf(page, ids);
+    return (
+      this.callbacks.editingActions?.(
+        { kind: "task", hasTasks: held.length > 0 },
+        {
+          task: (resources) => {
+            this.clearSelection();
+            make(index, ids, resources);
+          },
+          untask: () => {
+            if (this.callbacks.isLocked?.()) return;
+            this.applyCommand(
+              new CompositeCommand(
+                "Remove task",
+                held.map((task) => new SetTask(page, task.id, null)),
+              ),
+            );
+          },
+        },
+        () => this.sameSelection(sel) && this.doc.pages.includes(page),
+      ) ?? this.legacyTaskActions(sel, index)
+    );
+  }
+
+  private legacyTaskActions(sel: GroupSelection, index: number): SelectionAction[] {
     const page = this.doc.pages[index];
     const make = this.callbacks.onMakeTask;
     if (!page || !make || sel.strokes.length === 0) return [];
@@ -8692,6 +8753,7 @@ export class InkSurface {
         label: "Remove task",
         group: "link",
         run: () => {
+          if (this.callbacks.isLocked?.()) return;
           const commands = held.map((task) => new SetTask(page, task.id, null));
           this.applyCommand(new CompositeCommand("Remove task", commands));
         },
@@ -8705,6 +8767,37 @@ export class InkSurface {
    * Remove link as well.
    */
   private linkActions(sel: GroupSelection, index: number): SelectionAction[] {
+    const page = this.doc.pages[index];
+    const ask = this.callbacks.onLinkStrokes;
+    if (!page || !ask || sel.strokes.length === 0) return [];
+    const ids = sel.strokes.map((stroke) => stroke.id);
+    const links = linksOf(page, ids);
+    const one = links.length === 1 ? links[0] : null;
+    const open = this.callbacks.onOpenLink;
+    return (
+      this.callbacks.editingActions?.(
+        { kind: "link", hasLinks: links.length > 0, singleLink: !!one, canOpen: !!one && !!open },
+        {
+          link: (resources) => {
+            this.clearSelection();
+            ask(index, ids, one?.target ?? null, resources);
+          },
+          "open-link": () => {
+            if (one && open) open(one.target);
+          },
+          unlink: () => {
+            if (this.callbacks.isLocked?.()) return;
+            const commands = linkStrokes(this.doc, page, ids, null);
+            if (commands.length > 0)
+              this.applyCommand(new CompositeCommand("Remove link", commands));
+          },
+        },
+        () => this.sameSelection(sel) && this.doc.pages.includes(page),
+      ) ?? this.legacyLinkActions(sel, index)
+    );
+  }
+
+  private legacyLinkActions(sel: GroupSelection, index: number): SelectionAction[] {
     const page = this.doc.pages[index];
     const ask = this.callbacks.onLinkStrokes;
     if (!page || !ask || sel.strokes.length === 0) return [];
@@ -8742,6 +8835,7 @@ export class InkSurface {
         label: "Remove link",
         group: "link",
         run: () => {
+          if (this.callbacks.isLocked?.()) return;
           const commands = linkStrokes(this.doc, page, ids, null);
           if (commands.length > 0) this.applyCommand(new CompositeCommand("Remove link", commands));
         },
@@ -8842,18 +8936,28 @@ export class InkSurface {
         ...inBar,
         run: () => this.textBoxHere(press.pageId, press.at),
       },
-      {
-        id: "comment-here",
-        icon: "message-square-plus",
-        label: "Comment",
-        group: "press-text",
-        // In the bar's "…" menu, so the bar keeps to its three words.
-        enabled: this.callbacks.onAddComment !== undefined,
-        run: () => {
-          const box = this.boxForPage(press.pageId);
-          if (box) this.callbacks.onAddComment?.(box.index, press.at);
+      ...(this.callbacks.editingActions?.(
+        { kind: "comment", location: "page", enabled: this.callbacks.onAddComment !== undefined },
+        {
+          "comment-here": (resources) => {
+            const box = this.boxForPage(press.pageId);
+            if (box) this.callbacks.onAddComment?.(box.index, press.at, resources);
+          },
         },
-      },
+        () => this.pressMenu === press && !!page && this.doc.pages.includes(page),
+      ) ?? [
+        {
+          id: "comment-here",
+          icon: "message-square-plus",
+          label: "Comment",
+          group: "press-text",
+          enabled: this.callbacks.onAddComment !== undefined,
+          run: () => {
+            const box = this.boxForPage(press.pageId);
+            if (box) this.callbacks.onAddComment?.(box.index, press.at);
+          },
+        },
+      ]),
       {
         id: "select-page",
         icon: "box-select",
@@ -9835,7 +9939,21 @@ export class InkSurface {
           // The pool slot, not the comment: what it stands for is read at tap time.
           onTap(marker, () => {
             const target = this.commentTargets[i];
-            if (target) this.callbacks.onTapComment?.(target.index, target.comment, marker);
+            if (target) {
+              const page = this.doc.pages[target.index];
+              const open = (resources?: Resources): void =>
+                this.callbacks.onTapComment?.(target.index, target.comment, marker, resources);
+              const actions = this.callbacks.editingActions?.(
+                { kind: "comment", location: "marker", enabled: true },
+                { "open-comment": open },
+                () =>
+                  !!page &&
+                  this.doc.pages.includes(page) &&
+                  !!page.comments?.includes(target.comment),
+              );
+              if (actions) actions[0]?.run?.();
+              else open();
+            }
           });
           this.commentMarkers.push(marker);
         }

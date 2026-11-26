@@ -22,6 +22,7 @@ import type {
   AssistanceSnapshot,
   CoverChoices,
   RecentTemplates,
+  Resources,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -3055,7 +3056,7 @@ export class InkView extends TextFileView {
           new AddStrokeToPage(page.id, markStroke(doc, call.shape, x0, y0, x1, y1)),
         ];
         if (call.comment) {
-          parts.push(new AddComment(page.id, this.aiComment(doc, page, x1, y0, call.comment)));
+          parts.push(new AddComment(page, this.aiComment(doc, page, x1, y0, call.comment)));
         }
         apply(new CompositeCommand("Mark", parts));
         const what =
@@ -3071,7 +3072,7 @@ export class InkView extends TextFileView {
         const { width, height } = page.geometry;
         apply(
           new AddComment(
-            page.id,
+            page,
             this.aiComment(doc, page, call.x * width, call.y * height, call.text),
           ),
         );
@@ -3162,26 +3163,91 @@ export class InkView extends TextFileView {
       author,
       created: Date.now(),
     };
-    surface.applyCommand(new AddComment(page.id, comment));
+    surface.applyCommand(new AddComment(page, comment));
     this.requestSave();
     return comment;
   }
 
+  private openScopedDialog<T extends { open(): void; close(): void }>(
+    resources: Resources | undefined,
+    create: (closed: () => void) => T,
+  ): T {
+    let owned: Disposable | null = null;
+    let closed = false;
+    const dialog = create(() => {
+      closed = true;
+      owned?.dispose();
+    });
+    dialog.open();
+    if (resources && !closed) owned = resources.add({ dispose: () => dialog.close() });
+    return dialog;
+  }
+
+  private startComment(index: number, at: { x: number; y: number }, resources?: Resources): void {
+    const surface = this.surface;
+    const page = surface?.document.pages[index];
+    if (!surface || !page || this.isProtected()) return;
+    const revision = this.pluginRevision;
+    this.openScopedDialog(
+      resources,
+      (closed) =>
+        new CommentModal(
+          this.app,
+          null,
+          index + 1,
+          {
+            save: (text) => {
+              if (
+                resources?.signal.aborted ||
+                this.surface !== surface ||
+                this.pluginRevision !== revision ||
+                this.isProtected()
+              )
+                return;
+              const current = surface.document.pages.indexOf(page);
+              if (current >= 0) this.addComment(current, at, text, "you");
+            },
+          },
+          closed,
+        ),
+    );
+  }
+
   /** A comment's marker was tapped: read it, edit it, resolve or delete it. */
-  private openComment(index: number, comment: PageComment): void {
+  private openComment(index: number, comment: PageComment, resources?: Resources): void {
     const surface = this.surface;
     const page = surface?.document.pages[index];
     if (!surface || !page) return;
+    let revision = this.pluginRevision;
     const apply = (command: Command): void => {
-      if (this.isProtected()) return;
+      if (
+        resources?.signal.aborted ||
+        this.surface !== surface ||
+        this.pluginRevision !== revision ||
+        !surface.document.pages.includes(page) ||
+        !page.comments?.includes(comment) ||
+        this.isProtected()
+      )
+        return;
       surface.applyCommand(command);
+      revision = this.pluginRevision;
       this.requestSave();
     };
-    new CommentModal(this.app, comment, index + 1, {
-      save: (text) => apply(new SetCommentText(page.id, comment, text)),
-      resolve: (resolved) => apply(new SetCommentResolved(page.id, comment, resolved)),
-      remove: () => apply(new RemoveComment(page.id, comment)),
-    }).open();
+    this.openScopedDialog(
+      resources,
+      (closed) =>
+        new CommentModal(
+          this.app,
+          comment,
+          index + 1,
+          {
+            save: (text) => apply(new SetCommentText(page, comment, text)),
+            resolve: (resolved) => apply(new SetCommentResolved(page, comment, resolved)),
+            remove: () => apply(new RemoveComment(page, comment)),
+          },
+          closed,
+        ),
+    );
   }
 
   /** An answer as a text box near the top of what is in view on the current page. */
@@ -3917,21 +3983,18 @@ export class InkView extends TextFileView {
         onReadingPoint: (index, y) => this.sidebar?.setReadingPoint(index, y),
         onViewportChange: () => this.pluginLayer?.schedule(),
         onAddSection: (index, at, strokeIds) => this.addSection(index, at, strokeIds),
-        onLinkStrokes: (index, strokeIds, current) => this.linkInk(index, strokeIds, current),
-        onMakeTask: (index, strokeIds) => this.makeInkTask(index, strokeIds),
+        onLinkStrokes: (index, strokeIds, current, resources) =>
+          this.linkInk(index, strokeIds, current, undefined, resources),
+        onMakeTask: (index, strokeIds, resources) => this.makeInkTask(index, strokeIds, resources),
         onQuickMath: (index, strokeIds, bounds) =>
           void this.calculateSelectedInk(index, strokeIds, bounds),
         onCopyInkText: (index, strokeIds) => void this.copySelectedInkText(index, strokeIds),
         onStrokeCommitted: (_index, stroke) => this.scheduleCalculationNote(stroke),
         handwritingCleanup: () => this.settings.handwritingCleanup === true,
         onOpenLink: (target) => this.openInkLink(target),
-        onTapComment: (index, comment) => this.openComment(index, comment),
-        onAddComment: (index, at) => {
-          if (this.isProtected()) return;
-          new CommentModal(this.app, null, index + 1, {
-            save: (text) => this.addComment(index, at, text, "you"),
-          }).open();
-        },
+        onTapComment: (index, comment, _anchor, resources) =>
+          this.openComment(index, comment, resources),
+        onAddComment: (index, at, resources) => this.startComment(index, at, resources),
         onSuggestedLink: (index, strokeIds, target) => this.linkInk(index, strokeIds, null, target),
         onHistoryChange: (canUndo, canRedo) => this.toolbar?.setHistoryState(canUndo, canRedo),
         onAddPageRequested: (afterIndex) => this.addPage(afterIndex, true),
@@ -4848,61 +4911,82 @@ export class InkView extends TextFileView {
     strokeIds: string[],
     current: string | null,
     suggestion?: string,
+    resources?: Resources,
   ): void {
     const surface = this.surface;
     const page = surface?.document.pages[index];
     if (!surface || !page || this.isProtected()) return;
+    const revision = this.pluginRevision;
+    const live = (): boolean =>
+      !resources?.signal.aborted &&
+      this.surface === surface &&
+      this.pluginRevision === revision &&
+      surface.document.pages.includes(page) &&
+      !this.isProtected();
     let read: SelectionText | null = null;
-    const picker = new LinkSuggestModal(this.app, {
-      notes: this.linkableNotes(),
-      current,
-      chosenFrom: (query) => {
-        if (read) this.recordEdits(page, read.words, query);
-      },
-      choose: (target) => {
-        // By identity: the page may move or go while the list is open.
-        if (this.isProtected() || this.surface !== surface) return;
-        if (!surface.document.pages.includes(page)) return;
-        const commands = linkStrokes(surface.document, page, strokeIds, target);
-        if (commands.length === 0) return;
-        const label = target === null ? "Remove link" : "Link";
-        surface.applyCommand(new CompositeCommand(label, commands));
-        this.requestSave();
-      },
-    });
-    picker.open();
-    // A handwritten [[link]] starts from its name; other new links from what
-    // the ink says, read on this device.
+    const picker = this.openScopedDialog(
+      resources,
+      (closed) =>
+        new LinkSuggestModal(this.app, {
+          notes: this.linkableNotes(),
+          current,
+          closed,
+          chosenFrom: (query) => {
+            if (live() && read) this.recordEdits(page, read.words, query);
+          },
+          choose: (target) => {
+            if (!live()) return;
+            const commands = linkStrokes(surface.document, page, strokeIds, target);
+            if (commands.length === 0) return;
+            surface.applyCommand(
+              new CompositeCommand(target === null ? "Remove link" : "Link", commands),
+            );
+            this.requestSave();
+          },
+        }),
+    );
     if (suggestion) picker.suggest(suggestion);
     else if (current === null) {
       void this.readSelection(page, strokeIds).then((found) => {
+        if (!live()) return;
         read = found;
         if (found.text) picker.suggest(found.text, found.fixes);
       });
     }
   }
 
-  /**
-   * Turn into › Task (2.5): ask what the ink says, starting from what this
-   * device reads in it, and make it a checklist item.
-   */
-  private makeInkTask(index: number, strokeIds: string[]): void {
+  /** Ask what selected ink says and make it a checklist item. */
+  private makeInkTask(index: number, strokeIds: string[], resources?: Resources): void {
     const surface = this.surface;
     const page = surface?.document.pages[index];
     if (!surface || !page || this.isProtected()) return;
+    const revision = this.pluginRevision;
+    const live = (): boolean =>
+      !resources?.signal.aborted &&
+      this.surface === surface &&
+      this.pluginRevision === revision &&
+      surface.document.pages.includes(page) &&
+      !this.isProtected();
     let read: SelectionText | null = null;
-    const modal = new TaskModal(this.app, undefined, (text) => {
-      // By identity: the page may move or go while the dialog is open.
-      if (this.isProtected() || this.surface !== surface) return;
-      if (!surface.document.pages.includes(page)) return;
-      if (read) this.recordEdits(page, read.words, text);
-      const commands = makeTask(surface.document, page, strokeIds, text);
-      if (commands.length === 0) return;
-      surface.applyCommand(new CompositeCommand("Task", commands));
-      this.requestSave();
-    });
-    modal.open();
+    const modal = this.openScopedDialog(
+      resources,
+      (closed) =>
+        new TaskModal(
+          this.app,
+          undefined,
+          (text) => {
+            if (!live()) return;
+            if (read) this.recordEdits(page, read.words, text);
+            const commands = makeTask(surface.document, page, strokeIds, text);
+            if (commands.length === 0) return;
+            surface.applyCommand(new CompositeCommand("Task", commands));
+            this.requestSave();
+          },
+          closed,
+        ),
+    );
     void this.readSelection(page, strokeIds).then((found) => {
+      if (!live()) return;
       read = found;
       if (found.text) modal.suggest(found.text, found.fixes);
     });

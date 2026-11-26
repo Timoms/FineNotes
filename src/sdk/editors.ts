@@ -11,6 +11,7 @@ export type EditingState =
       canPaste: boolean;
     }
   | { kind: "graph"; canEdit: boolean }
+  | { kind: "comment"; location: "selection" | "page" | "marker"; enabled: boolean }
   | { kind: "task"; hasTasks: boolean }
   | { kind: "link"; hasLinks: boolean; singleLink: boolean; canOpen: boolean };
 
@@ -34,6 +35,9 @@ export type EditingOperation =
   | "delete"
   | "explore-graph"
   | "edit-graph"
+  | "comment"
+  | "comment-here"
+  | "open-comment"
   | "task"
   | "untask"
   | "link"

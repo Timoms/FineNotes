@@ -26,6 +26,7 @@ import { penPlugin } from "./pen";
 import { shapePlugin } from "./shape";
 import { textPlugin } from "./text";
 import { assistancePlugin } from "./assistance";
+import { annotationsPlugin } from "./annotations";
 import { imagesPlugin } from "./images";
 import { insertionPlugin } from "./insertion";
 import { stickersPlugin } from "./stickers";
@@ -73,6 +74,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     assistancePlugin(),
     insertionPlugin(),
     imagesPlugin(),
+    annotationsPlugin(),
     stickersPlugin(),
     pageTemplatesPlugin(),
     mathSymbolsPlugin(),

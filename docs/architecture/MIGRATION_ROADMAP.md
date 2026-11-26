@@ -815,3 +815,26 @@ passed. Eight focused suites passed 144 tests, including old/new menu parity,
 repeated edits, scanner lifecycle, source bytes and exact scan undo/redo.
 No live scan, camera, touch or physical-device verification was performed;
 the broader M7 feature-group and device gates remain open.
+
+### M7 resumed batch — annotation actions
+
+The `annotations` plugin supplies the existing selection actions for comments,
+handwritten tasks and links, the press-menu comment action, and comment-marker
+activation. The unchanged host dialogs, recognition, task/link indexing and
+undoable commands remain the backends. Dialogs opened through plugin actions
+belong to the document lifetime: closing or replacing the view, or stopping the
+plugin, closes them and refuses later results. Asynchronous task and link input
+also refuses a changed revision. Legacy actions remain available if the plugin
+is off, including read-only protections for removing tasks and links.
+
+Comment edits now resolve the actual page object when duplicate stored page
+IDs exist. A pending comment dialog refuses changes after its document or
+revision changes, and protected notebooks cannot be changed. Existing comment
+serialization and legacy ID-based command callers are preserved.
+
+Automated evidence: `npm test` passed 358 files (1 skipped), 5,973 tests
+(9 skipped). Eight focused suites passed 164 tests, including menu parity,
+lock enforcement, stale results, lifetime cleanup, page identity and exact
+comment/task undo. Typecheck, lint, lint:review, format:check and
+`git diff --check` passed. Live touch, handwriting and device checks were not
+performed; the broader M7 and device acceptance gates remain open.

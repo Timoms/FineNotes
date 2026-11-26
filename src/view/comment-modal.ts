@@ -35,6 +35,7 @@ export class CommentModal extends Modal {
     /** 1-based page the comment is on, for the title. */
     private readonly pageNumber: number,
     private readonly actions: CommentModalActions,
+    private readonly closed?: () => void,
   ) {
     super(app);
     this.keyboard = new DialogKeyboard(this.modalEl);
@@ -113,6 +114,7 @@ export class CommentModal extends Modal {
   override onClose(): void {
     this.keyboard.end();
     this.contentEl.empty();
+    this.closed?.();
   }
 
   private saveIfChanged(text: string): void {

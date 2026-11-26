@@ -31,6 +31,7 @@ export interface LinkPickerHost {
   choose: (target: string | null) => void;
   /** What the field said when a target was picked (for corrections of the ink's reading). */
   chosenFrom?: (query: string) => void;
+  closed?: () => void;
 }
 
 const ICONS: Record<PickerItem["kind"], string> = {
@@ -69,6 +70,7 @@ export class LinkSuggestModal extends SuggestModal<PickerItem> {
   override onClose(): void {
     super.onClose();
     this.keyboard.end();
+    this.host.closed?.();
   }
 
   /**
