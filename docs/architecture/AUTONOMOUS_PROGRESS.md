@@ -98,6 +98,15 @@ removed and coverage now follows the moved Ask modules. Existing cloud-service
 behavior, generated output and a fully configured Ask UI remain unverified;
 M8.3 is not accepted until those checks can be performed.
 
+M8.4 audio lifetime hardening: cloud and on-device transcription now capture
+their originating note, document and transcript folder. If the view changes
+while audio is read or consent is pending, cloud upload does not start. A
+result already in flight is saved to the original destination and is linked
+only if the original document still holds the recording. Focused audio,
+recorder, provider and view suites passed 175 tests; typecheck, changed-file
+lint and review lint passed. No microphone or external service was used.
+Audio orchestration has not yet migrated to the SDK.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -116,8 +125,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: inventory `src/view/note-audio.ts`, `src/audio/`, their callers and tests,
-then migrate a complete M8.4 audio workflow through view-scoped SDK services.
+Next: migrate a complete M8.4 audio workflow from `src/view/note-audio.ts`
+through view-scoped SDK services. Start with the recording picker and cloud
+or on-device transcription sequencing; keep media engines and storage in the
+host, and preserve the new original-document guards.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,
 permissions, cancellation and synchronization. Do not start a microphone
 recording. Deploy a fresh verified build to Development before further desktop

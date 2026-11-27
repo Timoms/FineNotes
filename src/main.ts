@@ -1503,7 +1503,9 @@ export default class GoodObsidianPlugin extends Plugin {
     bytes: ArrayBuffer,
     mimeType: string,
     onProgress?: (message: string) => void,
+    current: () => boolean = () => true,
   ): Promise<string | null> {
+    if (!current()) return null;
     const text = this.textAiConfig();
     // The text model is not a speech model except on Gemini, which does both.
     const config = { ...text, model: text.vendor === "google" ? text.model : "" };
@@ -1515,6 +1517,7 @@ export default class GoodObsidianPlugin extends Plugin {
     if (!(await this.confirmAiSend(config, "Transcribing a recording", "the audio file"))) {
       return null;
     }
+    if (!current()) return null;
     return transcribeAudio(config, bytes, mimeType, onProgress);
   }
 

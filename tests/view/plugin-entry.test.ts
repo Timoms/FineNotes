@@ -1303,6 +1303,31 @@ describe("the Scribble notice", () => {
 // --- Consent before recognition -----------------------------------------------------------
 
 describe("running recognition", () => {
+  it("does not send audio if the originating view changes during consent", async () => {
+    await load({ lastSeenVersion: VERSION });
+    let finish!: (accepted: boolean) => void;
+    let live = true;
+    vi.spyOn(plugin, "textAiConfig").mockReturnValue({
+      vendor: "openai",
+      model: "",
+      apiKey: "test",
+      baseUrl: "",
+    });
+    vi.spyOn(plugin, "confirmAiSend").mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const pending = plugin.transcribeAudioFile(
+      new ArrayBuffer(1),
+      "audio/mp4",
+      undefined,
+      () => live,
+    );
+    live = false;
+    finish(true);
+    expect(await pending).toBeNull();
+  });
   function target() {
     return { recognize: vi.fn((_provider: unknown, _auto?: boolean) => Promise.resolve()) };
   }

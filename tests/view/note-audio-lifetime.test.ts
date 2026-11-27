@@ -1,0 +1,157 @@
+import { expect, it, vi } from "vitest";
+import type { Recording } from "../../src/model/document";
+
+vi.mock("obsidian", () => import("./fake-obsidian"));
+const { NoteAudio } = await import("../../src/view/note-audio");
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+function setup() {
+  const recording: Recording = { id: "r1", path: "audio.m4a", start: 1, duration: 2000 };
+  const firstNote = { path: "first.notebook.md" };
+  const secondNote = { path: "second.notebook.md" };
+  const firstSurface = {
+    document: { recordings: [recording], folders: { transcripts: "first" } },
+    applyCommand: vi.fn(),
+  };
+  const secondSurface = {
+    document: { recordings: [recording], folders: { transcripts: "second" } },
+    applyCommand: vi.fn(),
+  };
+  let note = firstNote;
+  let surface = firstSurface;
+  const audioFile = {
+    path: recording.path,
+    extension: "m4a",
+    basename: "audio",
+    stat: { size: 4 },
+  };
+  const read = vi.fn(async () => new ArrayBuffer(4));
+  const send = vi.fn(async () => "transcript");
+  const speech = {
+    subscribe: () => () => {},
+    modelId: () => "whisper-tiny",
+    start: vi.fn(async (_options: unknown) => {}),
+  };
+  const plugin = {
+    speech,
+    transcribeAudioFile: send,
+    aiSetup: () => ({ vendor: "openai", baseUrl: "", imageVendor: "same", hasKey: () => true }),
+    settings: {
+      llmVendor: "openai",
+      imagesFolder: "",
+      recordingsFolder: "",
+      transcriptsFolder: "",
+      chatsFolder: "",
+      exportsFolder: "",
+    },
+  };
+  const app = {
+    vault: {
+      getFileByPath: (path: string) => (path === recording.path ? audioFile : null),
+      readBinary: read,
+    },
+  };
+  const controller = new NoteAudio({
+    app,
+    plugin,
+    file: () => note,
+    surface: () => surface,
+    toolbar: () => null,
+    isLocked: () => false,
+  } as never);
+  const write = vi.fn(async () => "transcript.md");
+  Object.assign(controller, { writeTranscript: write });
+  const switchView = () => {
+    note = secondNote;
+    surface = secondSurface;
+  };
+  return {
+    controller,
+    recording,
+    firstNote,
+    firstSurface,
+    secondSurface,
+    read,
+    send,
+    speech,
+    write,
+    switchView,
+  };
+}
+
+it("does not send audio when the view changes during file reading", async () => {
+  const item = setup();
+  const pending = deferred<ArrayBuffer>();
+  item.read.mockReturnValueOnce(pending.promise);
+  const task = item.controller.transcribe(item.recording);
+  item.switchView();
+  pending.resolve(new ArrayBuffer(4));
+  await task;
+  expect(item.send).not.toHaveBeenCalled();
+  expect(item.write).not.toHaveBeenCalled();
+});
+
+it("keeps a paid result with its original note and never edits the replacement", async () => {
+  const item = setup();
+  const pending = deferred<string | null>();
+  item.send.mockReturnValueOnce(pending.promise as Promise<string>);
+  const task = item.controller.transcribe(item.recording);
+  await vi.waitFor(() => expect(item.send).toHaveBeenCalledOnce());
+  item.switchView();
+  pending.resolve("transcript");
+  await task;
+  expect(item.write).toHaveBeenCalledWith(
+    item.recording,
+    expect.anything(),
+    "transcript",
+    item.firstNote,
+    "first",
+  );
+  expect(item.firstSurface.applyCommand).not.toHaveBeenCalled();
+  expect(item.secondSurface.applyCommand).not.toHaveBeenCalled();
+});
+
+it("keeps on-device results with the original note after switching views", async () => {
+  const item = setup();
+  await item.controller.transcribeOnDevice(item.recording);
+  const options = item.speech.start.mock.calls[0][0] as {
+    finish: (segments: never[], language: string) => Promise<string>;
+  };
+  item.switchView();
+  await options.finish([], "en");
+  expect(item.write).toHaveBeenCalledWith(
+    item.recording,
+    expect.anything(),
+    expect.any(String),
+    item.firstNote,
+    "first",
+    expect.any(String),
+  );
+  expect(item.secondSurface.applyCommand).not.toHaveBeenCalled();
+});
+
+it("does not attach a late result after the same view reloads its document", async () => {
+  const item = setup();
+  const pending = deferred<string>();
+  item.send.mockReturnValueOnce(pending.promise);
+  const task = item.controller.transcribe(item.recording);
+  await vi.waitFor(() => expect(item.send).toHaveBeenCalledOnce());
+  item.firstSurface.document = item.secondSurface.document;
+  pending.resolve("transcript");
+  await task;
+  expect(item.write).toHaveBeenCalledWith(
+    item.recording,
+    expect.anything(),
+    "transcript",
+    item.firstNote,
+    "first",
+  );
+  expect(item.firstSurface.applyCommand).not.toHaveBeenCalled();
+});

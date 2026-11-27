@@ -648,6 +648,18 @@ export class NoteAudio {
       new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
       return;
     }
+    const note = this.host.file();
+    const originalSurface = this.host.surface();
+    const document = originalSurface?.document;
+    const folder = this.folderFor("transcripts");
+    const current = (): boolean =>
+      !!note &&
+      !!originalSurface &&
+      this.alive &&
+      this.host.file() === note &&
+      this.host.surface() === originalSurface &&
+      originalSurface?.document === document &&
+      !this.host.isLocked();
     const audio = app.vault.getFileByPath(recording.path);
     if (!audio) {
       new Notice(`FineNotes: the audio file is missing — ${recording.path}.`);
@@ -661,10 +673,9 @@ export class NoteAudio {
           "note; the old one stays.",
         cta: "Transcribe",
       });
-      if (!again) return;
+      if (!again || !current()) return;
     }
-    const note = this.host.file();
-    const folder = this.folderFor("transcripts");
+    if (!current()) return;
     const model = speechModelInfo(plugin.speech.modelId()).label;
     await plugin.speech.start({
       path: recording.path,
@@ -676,10 +687,11 @@ export class NoteAudio {
         const via = `Transcribed on this device with ${model}${named}.`;
         const path = await this.writeTranscript(recording, audio, text, note, folder, via);
         // Linked only while this note is open and still holds the recording.
-        const surface = this.alive ? this.host.surface() : null;
-        const held = surface?.document.recordings?.some((r) => sameRecording(r, recording));
-        if (surface && held && !this.host.isLocked()) {
-          surface.applyCommand(new SetRecordingTranscript(recording, path));
+        const held = current()
+          ? originalSurface?.document.recordings?.find((r) => sameRecording(r, recording))
+          : null;
+        if (originalSurface && held) {
+          originalSurface.applyCommand(new SetRecordingTranscript(held, path));
         }
         return path;
       },
@@ -698,6 +710,18 @@ export class NoteAudio {
       new Notice("FineNotes: a recording is already being transcribed.");
       return;
     }
+    const note = this.host.file();
+    const originalSurface = this.host.surface();
+    const document = originalSurface?.document;
+    const folder = this.folderFor("transcripts");
+    const current = (): boolean =>
+      !!note &&
+      !!originalSurface &&
+      this.alive &&
+      this.host.file() === note &&
+      this.host.surface() === originalSurface &&
+      originalSurface?.document === document &&
+      !this.host.isLocked();
     if (this.host.isLocked()) {
       new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
       return;
@@ -728,29 +752,27 @@ export class NoteAudio {
           "note; the old one stays.",
         cta: "Transcribe",
       });
-      if (!again) return;
+      if (!again || !current()) return;
     }
 
     this.transcribing = true;
     const progress = new Notice("FineNotes: preparing the recording…", 0);
     try {
       const bytes = await app.vault.readBinary(audio);
+      if (!current()) return;
       const text = await plugin.transcribeAudioFile(
         bytes,
         audioMimeForExtension(audio.extension) ?? "audio/mp4",
         (message) => progress.setMessage(`FineNotes: ${message}`),
+        current,
       );
       if (text === null) return; // They declined to send it.
-      const path = await this.writeTranscript(
-        recording,
-        audio,
-        text,
-        this.host.file(),
-        this.folderFor("transcripts"),
-      );
-      const surface = this.alive ? this.host.surface() : null;
-      if (surface && !this.host.isLocked()) {
-        surface.applyCommand(new SetRecordingTranscript(recording, path));
+      const path = await this.writeTranscript(recording, audio, text, note, folder);
+      const held = current()
+        ? originalSurface?.document.recordings?.find((r) => sameRecording(r, recording))
+        : null;
+      if (originalSurface && held) {
+        originalSurface.applyCommand(new SetRecordingTranscript(held, path));
       }
       new Notice(`FineNotes: transcript saved to ${path}.`, 8000);
     } catch (error) {
