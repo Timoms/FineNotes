@@ -691,13 +691,22 @@ The subsequent full suite and coverage thresholds passed (93.78% statements,
 87.8% branches, 94.05% functions, 95.56% lines). Full lint, review lint,
 formatting and diff checks also passed; notebook compatibility is in the suite.
 
-The following ruler touch batch routes pan and pinch starts through the same
+Commit `882f443` routes pan and pinch starts through the same
 view-scoped plugin policy. The host still performs calibrated hit testing and
 instrument transforms. Disabling the plugin suppresses further movement until
 the fingers lift, while preserving already applied settings. Five focused suites
 passed 216 tests, including re-anchoring and unavailable-plugin checks. Typecheck,
 changed-file lint, review lint and an isolated production build passed. This is
 headless coverage; physical touch and desktop interaction are not verified.
+
+The subsequent ruler movement batch moves the obstruction decision into the
+plugin, retaining calibrated geometry and stroke finalization in the host. Jobs
+expire after each move, and hidden rulers skip the plugin callback. Six focused
+suites passed 251 tests, including fast crossings and retained-job protection;
+typecheck, changed-file lint, review lint and an isolated build passed. A headless
+50/200-page scale run measured erase at 0.8/2.7 ms versus the 0.8/2.5 ms
+baseline; this benchmark does not exercise ruler input. Device pointer latency,
+physical touch and Development UI remain unverified.
 
 ## Pending acceptance
 
@@ -717,8 +726,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate ruler movement and material-crossing decisions through
-view-scoped SDK services while preserving calibrated geometry and preventing
+Next: migrate ruler pointer release and remaining touch movement decisions
+through view-scoped SDK services while preserving calibrated geometry and preventing
 interrupted gestures from creating ink. Then migrate remaining selection editing
 decisions and shape recognition. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

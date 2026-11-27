@@ -9,14 +9,8 @@ describe("SDK ruler adapter", () => {
     const view = Object.assign(Object.create(InkView.prototype), {
       surface: { cancelPluginRulerPointer },
     });
-    const first = view.registerRulerPointer(
-      () => true,
-      () => "drag",
-    );
-    const second = view.registerRulerPointer(
-      () => true,
-      () => "guide",
-    );
+    const first = view.registerRulerPointer(() => true, { start: () => "drag", move: () => {} });
+    const second = view.registerRulerPointer(() => true, { start: () => "guide", move: () => {} });
     first.dispose();
     expect(cancelPluginRulerPointer).not.toHaveBeenCalled();
     second.dispose();

@@ -3,6 +3,7 @@ import type {
   PluginDefinition,
   RulerPointerContext,
   RulerPointerRoute,
+  RulerMoveJob,
   RulerSettings,
   ViewContext,
 } from "../../sdk";
@@ -14,6 +15,12 @@ const SNAPS = ["off", 5, 15, 30, 45] as const;
 
 export function rulerPointerRoute(context: RulerPointerContext): RulerPointerRoute {
   return context.hit || context.active ? "drag" : context.inkTool ? "guide" : "free";
+}
+
+export function rulerPointerMove(job: RulerMoveJob): void {
+  if (job.guided || job.zooming) return;
+  const index = job.findObstruction();
+  if (index !== -1) job.stopBefore(index);
 }
 
 function choose<T extends string>(value: string, choices: readonly T[]): T {
@@ -36,7 +43,7 @@ export function rulerPlugin(): PluginDefinition {
       activate: (context) => {
         const ruler = context.service("ruler");
         context.onView((view) => {
-          ruler.registerPointer(view, rulerPointerRoute);
+          ruler.registerPointer(view, { start: rulerPointerRoute, move: rulerPointerMove });
         });
         const settings = (view: ViewContext): readonly Control[] => {
           const current = () => ruler.read(view).settings;

@@ -15,6 +15,7 @@ import type {
   SelectionItemKind,
   RulerPointerContext,
   RulerPointerRoute,
+  RulerMoveJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -697,6 +698,7 @@ export interface InkSurfaceCallbacks {
   selectionTap: (job: SelectionTapJob) => void;
   selectionCollect: (job: SelectionCollectJob) => void;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
+  rulerMove: (job: RulerMoveJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5163,26 +5165,42 @@ export class InkSurface {
       return;
     }
     if (this.rulerInkBlocked) return;
-    if (!this.rulerGuide && !this.zoomDrag) {
-      const blocked = coalesced.findIndex((sample, index) => {
-        const at = this.toClient(sample);
-        const previous = index > 0 ? coalesced[index - 1] : this.lastInkSample;
-        return (
-          this.ruler.hit(at.x, at.y) ||
-          (previous !== null && this.ruler.crossesMaterial(this.toClient(previous), at))
-        );
-      });
-      if (blocked !== -1) {
-        const outside = coalesced.slice(0, blocked);
-        if (outside.length > 0 && this.activePage) {
-          this.gestureOf(this.gestureTool()).move(this.activePage, outside);
-          this.lastInkSample = outside[outside.length - 1];
-        }
-        this.finishToolGesture(this.activePage, this.lastInkSample);
-        this.rulerInkBlocked = true;
-        this.markDrawing(false);
-        return;
+    if (this.ruler.visible) {
+      let current = true;
+      let obstruction: number | undefined;
+      const job: RulerMoveJob = {
+        guided: this.rulerGuide !== null,
+        zooming: this.zoomDrag !== null,
+        findObstruction: () => {
+          if (!current) return -1;
+          obstruction ??= coalesced.findIndex((sample, index) => {
+            const at = this.toClient(sample);
+            const previous = index > 0 ? coalesced[index - 1] : this.lastInkSample;
+            return (
+              this.ruler.hit(at.x, at.y) ||
+              (previous !== null && this.ruler.crossesMaterial(this.toClient(previous), at))
+            );
+          });
+          return obstruction;
+        },
+        stopBefore: (index) => {
+          if (!current || index < 0 || index !== obstruction || this.rulerInkBlocked) return;
+          const outside = coalesced.slice(0, index);
+          if (outside.length > 0 && this.activePage) {
+            this.gestureOf(this.gestureTool()).move(this.activePage, outside);
+            this.lastInkSample = outside[outside.length - 1];
+          }
+          this.finishToolGesture(this.activePage, this.lastInkSample);
+          this.rulerInkBlocked = true;
+          this.markDrawing(false);
+        },
+      };
+      try {
+        this.callbacks.rulerMove(job);
+      } finally {
+        current = false;
       }
+      if (this.rulerInkBlocked) return;
     }
     coalesced = coalesced.map((sample) => this.ruledSample(sample));
     this.lastInkSample = coalesced[coalesced.length - 1] ?? this.lastInkSample;

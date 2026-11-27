@@ -11,6 +11,7 @@ import type {
   RulerSnapshot,
   RulerPointerContext,
   RulerPointerRoute,
+  RulerPointerHandler,
   ViewContext,
 } from "../../src/sdk";
 
@@ -141,7 +142,8 @@ describe("production ruler plugin", () => {
     const toolbar = new ToolbarRegistry();
     const commands = new CommandRegistry({ add: () => {}, remove: () => {} }, () => "v");
     let controls: readonly Control[] = [];
-    let route!: (context: RulerPointerContext) => RulerPointerRoute;
+    let handler!: RulerPointerHandler;
+    const route = (context: RulerPointerContext): RulerPointerRoute => handler.start(context);
     const disposePointer = vi.fn();
     let menuDisposed = false;
     const host = new PluginHost({
@@ -149,7 +151,7 @@ describe("production ruler plugin", () => {
       services: {
         ruler: rulerProvider({
           registerPointer: (_view, _current, choose) => {
-            route = choose;
+            handler = choose;
             return { dispose: disposePointer };
           },
           read: () => snapshot,
@@ -219,6 +221,11 @@ describe("production ruler plugin", () => {
     expect(snapshot.visible).toBe(true);
     await host.disable("ruler");
     expect(route({ hit: true, inkTool: true, active: false })).toBe("free");
+    const findObstruction = vi.fn(() => 0);
+    const stopBefore = vi.fn();
+    handler.move({ guided: false, zooming: false, findObstruction, stopBefore });
+    expect(findObstruction).not.toHaveBeenCalled();
+    expect(stopBefore).not.toHaveBeenCalled();
     expect(disposePointer).toHaveBeenCalledOnce();
     expect(snapshot.visible).toBe(false);
     expect(menuDisposed).toBe(true);

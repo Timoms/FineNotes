@@ -26,7 +26,7 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import { rulerPointerRoute } from "../../src/plugins/ruler";
+import { rulerPointerMove, rulerPointerRoute } from "../../src/plugins/ruler";
 import {
   finishSelection,
   collectSelection,
@@ -44,6 +44,7 @@ import type {
   SelectionTapJob,
   SelectionCollectJob,
   ShapePresetJob,
+  RulerMoveJob,
 } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
@@ -2789,7 +2790,12 @@ describe("rulers intercept page input", () => {
     const down = vi.fn();
     const moveBy = vi.fn();
     const surface = surfaceWith({
-      callbacks: { onPen: vi.fn(), onDrawingStart: vi.fn(), rulerPointer: rulerPointerRoute },
+      callbacks: {
+        onPen: vi.fn(),
+        onDrawingStart: vi.fn(),
+        rulerPointer: rulerPointerRoute,
+        rulerMove: rulerPointerMove,
+      },
       toolState: { tool: "pen" },
       activePage: { id: "page" },
       rulerPointerDrag: null,
@@ -2801,6 +2807,7 @@ describe("rulers intercept page input", () => {
       pressOverrideOf: () => null,
       ruledSample: (sample: unknown) => sample,
       ruler: {
+        visible: true,
         hit: (x: number) => x >= 0 && x <= 100,
         guideAt: () => null,
         crossesMaterial: (from: { x: number }, to: { x: number }) => from.x < 0 && to.x > 100,
@@ -2896,6 +2903,50 @@ describe("rulers intercept page input", () => {
     run(p.surface, "endPointer", { x: 150, y: 10 });
     expect(p.move).toHaveBeenCalledOnce();
     expect(p.finish).toHaveBeenCalledOnce();
+  });
+
+  it("skips ruler move work while the instrument is hidden", () => {
+    const p = pane();
+    const rulerMove = vi.fn();
+    p.surface.callbacks = {
+      onPen: vi.fn(),
+      onDrawingStart: vi.fn(),
+      rulerPointer: rulerPointerRoute,
+      rulerMove,
+    };
+    (p.surface.ruler as { visible: boolean }).visible = false;
+    run(p.surface, "startPointer", { x: -20, y: 10 }, {});
+    run(p.surface, "movePointer", [{ x: -10, y: 10 }]);
+    expect(rulerMove).not.toHaveBeenCalled();
+    expect(p.move).toHaveBeenCalledOnce();
+  });
+
+  it("expires a retained obstruction job after the move returns", () => {
+    const p = pane();
+    let retained!: RulerMoveJob;
+    p.surface.callbacks = {
+      onPen: vi.fn(),
+      onDrawingStart: vi.fn(),
+      rulerPointer: rulerPointerRoute,
+      rulerMove: (job: RulerMoveJob) => {
+        retained = job;
+        expect(job.findObstruction()).toBe(0);
+      },
+    };
+    run(p.surface, "startPointer", { x: -20, y: 10 }, {});
+    run(p.surface, "movePointer", [{ x: 10, y: 10 }]);
+    expect(retained.findObstruction()).toBe(-1);
+    retained.stopBefore(0);
+    expect(p.finish).not.toHaveBeenCalled();
+  });
+
+  it("does not check the instrument for a guided or zooming stroke", () => {
+    const findObstruction = vi.fn(() => 0);
+    const stopBefore = vi.fn();
+    rulerPointerMove({ guided: true, zooming: false, findObstruction, stopBefore });
+    rulerPointerMove({ guided: false, zooming: true, findObstruction, stopBefore });
+    expect(findObstruction).not.toHaveBeenCalled();
+    expect(stopBefore).not.toHaveBeenCalled();
   });
 
   it("blocks a fast crossing even when both samples lie outside the body", () => {

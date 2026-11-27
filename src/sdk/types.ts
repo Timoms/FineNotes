@@ -1364,12 +1364,21 @@ export interface RulerPointerContext {
 
 export type RulerPointerRoute = "drag" | "guide" | "free";
 
+export interface RulerMoveJob {
+  readonly guided: boolean;
+  readonly zooming: boolean;
+  findObstruction(): number;
+  stopBefore(index: number): void;
+}
+
+export interface RulerPointerHandler {
+  start(context: RulerPointerContext): RulerPointerRoute;
+  move(job: RulerMoveJob): void;
+}
+
 /** Access to the host-owned, stylus-aware drawing instrument. */
 export interface RulerService {
-  registerPointer(
-    view: ViewContext,
-    route: (context: RulerPointerContext) => RulerPointerRoute,
-  ): Disposable;
+  registerPointer(view: ViewContext, handler: RulerPointerHandler): Disposable;
   read(view: ViewContext): RulerSnapshot;
   setVisible(view: ViewContext, visible: boolean): void;
   configure(view: ViewContext, settings: RulerSettings): void;
