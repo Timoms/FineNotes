@@ -751,7 +751,7 @@ isolated production build passed. Development UI remains unverified. At
 lint, review lint, formatting, notebook compatibility within the suite and diff
 checks passed.
 
-The group transform batch moves translation, scaling and rotation preview
+Commit `4e694c9` moves group translation, scaling and rotation preview
 sequencing into the selection plugin. The host retains calibrated geometry,
 preview rendering and one-step history. Plugin shutdown discards an unfinished
 group draft; retained transform jobs cannot act. Six focused suites passed 324
@@ -759,7 +759,10 @@ tests; typecheck, changed-file lint, review lint and an isolated build passed.
 A synthetic 500,000-move benchmark measured 105.87 ms for plugin job sequencing
 versus 0.80 ms for a direct increment; it excludes host guards, actual geometry,
 rendering and pointer delivery. Physical interaction and Development UI are not
-verified. Run full gates after this batch.
+verified. At `4e694c9`, the full suite passed 6,205 tests with 9 skipped;
+coverage passed (93.76% statements, 87.78% branches, 94% functions, 95.56%
+lines). Full lint, review lint, formatting, notebook compatibility within the
+suite and diff checks passed.
 
 ## Pending acceptance
 
@@ -779,8 +782,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then migrate remaining selection copy, paste and transform
-commit decisions where they belong to the selection tool, preserving shared
+Next: migrate remaining selection copy, paste and transform commit decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
