@@ -1022,9 +1022,8 @@ write after the handler ends.
 
 The draft `notebookExport` capability binds a PDF export handler to a view.
 The plugin selects streaming or vector-preserving composition and owns page
-scope, ordering and tap selection. The host owns rendering, decorations and
-storage. Jobs expire with the handler, view or plugin. Range parsing and
-presentation workflows remain to be migrated.
+scope, ordering, tap selection and typed page-range parsing. The host owns rendering, decorations and
+storage. Jobs expire with the handler, view or plugin. Progress and presentation workflows remain to be migrated.
 
 ```ts
 export interface ImportedNotebook {

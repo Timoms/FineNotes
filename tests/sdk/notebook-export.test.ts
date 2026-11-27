@@ -38,6 +38,7 @@ it("selects the composer for PDF backdrops and refuses work after disable", asyn
   expect(handler.pages({ scope: "all", total: 2, current: 0, chosen: [] })).toEqual([]);
   await handler.run(job);
   expect(job.compose).toHaveBeenCalledOnce();
+  expect(handler.parse("1-2", 2)).toEqual({ ok: false, error: "Export is unavailable." });
   await host.disable("notebook-export");
   expect(handler.pages({ scope: "all", total: 2, current: 0, chosen: [] })).toEqual([]);
   await handler.run(job);
@@ -53,5 +54,7 @@ it("preserves page order, deselection and shift selection", async () => {
   expect(pdfExportHandler.toggle(selection, 1, null, false)).toEqual([0, 2, 3]);
   const custom = { ...selection, scope: "custom" as const, chosen: [3] };
   expect(pdfExportHandler.pages(custom)).toEqual([3]);
+  expect(pdfExportHandler.parse("4, 2-1", 4)).toEqual({ ok: true, pages: [3, 1, 0] });
+  expect(pdfExportHandler.parse("5", 4).ok).toBe(false);
   expect(pdfExportHandler.toggle(custom, 0, 2, true)).toEqual([3, 2, 1, 0]);
 });

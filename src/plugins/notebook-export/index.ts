@@ -1,5 +1,6 @@
 import {
   allExportPages,
+  parsePageRange,
   toggleExportSelection,
   type PdfExportHandler,
   type PdfExportJob,
@@ -14,6 +15,7 @@ export async function exportPdf(job: PdfExportJob): Promise<void> {
 
 export const pdfExportHandler: PdfExportHandler = {
   run: exportPdf,
+  parse: parsePageRange,
   pages: (selection) =>
     selection.scope === "all"
       ? allExportPages(selection.total)

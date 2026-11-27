@@ -5008,6 +5008,10 @@ export class InkView extends TextFileView {
       noun: this.isSinglePage ? "page" : "notebook",
       pageCount: total,
       pages: (selection) => (current() ? binding.handler.pages(selection) : []),
+      parse: (input, total) =>
+        current()
+          ? binding.handler.parse(input, total)
+          : { ok: false, error: "Export is unavailable." },
       toggle: (selection, index, anchor, extend) =>
         current() ? binding.handler.toggle(selection, index, anchor, extend) : [],
       currentPage: Math.max(0, Math.min(total - 1, this.surface?.currentPage ?? 0)),

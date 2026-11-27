@@ -254,12 +254,17 @@ paths and lifecycle checks; typecheck, changed-file lint, review lint and an
 isolated build passed. This is a partial migration: page selection, progress,
 sharing and remaining export orchestration still need review and migration.
 
-The export plugin now controls page scope, ordering, deselection and shift
+Commit `43093a9` makes the export plugin control page scope, ordering, deselection and shift
 selection through its view-scoped handler. Pure page-selection helpers are
 public SDK exports; closed views and disabled plugins cannot use retained
 handlers. Ten focused suites passed 221 tests; typecheck, changed-file lint,
 review lint and an isolated build passed. Multi-page desktop selection still
 needs verification.
+
+Typed export ranges now pass through the view-scoped plugin using the public
+SDK parser. Tests cover reversed ranges, invalid input and calls after view
+closure. Ten focused suites passed 221 tests; typecheck, changed-file lint,
+review lint and an isolated build passed.
 
 The verified export build was deployed and reloaded only in Development after
 checking its destination and matching the isolated build hash. A disposable
@@ -291,7 +296,7 @@ including archive detection, warnings, PDF page ranges, cancellation and
 staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
 decompression, format parsers and vault writes host-owned.
-Continue M8.6 by moving range parsing, progress, cancellation and sharing
+Continue M8.6 by moving progress, cancellation and sharing
 workflow decisions from `InkView.exportPdf` and `ExportPdfModal` through the
 view-scoped SDK plugin. Preserve streamed raster and vector PDF paths, output
 order, watermark decorations, rollback and original-document guards; inspect

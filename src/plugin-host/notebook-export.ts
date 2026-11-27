@@ -15,6 +15,7 @@ export function notebookExportProvider(
     registerPdf(view, handler) {
       if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
       const run = session.guard((job: PdfExportJob) => handler.run(job));
+      const parse = session.guard((input: string, total: number) => handler.parse(input, total));
       const pages = session.guard((selection: PdfSelection) => handler.pages(selection));
       const toggle = session.guard(
         (selection: PdfSelection, index: number, anchor: number | null, extend: boolean) =>
@@ -25,6 +26,11 @@ export function notebookExportProvider(
           run: async (job) => {
             if (session.isCurrent(view)) await run(job);
           },
+          parse: (input, total) =>
+            (session.isCurrent(view) ? parse(input, total) : undefined) ?? {
+              ok: false,
+              error: "Export is unavailable.",
+            },
           pages: (selection) => (session.isCurrent(view) ? (pages(selection) ?? []) : []),
           toggle: (selection, index, anchor, extend) =>
             session.isCurrent(view) ? (toggle(selection, index, anchor, extend) ?? []) : [],

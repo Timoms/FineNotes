@@ -20,8 +20,8 @@
  */
 
 import { type App, Modal, setIcon } from "obsidian";
-import { type ExportScope, formatPageRange, parsePageRange } from "../export/page-range";
-import type { PdfSelection } from "../sdk";
+import { type ExportScope, formatPageRange } from "../export/page-range";
+import type { PdfSelection, RangeResult } from "../sdk";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { releaseCanvas } from "./image-import";
 import { errorMessage } from "../util/errors";
@@ -39,6 +39,7 @@ export interface ExportPdfHost {
   noun: string;
   pageCount: number;
   pages: (selection: PdfSelection) => number[];
+  parse: (input: string, total: number) => RangeResult;
   toggle: (
     selection: PdfSelection,
     index: number,
@@ -200,7 +201,7 @@ export class ExportPdfModal extends Modal {
         setChosen([], true);
         return;
       }
-      const parsed = parsePageRange(field.value, pageCount);
+      const parsed = this.host.parse(field.value, pageCount);
       if (parsed.ok) {
         setChosen(parsed.pages, true);
       } else {

@@ -29,3 +29,46 @@ export function toggleExportSelection(
   }
   return [...out];
 }
+
+export type RangeResult = { ok: true; pages: number[] } | { ok: false; error: string };
+
+/**
+ * Parse a page range as a reader writes it: 1-based numbers and spans
+ * separated by commas or spaces. `8-` runs to the last page, `-3` from the
+ * first; en and em dashes count as hyphens, since iPadOS "smart
+ * punctuation" turns a typed `-` into one. Returns 0-based indices in the
+ * order written — that is the order they export in, so `5, 1-3` puts page
+ * 5 first and `3-1` runs backwards — each page once, where first named.
+ */
+export function parsePageRange(input: string, total: number): RangeResult {
+  // `1 – 3` is one span, not three parts.
+  const text = input.trim().replace(/\s*[-–—]\s*/g, "-");
+  if (!text) return { ok: false, error: "Type the pages to export, e.g. 1-3, 5" };
+  // A Set keeps insertion order: the order the pages were written in.
+  const picked = new Set<number>();
+  for (const part of text.split(/[\s,;]+/)) {
+    if (!part) continue;
+    const span = /^(\d*)-(\d*)$/.exec(part);
+    let from: number;
+    let to: number;
+    if (span) {
+      if (!span[1] && !span[2]) return { ok: false, error: `"${part}" is not a page range` };
+      from = span[1] ? Number(span[1]) : 1;
+      to = span[2] ? Number(span[2]) : total;
+    } else if (/^\d+$/.test(part)) {
+      from = to = Number(part);
+    } else {
+      return { ok: false, error: `"${part}" is not a page number` };
+    }
+    if (Math.min(from, to) < 1) return { ok: false, error: "Pages are numbered from 1" };
+    const last = Math.max(from, to);
+    if (last > total) {
+      const has = total === 1 ? "has 1 page" : `has ${total} pages`;
+      return { ok: false, error: `There is no page ${last}: this notebook ${has}` };
+    }
+    const step = from <= to ? 1 : -1;
+    for (let p = from; p !== to + step; p += step) picked.add(p - 1);
+  }
+  if (picked.size === 0) return { ok: false, error: "Type the pages to export, e.g. 1-3, 5" };
+  return { ok: true, pages: [...picked] };
+}
