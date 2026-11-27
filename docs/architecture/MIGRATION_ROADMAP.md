@@ -1114,3 +1114,18 @@ and word-check/link suggestion lifecycles from `InkView` into plugin-owned
 orchestration with typed, revision-bound SDK operations and tests. Preserve the
 host reader, guard, caches, transcripts and file operations. Then migrate the
 selection and correction actions and complete the M8.2 gates.
+
+### M8.2 handwriting — background scheduling batch
+
+The handwriting plugin now owns the per-document idle timer, retry timing,
+model/read sequencing and cancellation decisions. It listens for document
+changes through the public SDK. A typed `BackgroundStep` keeps page identity,
+model execution, crash marking, transcript writes and the shared worker in the
+host; retained jobs check their plugin lifetime and page content before applying
+results. Pen activity and other readers defer the job. The host still owns
+word checking, link suggestions and their UI; these remain the next M8.2 work.
+
+The background, reader, practice, command and host parity suites passed 175
+tests; typecheck, review lint and diff checks passed. A plugin-disable test
+holds an in-flight read and confirms it cannot commit after shutdown. Desktop
+verification of this batch and the remaining M8.2 quality gates are pending.

@@ -1,4 +1,9 @@
-import type { PluginDefinition } from "../../sdk";
+import {
+  DEVICE_READ_IDLE_MS,
+  DEVICE_READ_OPEN_MS,
+  DEVICE_READ_NEXT_MS,
+  type PluginDefinition,
+} from "../../sdk";
 
 export function handwritingPlugin(): PluginDefinition {
   return {
@@ -7,11 +12,74 @@ export function handwritingPlugin(): PluginDefinition {
       name: "Handwriting",
       version: "1.0.0",
       api: "^0.1.0",
-      capabilities: ["commands", "handwriting", "ui"],
+      capabilities: ["commands", "handwriting", "ui", "document"],
     },
     create: () => ({
       activate(context) {
         const handwriting = context.service("handwriting");
+        const document = context.service("document");
+        context.onView((view) => {
+          let timer: number | undefined;
+          const schedule = (delay: number): void => {
+            if (timer !== undefined) window.clearTimeout(timer);
+            if (view.resources.signal.aborted || !handwriting.enabled()) return;
+            timer = window.setTimeout(() => void next(), delay);
+          };
+          const next = async (): Promise<void> => {
+            timer = undefined;
+            if (view.resources.signal.aborted || !handwriting.enabled()) return;
+            const step = handwriting.background(view);
+            if (!step) return;
+            if (step.kind === "wait") {
+              schedule(DEVICE_READ_IDLE_MS);
+              return;
+            }
+            if (step.kind === "clear") {
+              step.apply();
+              schedule(DEVICE_READ_NEXT_MS);
+              return;
+            }
+            try {
+              try {
+                await step.load();
+              } catch {
+                return;
+              }
+              if (!step.current) {
+                schedule(DEVICE_READ_IDLE_MS);
+                return;
+              }
+              step.begin();
+              try {
+                await step.read();
+              } catch {
+                if (step.current) {
+                  step.fail();
+                  schedule(DEVICE_READ_NEXT_MS);
+                }
+                return;
+              }
+              if (!step.current) {
+                schedule(DEVICE_READ_IDLE_MS);
+                return;
+              }
+              await step.commit();
+              schedule(DEVICE_READ_NEXT_MS);
+            } finally {
+              step.finish();
+            }
+          };
+          document.subscribe(view, (event) => {
+            if (event.kind === "document.changed")
+              schedule(event.cause === "reload" ? DEVICE_READ_OPEN_MS : DEVICE_READ_IDLE_MS);
+          });
+          view.resources.add({
+            dispose: () => {
+              if (timer !== undefined) window.clearTimeout(timer);
+            },
+          });
+          schedule(DEVICE_READ_OPEN_MS);
+        });
         const commands = context.service("commands");
         commands.register({
           id: "handwriting/learn",

@@ -5,6 +5,7 @@ import type {
   HandwritingReading,
   HandwritingReadingDialog,
   HandwritingService,
+  BackgroundStep,
 } from "../sdk/handwriting";
 import type { ViewHandle } from "../sdk/types";
 import type { PluginSession } from "./host";
@@ -14,6 +15,7 @@ function isList(value: unknown): boolean {
 }
 
 export interface HandwritingPorts {
+  background(view: ViewHandle, current: () => boolean): BackgroundStep | null;
   learn(signal: AbortSignal): Promise<void>;
   enabled(): boolean;
   revision(view: ViewHandle): number | null;
@@ -34,6 +36,10 @@ export function handwritingProvider(
         throw new PluginHostError("StaleContext", session.pluginId, "The plugin has stopped");
     };
     return {
+      background: (view) => {
+        if (!session.isCurrent(view)) return null;
+        return ports.background(view.id, () => session.isCurrent(view));
+      },
       learn: async () => {
         current();
         await ports.learn(session.resources.signal);

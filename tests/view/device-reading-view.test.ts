@@ -1,5 +1,5 @@
 /**
- * The notebook view's automatic reading on the device (`readNextPageOnDevice`
+ * The notebook view's automatic reading on the device (`prepareBackgroundReading`
  * in `src/view/ink-view.ts`) with the reading guard: a page is marked while
  * it is read, a page that fails is skipped until it changes, and nothing is
  * read while the guard has paused reading after a crash (FineNotes#22).
@@ -61,21 +61,45 @@ function view(readPage: (strokes: unknown) => Promise<unknown>, guard: ReadingGu
     checkedWords: new Map(),
     pageReadings: new Map(),
     penIsDown: false,
-    deviceTimer: 0,
+    guard: { locked: false },
     plugin: {
+      settings: {},
       readingGuard: guard,
       handwriting: { model: vi.fn(async () => ({})), readPage: vi.fn(readPage) },
     },
     writeTranscripts: vi.fn(),
     offerHandwrittenLinks: vi.fn(async () => {}),
-    scheduleDeviceReading: vi.fn(),
   };
   const v = Object.create(InkView.prototype) as Record<string, unknown>;
   for (const [key, value] of Object.entries(members)) {
     Object.defineProperty(v, key, { value, writable: true, configurable: true });
   }
-  const next = (): Promise<void> =>
-    (v as unknown as { readNextPageOnDevice(): Promise<void> }).readNextPageOnDevice();
+  const next = async (): Promise<void> => {
+    const step = (v as unknown as InkViewClass).prepareBackgroundReading(() => true);
+    if (!step || step.kind === "wait") return;
+    if (step.kind === "clear") {
+      step.apply();
+      return;
+    }
+    try {
+      try {
+        await step.load();
+      } catch {
+        return;
+      }
+      if (!step.current) return;
+      step.begin();
+      try {
+        await step.read();
+      } catch {
+        step.fail();
+        return;
+      }
+      if (step.current) await step.commit();
+    } finally {
+      step.finish();
+    }
+  };
   return { v: v as typeof members & Record<string, unknown>, next };
 }
 
@@ -110,7 +134,6 @@ describe("reading pages on the device", () => {
     const { v, next } = view(read, guard);
     await next();
     expect(guard.skipped("A.notebook.md").has("p1")).toBe(true);
-    expect(v.scheduleDeviceReading).toHaveBeenCalled();
     expect(JSON.parse(store.value as string).reading).toBeNull();
     read.mockResolvedValueOnce(reading);
     await next();
@@ -144,7 +167,6 @@ describe("reading pages on the device", () => {
     expect(v.plugin.handwriting.readPage).not.toHaveBeenCalled();
     expect(v.writeTranscripts).not.toHaveBeenCalled();
     expect(v.deviceBusy).toBe(false);
-    expect(v.scheduleDeviceReading).toHaveBeenCalled();
   });
 
   it("does not apply word flags after the page changes while checking", async () => {

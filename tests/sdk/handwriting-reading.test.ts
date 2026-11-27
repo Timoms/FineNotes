@@ -3,7 +3,9 @@ import { CommandRegistry } from "../../src/plugin-host/commands";
 import { handwritingProvider } from "../../src/plugin-host/handwriting";
 import { PluginHost } from "../../src/plugin-host/host";
 import { handwritingPlugin } from "../../src/plugins/handwriting";
-import type { HandwritingModel } from "../../src/sdk";
+import type { DocumentService, HandwritingModel } from "../../src/sdk";
+
+vi.stubGlobal("window", globalThis);
 
 it("closes the reading dialog and ignores a model result after document replacement", async () => {
   let finish!: (model: HandwritingModel) => void;
@@ -19,7 +21,9 @@ it("closes the reading dialog and ignores a model result after document replacem
     definitions: [handwritingPlugin()],
     services: {
       commands: commands.provider,
+      document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       handwriting: handwritingProvider({
+        background: () => null,
         learn: async () => {},
         enabled: () => true,
         revision: () => 1,
@@ -60,7 +64,9 @@ it("shows recognition results and reports model errors without stopping the plug
     definitions: [handwritingPlugin()],
     services: {
       commands: commands.provider,
+      document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       handwriting: handwritingProvider({
+        background: () => null,
         learn: async () => {},
         enabled: () => true,
         revision: () => 1,

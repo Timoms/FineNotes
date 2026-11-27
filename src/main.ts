@@ -680,6 +680,7 @@ export default class GoodObsidianPlugin extends Plugin {
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
         handwriting: handwritingProvider({
+          background: (view, current) => requireView(view).prepareBackgroundReading(current),
           learn: (signal) => this.learner.start(signal),
           enabled: () => this.settings.handwritingOnDevice !== false,
           revision: (view) => this.pluginViews.get(view)?.searchRevision() ?? null,

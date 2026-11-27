@@ -25,6 +25,7 @@ import type {
   RecentTemplates,
   Resources,
   SearchDialog,
+  BackgroundStep,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -76,11 +77,8 @@ import {
 } from "obsidian";
 import {
   AUTO_RECOGNIZE_IDLE_MS,
-  DEVICE_READ_IDLE_MS,
-  DEVICE_READ_NEXT_MS,
   DEFAULT_ERASER_SIZE,
   ERASER_SIZES,
-  DEVICE_READ_OPEN_MS,
   ICON_INK_VIEW,
   PALETTE,
   SIZES,
@@ -606,8 +604,6 @@ export class InkView extends TextFileView {
 
   /** The wait before an automatic transcription (see `scheduleAutoTranscription`). */
   private transcribeTimer = 0;
-  /** The next on-device reading for search and the text layer (`scheduleDeviceReading`). */
-  private deviceTimer = 0;
   /** A page is being read on the device right now. */
   private deviceBusy = false;
   /**
@@ -807,7 +803,6 @@ export class InkView extends TextFileView {
     this.applyPendingPage();
     // Another notebook, or this one changed on disk: read what is unread.
     this.deviceRead.clear();
-    this.scheduleDeviceReading(DEVICE_READ_OPEN_MS);
   }
 
   /** Relink this note's paths from the plugin's log of moved files; how many changed. */
@@ -1971,8 +1966,6 @@ export class InkView extends TextFileView {
     this.audio?.destroy();
     this.audio = null;
     window.clearTimeout(this.transcribeTimer);
-    window.clearTimeout(this.deviceTimer);
-    this.deviceTimer = 0;
     window.clearTimeout(this.wordCheckTimer);
     this.wordCheckTimer = 0;
     window.clearTimeout(this.calculationTimer);
@@ -3366,115 +3359,102 @@ export class InkView extends TextFileView {
   }
 
   /**
-   * Automatic transcription, a setting that is off by default: every change
-   * to the ink restarts a wait of AUTO_RECOGNIZE_IDLE_MS, and when the wait
-   * runs out the page in view is transcribed. It cannot ask for consent, so
-   * it is only armed for an engine that needs the network once the user has
-   * agreed to send to the chosen vendor's kind of destination: a cloud
-   * service and the user's own endpoint are agreed to separately. A page
-   * whose ink has not changed since its last transcription costs nothing
-   * (see `transcribe`).
-   */
-  /**
    * Read pages on this device for search and the text layer, a moment after
    * writing stops (`device-reading.ts` picks the page): one page at a time,
    * the page in view first, never while the pen is down, never replacing a
    * transcription.
    */
-  private scheduleDeviceReading(delay = DEVICE_READ_IDLE_MS): void {
-    window.clearTimeout(this.deviceTimer);
-    this.deviceTimer = 0;
-    if (this.settings.handwritingOnDevice === false || this.guard.locked) return;
-    this.deviceTimer = window.setTimeout(() => void this.readNextPageOnDevice(), delay);
-  }
-
-  private async readNextPageOnDevice(): Promise<void> {
-    this.deviceTimer = 0;
+  /** Prepare a page read; the handwriting plugin owns scheduling and retries. */
+  prepareBackgroundReading(active: () => boolean): BackgroundStep | null {
     const guard = this.plugin.readingGuard;
     const file = this.file;
     const surface = this.surface;
     const path = file?.path;
-    if (this.deviceBusy || !surface || !path || guard.paused) return;
-    if (this.penIsDown) {
-      this.scheduleDeviceReading();
-      return;
-    }
+    if (
+      !active() ||
+      this.settings.handwritingOnDevice === false ||
+      this.guard.locked ||
+      !surface ||
+      !path ||
+      guard.paused
+    )
+      return null;
+    if (this.deviceBusy) return { kind: "wait" };
+    if (this.penIsDown) return { kind: "wait" };
     const doc = this.doc;
-    const keys = pageKeys(doc.pages);
     const step = nextDeviceStep({
       pages: doc.pages,
-      keys,
+      keys: pageKeys(doc.pages),
       entries: transcriptSources(readTextSection(this.noteBody)),
       hashOf: pageContentHash,
       read: this.deviceRead,
       skip: guard.skipped(path),
       current: surface.currentPage,
     });
-    if (!step) return;
-    if (step.kind === "clear") {
-      this.writeTranscripts([{ key: step.key, text: "", hash: "" }]);
-      this.scheduleDeviceReading(DEVICE_READ_NEXT_MS);
-      return;
-    }
+    if (!step) return null;
+    const hash = pageContentHash(step.page);
+    const current = (): boolean =>
+      active() &&
+      this.settings.handwritingOnDevice !== false &&
+      !this.guard.locked &&
+      this.doc === doc &&
+      this.file === file &&
+      this.surface === surface &&
+      doc.pages.includes(step.page) &&
+      pageContentHash(step.page) === hash;
+    if (step.kind === "clear")
+      return {
+        kind: "clear",
+        apply: () => {
+          if (current()) this.writeTranscripts([{ key: step.key, text: "", hash: "" }]);
+        },
+      };
     this.deviceBusy = true;
-    try {
-      await this.plugin.handwriting.model();
-    } catch {
-      // The model failed to load, which is no fault of the page: try again
-      // after the next edit.
-      this.deviceBusy = false;
-      return;
-    }
-    if (
-      this.doc !== doc ||
-      this.file !== file ||
-      this.surface !== surface ||
-      !doc.pages.includes(step.page) ||
-      pageContentHash(step.page) !== step.hash
-    ) {
-      this.deviceBusy = false;
-      this.scheduleDeviceReading();
-      return;
-    }
-    // Marked until the reading and the link check are over: a mark left at
-    // the next start means this page took the app down (reading-guard.ts).
     const mark = { path, key: step.key, hash: step.hash, page: doc.pages.indexOf(step.page) + 1 };
-    guard.begin(mark);
-    try {
-      let reading: PageReading;
-      try {
-        reading = await this.plugin.handwriting.readPage(step.page.strokes, this.wordsChecked);
-      } catch {
-        // An error or a timeout: skip this page until it changes, and go on.
-        guard.fail(mark);
-        this.scheduleDeviceReading(DEVICE_READ_NEXT_MS);
-        return;
-      }
-      // The page may have changed, moved or gone, or been transcribed, meanwhile.
-      if (
-        this.doc !== doc ||
-        this.file !== file ||
-        this.surface !== surface ||
-        !doc.pages.includes(step.page)
-      )
-        return;
-      if (pageContentHash(step.page) !== step.hash) {
-        this.scheduleDeviceReading();
-        return;
-      }
-      this.deviceRead.set(step.key, step.hash);
-      const entry = transcriptSources(readTextSection(this.noteBody)).get(step.key);
-      if (!entry || entry.device) {
-        const text = readingText(reading);
-        this.writeTranscripts([{ page: step.page, text, hash: step.hash, device: true }]);
-      }
-      await this.offerHandwrittenLinks(step.page, reading);
-      await this.checkWords(step.page, step.hash, reading);
-      this.scheduleDeviceReading(DEVICE_READ_NEXT_MS);
-    } finally {
-      guard.end();
-      this.deviceBusy = false;
-    }
+    let marked = false;
+    let finished = false;
+    let reading: PageReading | null = null;
+    return {
+      kind: "read",
+      get current() {
+        return !finished && current();
+      },
+      load: async () => {
+        if (current() && !finished) await this.plugin.handwriting.model();
+      },
+      begin: () => {
+        if (current() && !finished && !marked) {
+          guard.begin(mark);
+          marked = true;
+        }
+      },
+      read: async () => {
+        if (current() && !finished)
+          reading = await this.plugin.handwriting.readPage(step.page.strokes, this.wordsChecked);
+      },
+      fail: () => {
+        if (marked && !finished && current()) guard.fail(mark);
+      },
+      commit: async () => {
+        if (!current() || finished || !reading) return;
+        this.deviceRead.set(step.key, step.hash);
+        const entry = transcriptSources(readTextSection(this.noteBody)).get(step.key);
+        if (!entry || entry.device) {
+          this.writeTranscripts([
+            { page: step.page, text: readingText(reading), hash: step.hash, device: true },
+          ]);
+        }
+        if (!current()) return;
+        await this.offerHandwrittenLinks(step.page, reading, current);
+        if (current()) await this.checkWords(step.page, step.hash, reading, current);
+      },
+      finish: () => {
+        if (finished) return;
+        finished = true;
+        if (marked) guard.end();
+        this.deviceBusy = false;
+      },
+    };
   }
 
   /**
@@ -3543,12 +3523,18 @@ export class InkView extends TextFileView {
   }
 
   /** Underline the words of a page just read that Grape may have misread. */
-  private async checkWords(page: Page, hash: string, reading: PageReading): Promise<void> {
+  private async checkWords(
+    page: Page,
+    hash: string,
+    reading: PageReading,
+    active: () => boolean = () => true,
+  ): Promise<void> {
     const file = this.file;
     const surface = this.surface;
     if (!file || !surface) return;
     const doc = this.doc;
     const current = (): boolean =>
+      active() &&
       this.file === file &&
       this.surface === surface &&
       this.doc === doc &&
@@ -3659,7 +3645,11 @@ export class InkView extends TextFileView {
     );
   }
 
-  private async offerHandwrittenLinks(page: Page, reading: PageReading): Promise<void> {
+  private async offerHandwrittenLinks(
+    page: Page,
+    reading: PageReading,
+    active: () => boolean = () => true,
+  ): Promise<void> {
     const surface = this.surface;
     if (!surface) return;
     const doc = this.doc;
@@ -3694,6 +3684,7 @@ export class InkView extends TextFileView {
       }
     }
     if (
+      active() &&
       this.surface === surface &&
       this.doc === doc &&
       doc.pages.includes(page) &&
@@ -3703,6 +3694,7 @@ export class InkView extends TextFileView {
     }
   }
 
+  /** Schedule cloud transcription only when its configured destination has consent. */
   private scheduleAutoTranscription(): void {
     window.clearTimeout(this.transcribeTimer);
     const { autoRecognize, llmVendor } = this.settings;
@@ -3995,7 +3987,6 @@ export class InkView extends TextFileView {
           // …and undo can take a recording off the note, or bring one back.
           this.audio?.syncChrome();
           this.scheduleAutoTranscription();
-          this.scheduleDeviceReading();
           this.requestSaveOf(pages);
           const relinked = this.relinkMovedFiles(false);
           this.pluginDocumentChanged(relinked ? undefined : pages, cause);

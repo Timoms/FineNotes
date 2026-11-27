@@ -1,5 +1,9 @@
 import type { Disposable, ViewContext } from "./types";
 
+export const DEVICE_READ_IDLE_MS = 4000;
+export const DEVICE_READ_OPEN_MS = 2500;
+export const DEVICE_READ_NEXT_MS = 300;
+
 export interface HandwritingModel {
   name: string;
   layers: number;
@@ -37,8 +41,24 @@ export interface HandwritingPractice {
   readonly writtenSets: readonly (number | null)[];
 }
 
+/** One host-owned page reading, bound to a document and its page content. */
+export interface BackgroundReading {
+  readonly kind: "read";
+  readonly current: boolean;
+  load(): Promise<void>;
+  begin(): void;
+  read(): Promise<void>;
+  fail(): void;
+  commit(): Promise<void>;
+  finish(): void;
+}
+
+export type BackgroundStep =
+  { readonly kind: "wait" } | { readonly kind: "clear"; apply(): void } | BackgroundReading;
+
 /** Host-owned practice files and their creation. */
 export interface HandwritingService {
+  background(view: ViewContext): BackgroundStep | null;
   learn(): Promise<void>;
   enabled(): boolean;
   page(view: ViewContext): HandwritingPageSession | null;

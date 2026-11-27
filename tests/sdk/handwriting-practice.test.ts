@@ -3,9 +3,10 @@ import { CommandRegistry } from "../../src/plugin-host/commands";
 import { PluginHost } from "../../src/plugin-host/host";
 import { handwritingProvider } from "../../src/plugin-host/handwriting";
 import { handwritingPlugin } from "../../src/plugins/handwriting";
-import type { HandwritingService, PluginDefinition } from "../../src/sdk";
+import type { DocumentService, HandwritingService, PluginDefinition } from "../../src/sdk";
 
 const readingPorts = {
+  background: () => null,
   learn: async (_signal: AbortSignal) => {},
   enabled: () => true,
   revision: () => 1,
@@ -23,6 +24,7 @@ describe("handwriting practice plugin", () => {
       definitions: [handwritingPlugin()],
       services: {
         commands: commands.provider,
+        document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
         handwriting: handwritingProvider({
           ...readingPorts,
           practice: () => ({ setCount: 3, writtenSets: [1, 1, 2, null] }),
@@ -93,6 +95,7 @@ describe("handwriting practice plugin", () => {
       definitions: [handwritingPlugin()],
       services: {
         commands: commands.provider,
+        document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
         handwriting: handwritingProvider({
           ...readingPorts,
           learn: async (lifetime) => {
