@@ -187,13 +187,21 @@ and modal tests cover cancellation while reading. Six focused suites passed
 129 tests; typecheck, changed-file lint, review lint and an isolated production
 build passed.
 
-The next import batch moves PDF versus notebook routing and per-result save
+Commit `beda9c3` moves PDF versus notebook routing and per-result save
 decisions into the built-in plugin. The host keeps bytes, parsers, PDF rendering,
 staged writes and rollback, and rejects repeated or stale PDF saves. Tests cover
 cancellation during PDF conversion, ordered notebook result saves and stale or
 repeated PDF saves. Six focused suites passed 132 tests; typecheck, changed-file
 lint, review lint and an isolated build passed. Import acceptance and a
 complete lifecycle and format parity audit remain open.
+
+The import parser now checks cancellation before single-file conversion and
+before delivery after asynchronous PDF picture rendering. Focused import and
+SDK suites passed 84 tests. The full suite passed 6,050 tests with 9 skipped;
+coverage thresholds passed (93.86% statements, 87.89% branches, 94.24%
+functions, 95.58% lines). Typecheck, lint, review lint, formatting, diff checks
+and an isolated production build passed. One outdated bundled-plugin catalogue
+expectation found in the first full run was updated and the suite rerun.
 
 ## Pending acceptance
 

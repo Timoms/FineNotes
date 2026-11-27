@@ -185,6 +185,7 @@ async function fromBytes(
   depth: number,
   options: ImportOptions,
 ): Promise<void> {
+  if (options.cancelled?.()) return;
   const single = SINGLE_FILES.find((format) => safely(() => format.is(bytes)));
   if (single) {
     let result: ImportResult;
@@ -347,7 +348,9 @@ async function deliver(
   batch: ImportBatch,
   options: ImportOptions,
 ): Promise<void> {
+  if (options.cancelled?.()) return;
   await picturesFromPdfs(result, options.rasterizePdf);
+  if (options.cancelled?.()) return;
   if (options.onResult) {
     try {
       await options.onResult(result);

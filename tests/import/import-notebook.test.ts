@@ -286,6 +286,10 @@ describe("importNotebooks, one notebook at a time", () => {
     expect(batch.failures).toEqual([]);
     const none = await importNotebooks(goodnotes("A"), "A.goodnotes", { cancelled: () => true });
     expect(none).toEqual({ results: [], failures: [] });
+    const single = await importNotebooks(xopp([{}], "Cancelled"), "cancelled.xopp", {
+      cancelled: () => true,
+    });
+    expect(single).toEqual({ results: [], failures: [] });
   });
 
   it("measures a note's PDFs, and imports it unmeasured when that fails", async () => {
@@ -358,6 +362,27 @@ describe("importNotebooks: PDFs placed as pictures", () => {
     expect(result.warnings).toEqual([
       "1 PDF placed as a picture came over as an image of its first page (page 1).",
     ]);
+  });
+
+  it("does not deliver a notebook cancelled while its PDF picture is rendered", async () => {
+    let cancelled = false;
+    let finish!: (png: Uint8Array) => void;
+    const rendering = new Promise<Uint8Array>((resolve) => {
+      finish = resolve;
+    });
+    const delivered: string[] = [];
+    const pending = importNotebooks(withPdfPicture(), "Bio.goodnotes", {
+      rasterizePdf: () => rendering,
+      cancelled: () => cancelled,
+      onResult: async (result) => {
+        delivered.push(result.title);
+      },
+    });
+    await Promise.resolve();
+    cancelled = true;
+    finish(new Uint8Array([1]));
+    expect(await pending).toEqual({ results: [], failures: [] });
+    expect(delivered).toEqual([]);
   });
 
   it("leaves a note where it was when no image can be made, and saves the PDF", async () => {

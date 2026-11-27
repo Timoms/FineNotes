@@ -1580,6 +1580,7 @@ describe("reference plugins", () => {
       "handwriting",
       "cloud-ai",
       "audio",
+      "notebook-import",
       "page-bookmarks",
       "page-links",
       "page-contents",
