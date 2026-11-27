@@ -658,13 +658,16 @@ but excludes real pointer delivery, other modes and rendering; it is not a
 device latency result. Physical pointer and Development UI acceptance remain
 open. Re-run full gates after this batch.
 
-The selection plugin now chooses tap hit order: parked/held text, text boxes,
+Commit `5d09064` moves selection tap hit ordering into the plugin: parked/held text, text boxes,
 ink, graphs, tables and images. The host keeps hit tests and document objects,
 limits the job to the current document and expires retained operations. Nine
 focused suites passed 320 tests, including held text, ink priority, table ink
 and stale actions; typecheck, changed-file lint, review lint and an isolated
 build passed. Physical pointer and Development UI acceptance remain open.
-Re-run full gates after this batch.
+At `5d09064`, the full suite passed 6,175 tests with 9 skipped; coverage
+thresholds passed (93.78% statements, 87.8% branches, 94.06% functions,
+95.56% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
 
 ## Pending acceptance
 
