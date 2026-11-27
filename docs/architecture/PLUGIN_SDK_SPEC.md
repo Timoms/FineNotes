@@ -1012,8 +1012,9 @@ are sequenced by the plugin, with a host fallback that saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
 The draft `eraser` capability binds a view-scoped dab handler: the plugin
-chooses standard, whole-stroke or ruled routing while the host owns calibrated
-input, swept hit testing, previews and history. Dab operations expire as soon
+chooses standard, whole-stroke or ruled routing and sequences pointer-event
+phases while the host owns calibrated input, swept hit testing, previews and
+history. Dab operations expire as soon
 as the handler returns.
 
 The draft `notebookImport` capability registers a lifecycle-scoped batch

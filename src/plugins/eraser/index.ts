@@ -1,4 +1,10 @@
-import type { EraserDabJob, EraserFilter, EraserMode, PluginDefinition } from "../../sdk";
+import type {
+  EraserDabJob,
+  EraserGestureJob,
+  EraserFilter,
+  EraserMode,
+  PluginDefinition,
+} from "../../sdk";
 
 const MODES: readonly {
   mode: EraserMode;
@@ -39,6 +45,23 @@ export function eraseDab(job: EraserDabJob): boolean {
   return job.sweep(job.ruled ? "ruled" : job.mode === "stroke" ? "stroke" : "standard");
 }
 
+export function eraseGesture(job: EraserGestureJob): void {
+  if (!job.current) return;
+  if (job.phase === "down") {
+    job.reset();
+    if (job.current && job.dab()) job.repaint();
+  } else if (job.phase === "move") {
+    if (job.dab()) job.repaint();
+  } else if (job.phase === "up") {
+    job.commit();
+  } else {
+    job.reset();
+    if (!job.current) return;
+    job.end();
+    job.repaint();
+  }
+}
+
 /** Eraser options; hit testing, stroke edits and undo remain host-owned. */
 export function eraserPlugin(): PluginDefinition {
   return {
@@ -56,6 +79,7 @@ export function eraserPlugin(): PluginDefinition {
         context.onView((view) => {
           tools.own(view, "eraser");
           eraser.registerDab(view, eraseDab);
+          eraser.registerGesture(view, eraseGesture);
         });
         for (const spec of MODES) {
           context.service("ui").toolbar({

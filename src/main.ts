@@ -939,6 +939,8 @@ export default class GoodObsidianPlugin extends Plugin {
         }),
         eraser: eraserProvider({
           registerDab: (view, current, run) => requireView(view).registerEraserDab(current, run),
+          registerGesture: (view, current, run) =>
+            requireView(view).registerEraserGesture(current, run),
           read: (view) => this.pluginViews.get(view)?.readPluginEraser() ?? null,
           setMode: (view, mode) => {
             const notebook = this.pluginViews.get(view);

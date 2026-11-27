@@ -999,6 +999,17 @@ export interface EraserDabJob {
   sweep(mode: EraserMode): boolean;
 }
 
+/** One pointer-event phase; the host retains samples, previews and history. */
+export interface EraserGestureJob {
+  readonly current: boolean;
+  readonly phase: "down" | "move" | "up" | "cancel";
+  reset(): void;
+  dab(): boolean;
+  repaint(): void;
+  commit(): void;
+  end(): void;
+}
+
 /** Persistent eraser options, expressed in page pixels. */
 export interface EraserSnapshot {
   mode: EraserMode;
@@ -1013,6 +1024,7 @@ export interface EraserSnapshot {
 
 export interface EraserService {
   registerDab(view: ViewContext, run: (job: EraserDabJob) => boolean): Disposable;
+  registerGesture(view: ViewContext, run: (job: EraserGestureJob) => void): Disposable;
   read(view: ViewContext): EraserSnapshot;
   setMode(view: ViewContext, mode: EraserMode): void;
   setSize(view: ViewContext, size: number): void;

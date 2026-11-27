@@ -23,8 +23,8 @@ import { StrokeIndex } from "../../src/view/stroke-index";
 import { SizeWait } from "../../src/view/surface-size";
 import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-model";
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
-import { eraseDab } from "../../src/plugins/eraser";
-import type { EraserDabJob } from "../../src/sdk";
+import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
+import type { EraserDabJob, EraserGestureJob } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
   Notice: class {},
@@ -56,6 +56,39 @@ afterEach(() => {
 });
 
 describe("plugin eraser routing", () => {
+  it("sequences gesture phases and expires retained operations", () => {
+    const calls: string[] = [];
+    let retained!: EraserGestureJob;
+    const surface = surfaceWith({
+      callbacks: {
+        eraserGesture: (job: EraserGestureJob) => {
+          retained = job;
+          eraseGesture(job);
+        },
+      },
+      eraseReset: () => calls.push("reset"),
+      renderDry: () => calls.push("paint"),
+      eraseCommit: () => calls.push("commit"),
+      activePage: {},
+    });
+    run(surface, "routeEraserGesture", "down", () => {
+      calls.push("dab");
+      return true;
+    });
+    run(surface, "routeEraserGesture", "move", () => {
+      calls.push("dab");
+      return false;
+    });
+    run(surface, "routeEraserGesture", "up");
+    expect(calls).toEqual(["reset", "dab", "paint", "dab", "commit"]);
+    expect(retained.current).toBe(false);
+    retained.commit();
+    expect(calls).toHaveLength(5);
+    run(surface, "routeEraserGesture", "cancel");
+    expect(calls.slice(-2)).toEqual(["reset", "paint"]);
+    expect(surface.activePage).toBeNull();
+  });
+
   it.each([
     ["standard", false, "standard"],
     ["stroke", false, "stroke"],
@@ -878,6 +911,44 @@ describe("whole-stroke erase", () => {
     w.lift(0);
     expect(ids(w.doc.pages[0])).toEqual(["s2", "s3"]);
     w.undo();
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("routes a complete plugin gesture through erasing and undo", () => {
+    const w = ink(twoPages());
+    const box = boxOf(w.doc, 0);
+    Object.assign(w.surface, {
+      toolState: { tool: "eraser", eraserMode: "stroke", eraserFilter: "all" },
+      eraseRuled: null,
+      activePage: box,
+      showEraserCursor: () => {},
+      eraserSize: () => 8,
+      renderDry: vi.fn(),
+    });
+    Object.assign(w.surface.callbacks as object, {
+      eraserDab: eraseDab,
+      eraserGesture: eraseGesture,
+    });
+    run(w.surface, "routeEraserGesture", "down", () =>
+      run(w.surface, "eraseAt", box, { x: 50, y: 10 }),
+    );
+    run(w.surface, "routeEraserGesture", "up");
+    expect(ids(w.doc.pages[0])).toEqual(["s2", "s3"]);
+    w.undo();
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("ends an eraser press even when no dab was produced before shutdown", () => {
+    const w = ink(twoPages());
+    Object.assign(w.surface, {
+      toolState: { tool: "pen" },
+      pressTool: "eraser",
+      eraseRuled: null,
+      activePage: boxOf(w.doc, 0),
+      renderDry: vi.fn(),
+    });
+    run(w.surface, "cancelPluginEraser");
+    expect(w.surface.activePage).toBeNull();
     expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
   });
 

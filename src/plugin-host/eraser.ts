@@ -3,6 +3,7 @@ import { PluginHostError } from "../sdk/errors";
 import type {
   EraserFilter,
   EraserDabJob,
+  EraserGestureJob,
   EraserMode,
   EraserService,
   EraserSnapshot,
@@ -17,6 +18,11 @@ export interface EraserPorts {
     view: ViewHandle,
     current: () => boolean,
     run: (job: EraserDabJob) => boolean,
+  ): Disposable;
+  registerGesture(
+    view: ViewHandle,
+    current: () => boolean,
+    run: (job: EraserGestureJob) => void,
   ): Disposable;
   read(view: ViewHandle): EraserSnapshot | null;
   setMode(view: ViewHandle, mode: EraserMode): void;
@@ -49,6 +55,20 @@ export function eraserProvider(ports: EraserPorts): (session: PluginSession) => 
             view.id,
             () => session.isCurrent(view),
             (job) => session.isCurrent(view) && guarded(job) === true,
+          ),
+        );
+      },
+      registerGesture: (view, run) => {
+        if (!session.isCurrent(view))
+          throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+        const guarded = session.guard(run);
+        return view.resources.add(
+          ports.registerGesture(
+            view.id,
+            () => session.isCurrent(view),
+            (job) => {
+              if (session.isCurrent(view)) guarded(job);
+            },
           ),
         );
       },

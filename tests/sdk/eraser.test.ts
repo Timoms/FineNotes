@@ -8,6 +8,7 @@ import { eraserPlugin } from "../../src/plugins/eraser";
 import type {
   Control,
   EraserDabJob,
+  EraserGestureJob,
   EraserService,
   EraserSnapshot,
   ViewContext,
@@ -27,13 +28,19 @@ describe("eraser service", () => {
     };
     let active = false;
     let dab!: (job: EraserDabJob) => boolean;
+    let gesture!: (job: EraserGestureJob) => void;
     const disposeDab = vi.fn();
+    const disposeGesture = vi.fn();
     let controls: readonly Control[] = [];
     const toolbar = new ToolbarRegistry();
     const host = new PluginHost({
       definitions: [eraserPlugin()],
       services: {
         eraser: eraserProvider({
+          registerGesture: (_view, _current, run) => {
+            gesture = run;
+            return { dispose: disposeGesture };
+          },
           registerDab: (_view, _current, run) => {
             dab = run;
             return { dispose: disposeDab };
@@ -76,6 +83,18 @@ describe("eraser service", () => {
     };
     expect(dab(job)).toBe(true);
     expect(sweep).toHaveBeenCalledWith("standard");
+    const commit = vi.fn();
+    const gestureJob: EraserGestureJob = {
+      current: true,
+      phase: "up",
+      reset: vi.fn(),
+      dab: vi.fn(() => false),
+      repaint: vi.fn(),
+      commit,
+      end: vi.fn(),
+    };
+    gesture(gestureJob);
+    expect(commit).toHaveBeenCalledOnce();
     for (const [id, mode, alias] of [
       ["eraser/standard", "standard", "eraser"],
       ["eraser/stroke", "stroke", "eraser-stroke"],
@@ -105,6 +124,9 @@ describe("eraser service", () => {
     expect(dab(job)).toBe(false);
     expect(sweep).toHaveBeenCalledOnce();
     expect(disposeDab).toHaveBeenCalledOnce();
+    gesture(gestureJob);
+    expect(commit).toHaveBeenCalledOnce();
+    expect(disposeGesture).toHaveBeenCalledOnce();
     expect(active).toBe(false);
     expect(toolbar.items()).toEqual([]);
     await host.dispose();
@@ -149,6 +171,7 @@ describe("eraser service", () => {
       services: {
         eraser: eraserProvider({
           registerDab: () => ({ dispose() {} }),
+          registerGesture: () => ({ dispose() {} }),
           read: () => snapshot,
           setMode,
           setSize,

@@ -45,6 +45,7 @@ import type {
   PdfImportHandler,
   PenGestureContext,
   EraserDabJob,
+  EraserGestureJob,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -651,6 +652,10 @@ export class InkView extends TextFileView {
     current: () => boolean;
     run: (job: EraserDabJob) => boolean;
   } | null = null;
+  private eraserGesture: {
+    current: () => boolean;
+    run: (job: EraserGestureJob) => void;
+  } | null = null;
   private pdfImporter: {
     current: () => boolean;
     handler: PdfImportHandler;
@@ -1068,6 +1073,18 @@ export class InkView extends TextFileView {
       dispose: () => {
         if (this.eraserDab !== binding) return;
         this.eraserDab = null;
+        this.surface?.cancelPluginEraser();
+      },
+    };
+  }
+
+  registerEraserGesture(current: () => boolean, run: (job: EraserGestureJob) => void): Disposable {
+    const binding = { current, run };
+    this.eraserGesture = binding;
+    return {
+      dispose: () => {
+        if (this.eraserGesture !== binding) return;
+        this.eraserGesture = null;
         this.surface?.cancelPluginEraser();
       },
     };
@@ -4286,6 +4303,10 @@ export class InkView extends TextFileView {
         eraserDab: (job) => {
           const binding = this.eraserDab;
           return !!binding?.current() && binding.run(job);
+        },
+        eraserGesture: (job) => {
+          const binding = this.eraserGesture;
+          if (binding?.current()) binding.run(job);
         },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),

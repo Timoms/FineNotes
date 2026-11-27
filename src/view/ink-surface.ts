@@ -2,6 +2,7 @@ import type {
   EditingState,
   EditingOperation,
   EraserDabJob,
+  EraserGestureJob,
   EraserMode,
   PenGestureContext,
   PenGestureKind,
@@ -676,6 +677,7 @@ export interface InkSurfaceCallbacks {
   penGesturePolicy?: (context: PenGestureContext) => boolean;
   /** The eraser plugin routes each dab while the host keeps calibrated geometry. */
   eraserDab?: (job: EraserDabJob) => boolean;
+  eraserGesture?: (job: EraserGestureJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5772,25 +5774,84 @@ export class InkSurface {
 
   /** Every sample erases (a preview); the lift commits the gesture as one step. */
   private readonly eraserGesture: PenGesture = {
-    down: (box, at) => {
-      this.eraseReset();
-      if (this.eraseAt(box, at)) this.renderDry();
-    },
+    down: (box, at) => this.routeEraserGesture("down", () => this.eraseAt(box, at)),
     move: (box, samples) => {
-      let erased = false;
-      for (const sample of samples) {
-        if (this.eraseAt(box, this.toPage(box, sample))) erased = true;
-      }
-      if (erased) this.renderDry();
+      this.routeEraserGesture("move", () => {
+        let erased = false;
+        for (const sample of samples) {
+          if (this.eraseAt(box, this.toPage(box, sample))) erased = true;
+        }
+        return erased;
+      });
     },
-    up: () => this.eraseCommit(),
+    up: () => this.routeEraserGesture("up"),
     // Nothing is committed before the lift, so the page simply goes back.
-    cancel: () => {
-      this.eraseReset();
-      this.activePage = null;
-      this.renderDry();
-    },
+    cancel: () => this.routeEraserGesture("cancel"),
   };
+
+  private routeEraserGesture(
+    phase: EraserGestureJob["phase"],
+    dab: () => boolean = () => false,
+  ): void {
+    const handler = this.callbacks.eraserGesture;
+    if (!handler) {
+      if (phase === "down") this.eraseReset();
+      if ((phase === "down" || phase === "move") && dab()) this.renderDry();
+      if (phase === "up") this.eraseCommit();
+      if (phase === "cancel") {
+        this.eraseReset();
+        this.activePage = null;
+        this.renderDry();
+      }
+      return;
+    }
+    let active = true;
+    let reset = false;
+    let dabbed = false;
+    let painted = false;
+    let finished = false;
+    try {
+      handler({
+        get current() {
+          return active;
+        },
+        phase,
+        reset: () => {
+          if (!active || reset || (phase !== "down" && phase !== "cancel")) return;
+          reset = true;
+          this.eraseReset();
+        },
+        dab: () => {
+          if (
+            !active ||
+            dabbed ||
+            (phase !== "down" && phase !== "move") ||
+            (phase === "down" && !reset)
+          )
+            return false;
+          dabbed = true;
+          return dab();
+        },
+        repaint: () => {
+          if (!active || painted || (!reset && !dabbed)) return;
+          painted = true;
+          this.renderDry();
+        },
+        commit: () => {
+          if (!active || finished || phase !== "up") return;
+          finished = true;
+          this.eraseCommit();
+        },
+        end: () => {
+          if (!active || finished || phase !== "cancel" || !reset) return;
+          finished = true;
+          this.activePage = null;
+        },
+      });
+    } finally {
+      active = false;
+    }
+  }
 
   /** A loop, or a rectangle, selects on lift; a cancel is taken as the lift it most likely was. */
   private readonly lassoGesture: PenGesture = {
@@ -7016,8 +7077,14 @@ export class InkSurface {
 
   /** Discard an unfinished preview if the eraser plugin stops. */
   cancelPluginEraser(): void {
-    if (this.eraseLast === null && this.eraseIds.size === 0 && this.erasePieces.size === 0) return;
     const erasing = this.activePage !== null && this.gestureTool() === "eraser";
+    if (
+      !erasing &&
+      this.eraseLast === null &&
+      this.eraseIds.size === 0 &&
+      this.erasePieces.size === 0
+    )
+      return;
     this.eraseReset();
     if (erasing) this.activePage = null;
     this.renderDry();
