@@ -12,6 +12,7 @@ interface ExportHost {
 const state = vi.hoisted(() => ({
   hosts: [] as ExportHost[],
   failAfterFirstChunk: false,
+  afterFirstChunk: null as (() => void) | null,
 }));
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
@@ -33,6 +34,7 @@ vi.mock("../../src/view/pdf-export", () => ({
     write: (chunk: Uint8Array) => Promise<void>,
   ) => {
     await write(new Uint8Array([1]));
+    state.afterFirstChunk?.();
     if (state.failAfterFirstChunk) throw new Error("Encoding failed");
     await write(new Uint8Array([2]));
     await write(new Uint8Array([3]));
@@ -91,12 +93,13 @@ function setup() {
   view.exportPdf();
   const host = state.hosts.at(-1);
   if (!host) throw new Error("Export dialog did not open");
-  return { host, createBinary, appendBinary, rename, readBinary, trashFile, stored };
+  return { host, view, createBinary, appendBinary, rename, readBinary, trashFile, stored };
 }
 
 beforeEach(() => {
   state.hosts.length = 0;
   state.failAfterFirstChunk = false;
+  state.afterFirstChunk = null;
 });
 
 describe("ordinary-page PDF export", () => {
@@ -111,6 +114,27 @@ describe("ordinary-page PDF export", () => {
     expect(readBinary).toHaveBeenCalledTimes(1);
     expect(stored.get(saved.path)).toEqual([1, 2, 3]);
     expect(Array.from(new Uint8Array(saved.bytes))).toEqual([1, 2, 3]);
+  });
+
+  it("does not start an export after the view changes notebooks", async () => {
+    const { host, view, createBinary } = setup();
+    (view as unknown as { file: TFile }).file = new TFile("Other.notebook.md");
+    await expect(host.export([0], vi.fn(), () => false)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(createBinary).not.toHaveBeenCalled();
+  });
+
+  it("removes only the partial export if the view changes during rendering", async () => {
+    const { host, view, trashFile, stored } = setup();
+    state.afterFirstChunk = () => {
+      (view as unknown as { file: TFile }).file = new TFile("Other.notebook.md");
+    };
+    await expect(host.export([0], vi.fn(), () => false)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(trashFile).toHaveBeenCalledOnce();
+    expect(stored.size).toBe(0);
   });
 
   it("trashes a partial streamed file when rendering fails", async () => {

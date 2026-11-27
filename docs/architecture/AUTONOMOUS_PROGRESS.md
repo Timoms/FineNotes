@@ -237,6 +237,14 @@ matched the isolated build. The desktop import dialog reported two one-page
 Xournal notebooks from a disposable backup; test files were saved under the
 existing disposable `UI Test/FineNotes Disposable Import/` folder.
 
+M8.6 preparation: a PDF export now checks its originating note and document
+before starting, during streamed writes and before saving or opening output.
+If the view changes during streaming, the partial file is removed by the
+existing rollback. Seven focused export and entry suites passed 155 tests;
+typecheck, changed-file lint, review lint and an isolated build passed. No
+exported PDF was inspected in the UI for this batch. The export plugin migration
+is still pending.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -261,6 +269,10 @@ including archive detection, warnings, PDF page ranges, cancellation and
 staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
 decompression, format parsers and vault writes host-owned.
+Start M8.6 by moving PDF export workflow decisions from `InkView.exportPdf`
+and `ExportPdfModal` into a view-scoped SDK plugin. Preserve streamed raster and
+vector PDF paths, output order, watermark decorations, progress, cancellation,
+rollback and original-document guards; inspect disposable exported files.
 Continue the M8.4 orchestration audit, keeping media engines and storage in
 the host and preserving original-document guards and in-flight results.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

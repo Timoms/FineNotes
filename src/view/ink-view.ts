@@ -4970,6 +4970,11 @@ export class InkView extends TextFileView {
     const note = this.file;
     if (this.isDamaged() || !note) return;
     const doc = this.surface?.document ?? this.doc;
+    const current = (): boolean =>
+      this.file === note && (this.surface?.document ?? this.doc) === doc;
+    const requireCurrent = (cancelled: () => boolean): void => {
+      if (!current() || cancelled()) throw new DOMException("Export cancelled", "AbortError");
+    };
     const total = doc.pages.length;
     if (total === 0) return;
     const exports = this.attachmentFolder("exports");
@@ -5002,6 +5007,8 @@ export class InkView extends TextFileView {
       fileNameFor: (pages) =>
         uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken()),
       export: async (pages, onProgress, cancelled) => {
+        requireCurrent(cancelled);
+        const stopped = (): boolean => !current() || cancelled();
         const selected = pages.map((i) => doc.pages[i]);
         if (selected.every((page) => page.backdrop.kind !== "pdf")) {
           if (exports !== undefined && !this.app.vault.getFolderByPath(exports)) {
@@ -5022,8 +5029,9 @@ export class InkView extends TextFileView {
             await writePagesToPdf(
               selected,
               sources,
-              { title: stripInkSuffix(note.basename), onProgress, cancelled },
+              { title: stripInkSuffix(note.basename), onProgress, cancelled: stopped },
               async (chunk) => {
+                requireCurrent(cancelled);
                 const buffer =
                   chunk.byteOffset === 0 &&
                   chunk.byteLength === chunk.buffer.byteLength &&
@@ -5034,6 +5042,7 @@ export class InkView extends TextFileView {
                 else file = await this.app.vault.createBinary(partialPath, buffer);
               },
             );
+            requireCurrent(cancelled);
             if (!file) throw new Error("The PDF file could not be created");
             // Named only after rendering: another export may have taken the
             // predicted name while this one was running.
@@ -5063,8 +5072,9 @@ export class InkView extends TextFileView {
         const bytes = await exportPagesToPdf(selected, sources, {
           title: stripInkSuffix(note.basename),
           onProgress,
-          cancelled,
+          cancelled: stopped,
         });
+        requireCurrent(cancelled);
         // Named at save time, not when the dialog opened: another export may
         // have taken the name since.
         const name = uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken());
@@ -5076,6 +5086,7 @@ export class InkView extends TextFileView {
             // Created meanwhile.
           }
         }
+        requireCurrent(cancelled);
         const buffer = bytes.buffer.slice(
           bytes.byteOffset,
           bytes.byteOffset + bytes.byteLength,
@@ -5084,6 +5095,7 @@ export class InkView extends TextFileView {
         return { path, name, bytes: buffer };
       },
       open: (path) => {
+        if (!current()) return;
         const file = this.app.vault.getFileByPath(path);
         if (file) void this.app.workspace.getLeaf("tab").openFile(file);
       },
