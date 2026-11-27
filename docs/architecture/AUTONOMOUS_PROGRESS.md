@@ -713,12 +713,15 @@ and pointer delivery. At `1233cf1`, the full suite passed 6,187 tests with 9
 skipped; coverage passed (93.77% statements, 87.8% branches, 94.04% functions,
 95.56% lines). Full lint, review lint, formatting and diff checks passed.
 
-The following ruler release batch moves the final-point decision into the
+Commit `e89da41` moves the ruler final-point decision into the
 plugin, with host-controlled hit tests and expiring jobs. A release across the
 instrument ends at the last safe sample, and retained jobs or disabled plugins
 cannot change later actions. Six focused suites passed 253 tests; typecheck,
 changed-file lint, review lint and an isolated production build passed. Desktop
-and device testing remain open.
+and device testing remain open. At `e89da41`, the full suite passed 6,189 tests
+with 9 skipped; coverage passed (93.77% statements, 87.79% branches, 94.03%
+functions, 95.56% lines). Full lint, review lint, formatting, notebook
+compatibility within the suite and diff checks passed.
 
 ## Pending acceptance
 
