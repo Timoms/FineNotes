@@ -387,6 +387,14 @@ Three focused suites passed 202 tests with 4 skipped; typecheck, changed-file
 lint, review lint and an isolated build passed. Re-run the full gates after this
 batch.
 
+The separate PDF insertion workflow now retains its original note, surface and
+document across file or vault picking, page measurement and attachment saving.
+A reload cannot redirect an insertion into a replacement document; a file
+already saved before a change is retained. Four focused suites passed 135
+tests, including fake picker and delayed attachment tests; typecheck,
+changed-file lint, review lint and an isolated build passed. This fixes a
+lifetime gap but does not yet migrate that PDF insertion workflow to a plugin.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -405,10 +413,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit the remaining M8.5 import workflow in
-`src/import/import-notebook.ts` and `src/view/import-notebook-modal.ts`,
-including archive detection, warnings, PDF page ranges, cancellation and
-staged-write rollback. Remove obsolete orchestration only after parity, then run
+Next: migrate the separate PDF insertion workflow in `InkView.importPdf`,
+`preparePdfImport` and `PdfImportModal` to the built-in import plugin using
+view-scoped SDK jobs. Preserve picker gesture timing, page ranges, cancellation,
+attachment storage, original-document guards and one-step history. Audit
+remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
 decompression, format parsers and vault writes host-owned.
 Continue M8.6 by auditing progress, cancellation and remaining sharing

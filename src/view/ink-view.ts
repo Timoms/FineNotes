@@ -6916,11 +6916,21 @@ export class InkView extends TextFileView {
       new Notice("Convert this single page to a notebook before importing a PDF.");
       return;
     }
+    const note = this.file;
+    const surface = this.surface;
+    const document = surface.document;
+    const current = (): boolean =>
+      this.file === note &&
+      this.surface === surface &&
+      surface.document === document &&
+      !this.isProtected();
     if (fromVault) {
-      new VaultPdfSuggestModal(this.app, (file) => void this.importVaultPdf(file.path)).open();
+      new VaultPdfSuggestModal(this.app, (file) => {
+        if (current()) void this.importVaultPdf(file.path);
+      }).open();
     } else {
       void pickImageFile(this.contentEl, false, "application/pdf,.pdf").then((file) => {
-        if (file) void this.importPdfFile(file);
+        if (file && current()) void this.importPdfFile(file);
       });
     }
   }
@@ -6960,13 +6970,26 @@ export class InkView extends TextFileView {
     }
     const note = this.file;
     const surface = this.surface;
+    const document = surface?.document;
     for (const file of files) {
-      if (this.file !== note || this.surface !== surface || this.isProtected()) return;
+      if (
+        this.file !== note ||
+        this.surface !== surface ||
+        surface?.document !== document ||
+        this.isProtected()
+      )
+        return;
       if (isPdf(file)) await this.importPdfFile(file);
       else {
         try {
           const bytes = await file.arrayBuffer();
-          if (this.file !== note || this.surface !== surface || this.isProtected()) return;
+          if (
+            this.file !== note ||
+            this.surface !== surface ||
+            surface?.document !== document ||
+            this.isProtected()
+          )
+            return;
           await this.insertImageBytes(bytes, file.type, file.name);
         } catch (error) {
           new Notice(`FineNotes: couldn't read ${file.name} — ${errorMessage(error)}`, 8000);
@@ -6991,16 +7014,23 @@ export class InkView extends TextFileView {
       new Notice("Convert this single page to a notebook before importing a PDF.");
       return;
     }
+    const document = surface.document;
+    const current = (): boolean =>
+      this.file === note &&
+      this.surface === surface &&
+      surface.document === document &&
+      !this.isProtected();
     const progress = new Notice("FineNotes: reading PDF pages…", 0);
     try {
       const bytes = await read();
+      if (!current()) return;
       const pages = await measurePdfPages(bytes);
-      if (this.file !== note || this.surface !== surface || this.isProtected()) return;
+      if (!current()) return;
       const item: ScanItem = { kind: "pdf", bytes, name, savedPath, pages: [] };
       new PdfImportModal(this.app, name, pages.length, async (indices) => {
-        if (this.file !== note || this.surface !== surface || this.isProtected()) return false;
+        if (!current()) return false;
         item.pages = indices.map((page) => ({ ...pages[page], page }));
-        return this.insertScans([item], "Import PDF");
+        return this.insertScans([item], "Import PDF", current);
       }).open();
     } catch (error) {
       new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
