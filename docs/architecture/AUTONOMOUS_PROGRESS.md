@@ -936,12 +936,15 @@ the emitted declarations, including calculator, sticker and audio contracts.
 Three focused suites passed 5 tests; typecheck, changed-file lint and diff checks
 passed. This verifies declaration usability, not SDK stability or distribution.
 
-The import save-lifetime batch waits for a save started by a handler even if
+Commit `898cd07` waits for an import save started by a handler even if
 the handler does not await it. Failed or duplicate detached saves are contained,
 and a handler failure after a successful save is reported without hiding the
 saved notebook. Three focused suites passed 53 tests; typecheck, changed-file
 lint, review lint and an isolated build passed. The tests use disposable Xournal
-fixtures and fake vault writes. Run full gates after this batch.
+fixtures and fake vault writes. At `898cd07`, the full suite passed 6,237 tests
+with 9 skipped; coverage passed (93.74% statements, 87.79% branches, 93.93%
+functions, 95.56% lines). Full lint, review lint, formatting, notebook
+compatibility within the suite and diff checks passed.
 
 ## Pending acceptance
 
@@ -961,7 +964,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then continue the import parity audit and the lifecycle and SDK stabilization audit, then
+Next: continue the import parity audit and the lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
