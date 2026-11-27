@@ -67,7 +67,7 @@ import type { RecognitionProvider } from "./recognition/provider";
 import { createProviderRegistry, resolveProvider } from "./recognition/registry";
 import { MANUAL_PROVIDER_ID } from "./recognition/manual";
 import { LlmProvider } from "./recognition/llm";
-import { LLM_PROVIDER_ID, type LlmVendor, VENDORS } from "./recognition/llm-request";
+import { type LlmVendor, VENDORS } from "./recognition/llm-request";
 import { postJson } from "./recognition/http";
 import {
   type KeyStore,
@@ -1799,15 +1799,6 @@ export default class GoodObsidianPlugin extends Plugin {
       "an image of each page that changed since it was last transcribed (its ink, typed " +
         "text and paper), one page per request,",
     );
-  }
-
-  /**
-   * The engine the AI menu's "Transcribe" entries use: cloud AI — also when
-   * the recognition setting says "manual", since tapping Transcribe in the AI
-   * menu is asking for a machine transcription.
-   */
-  aiTranscriber(): RecognitionProvider {
-    return resolveProvider(this.providers, LLM_PROVIDER_ID);
   }
 
   // --- OpenRouter's one-click connect -------------------------------------------

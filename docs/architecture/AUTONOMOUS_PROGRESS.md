@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.3 cloud AI
+## Current batch: M8.4 audio
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -81,13 +81,22 @@ view suites passed 105 tests, including removal and retained-callback guards;
 typecheck and changed-file lint passed. This batch has not been deployed to
 Development.
 
-The Ask tool-round loop is now plugin-owned. A scoped SDK job keeps vendor
+Commit `aac26e7` moves the Ask tool-round loop into the plugin. A scoped SDK job keeps vendor
 protocols, credentials and validated tool execution in the host; the host
 rejects overlapping or out-of-order tool calls. The existing round limit,
 error presentation and custom-endpoint fallback are preserved. Focused suites
 passed 176 tests; typecheck, changed-file lint, review lint and an isolated
 production build passed. No external request was sent and this batch has not
 been deployed to Development.
+
+M8.3 software verification after those batches: coverage run passed 6,009
+tests (9 skipped), with 93.92% statements, 87.92% branches, 94.44% functions
+and 95.61% lines; configured thresholds passed. Typecheck, lint, review lint,
+formatting, the eight-suite notebook/SDK compatibility set (93 tests), and an
+isolated production build passed. The obsolete `aiTranscriber` adapter was
+removed and coverage now follows the moved Ask modules. Existing cloud-service
+behavior, generated output and a fully configured Ask UI remain unverified;
+M8.3 is not accepted until those checks can be performed.
 
 ## Pending acceptance
 
@@ -107,11 +116,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: complete the M8.3 parity and lifecycle review. Trace cloud settings,
-consent and any remaining Core orchestration;
-add missing contract tests before marking the milestone complete. Deploy a
-fresh verified build to Development before further desktop testing. Then run
-the milestone quality gates and continue with M8.4 audio. Preserve drafts,
-history, selected pages, attachments, saved chats and sidebar/window switching.
+Next: inventory `src/view/note-audio.ts`, `src/audio/`, their callers and tests,
+then migrate a complete M8.4 audio workflow through view-scoped SDK services.
+Preserve recording and playback lifecycles, saved audio and transcript behavior,
+permissions, cancellation and synchronization. Do not start a microphone
+recording. Deploy a fresh verified build to Development before further desktop
+testing. Return to M8.3 external-service acceptance only with existing
+user-authorized configuration; do not send private notebook content.
 Keep credentials and unrestricted vault access in the host. Do not mark desktop,
 device or external-service checks as passed without performing them.

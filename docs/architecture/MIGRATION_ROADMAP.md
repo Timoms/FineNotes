@@ -1209,3 +1209,15 @@ factory and disposes the conversation. The SDK import boundary and focused Ask,
 view and plugin suites pass. In Development, Ask remained disabled because no
 AI key was configured; no cloud request was made. Cloud parity review, external
 service acceptance and the remaining M8.3 milestone gates remain open.
+
+### M8.3 cloud AI — tool sequencing and software gates
+
+The cloud AI plugin sequences Ask tool rounds; the host retains vendor
+protocols, credentials, consent and validated notebook tool execution. The image
+menu contribution follows the plugin lifecycle. The unused transcription
+adapter was removed and coverage follows the moved Ask modules. The coverage
+run passed 6,009 tests (9 skipped) and all configured thresholds; typecheck,
+lint, review lint, formatting, the eight-suite notebook/SDK compatibility set
+(93 tests), and an isolated production build passed. No external AI request or
+generated output was tested. M8.3 external-service and configured desktop
+acceptance remain open while independent M8.4 work proceeds.
