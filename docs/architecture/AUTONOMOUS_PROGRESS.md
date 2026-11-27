@@ -867,6 +867,13 @@ coverage passed (93.75% statements, 87.78% branches, 93.93% functions, 95.56%
 lines). Full lint, review lint, formatting, notebook compatibility within the
 suite and diff checks passed.
 
+A second disposable headless export combined an ordinary ink page and a vector
+PDF-backdrop page, both with the built-in watermark scene. PDFKit reported two
+pages and extracted the source text from the second. Visual inspection of both
+rendered PNGs showed the watermark and, respectively, the ink and source page.
+The fixture and outputs remain under `/private/tmp/finenotes-pdf-render.vQqbBQhc`.
+It bypasses plugin registration and Obsidian UI; those checks remain open.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
