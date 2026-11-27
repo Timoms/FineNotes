@@ -571,7 +571,8 @@ event. Shutdown also clears a borrowed eraser press before its first dab.
 Seven focused suites passed 194 tests, including a full eraser gesture and
 undo; typecheck, changed-file lint, review lint and an isolated build passed.
 The new gesture dispatch has not been measured with pointer hardware or
-exercised in Development. Standalone surface tests still have a host fallback.
+exercised in Development. At that commit standalone surface tests still had a
+host fallback.
 A synthetic 500,000-event benchmark of the actual guarded move routing with a
 no-op dab measured a 106.15 ms median versus 3.57 ms for the host fallback;
 this includes gesture-job allocation but excludes dab routing, hit testing,
@@ -581,6 +582,14 @@ benchmark or a device latency result. At `f5eaea3`, the full suite passed
 87.78% branches, 94.07% functions, 95.56% lines). Typecheck, full lint, review
 lint, formatting, notebook compatibility within the suite, diff checks and an
 isolated build passed.
+
+The now-unused host fallback for eraser dab and gesture orchestration has been
+removed. The only production surface supplies view-scoped plugin callbacks,
+and a disabled plugin cannot fall back to legacy erasing. Seven focused suites
+passed 194 tests; typecheck, changed-file lint, review lint and an isolated
+build passed. The earlier synthetic fallback timing was recorded before this
+removal. Pointer and physical-device acceptance remain open. Re-run full gates
+after this batch.
 
 ## Pending acceptance
 

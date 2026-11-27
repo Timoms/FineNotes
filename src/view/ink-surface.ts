@@ -676,8 +676,8 @@ export interface InkSurfaceCallbacks {
   /** Pen plugin decides which pen gestures may run. */
   penGesturePolicy?: (context: PenGestureContext) => boolean;
   /** The eraser plugin routes each dab while the host keeps calibrated geometry. */
-  eraserDab?: (job: EraserDabJob) => boolean;
-  eraserGesture?: (job: EraserGestureJob) => void;
+  eraserDab: (job: EraserDabJob) => boolean;
+  eraserGesture: (job: EraserGestureJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5794,17 +5794,6 @@ export class InkSurface {
     dab: () => boolean = () => false,
   ): void {
     const handler = this.callbacks.eraserGesture;
-    if (!handler) {
-      if (phase === "down") this.eraseReset();
-      if ((phase === "down" || phase === "move") && dab()) this.renderDry();
-      if (phase === "up") this.eraseCommit();
-      if (phase === "cancel") {
-        this.eraseReset();
-        this.activePage = null;
-        this.renderDry();
-      }
-      return;
-    }
     let active = true;
     let reset = false;
     let dabbed = false;
@@ -7128,16 +7117,6 @@ export class InkSurface {
     const filter = eraserFilterFor(this.toolState);
     const first = this.eraseLast === null;
     const handler = this.callbacks.eraserDab;
-    if (!handler) {
-      if (mode === "ruled" && first) this.startRuledErase(page, sample, filter);
-      return this.sweepEraser(
-        page,
-        sample,
-        radius,
-        filter,
-        this.eraseRuled ? "ruled" : mode === "stroke" ? "stroke" : "standard",
-      );
-    }
     let active = true;
     let started = false;
     let swept = false;
