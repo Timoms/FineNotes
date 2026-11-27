@@ -1581,6 +1581,7 @@ describe("reference plugins", () => {
       "cloud-ai",
       "audio",
       "notebook-import",
+      "notebook-export",
       "page-bookmarks",
       "page-links",
       "page-contents",

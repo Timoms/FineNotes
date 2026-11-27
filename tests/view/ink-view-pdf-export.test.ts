@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TFile, WorkspaceLeaf } from "./fake-obsidian";
+import type { PdfExportJob } from "../../src/sdk";
 
 interface ExportHost {
   export: (
@@ -25,7 +26,7 @@ vi.mock("../../src/view/export-modal", () => ({
   },
 }));
 vi.mock("../../src/view/pdf-export", () => ({
-  exportPagesToPdf: vi.fn(),
+  exportPagesToPdf: vi.fn(async () => new Uint8Array([37, 80, 68, 70])),
   paintPagePreview: vi.fn(),
   writePagesToPdf: async (
     _pages: unknown,
@@ -43,8 +44,9 @@ vi.mock("../../src/view/pdf-export", () => ({
 
 const { InkView } = await import("../../src/view/ink-view");
 const { DEFAULT_SETTINGS } = await import("../../src/settings");
+const { exportPdf } = await import("../../src/plugins/notebook-export");
 
-function setup() {
+function setup(run: (job: PdfExportJob) => Promise<void> = exportPdf) {
   const stored = new Map<string, number[]>();
   const files = new Map<string, TFile>();
   const createBinary = vi.fn(async (path: string, buffer: ArrayBuffer) => {
@@ -90,10 +92,21 @@ function setup() {
   const note = new TFile("Lecture.notebook.md");
   note.parent = { path: "", children: [note] };
   (view as unknown as { file: TFile }).file = note;
+  const registration = view.registerPdfExporter(() => true, run);
   view.exportPdf();
   const host = state.hosts.at(-1);
   if (!host) throw new Error("Export dialog did not open");
-  return { host, view, createBinary, appendBinary, rename, readBinary, trashFile, stored };
+  return {
+    host,
+    view,
+    registration,
+    createBinary,
+    appendBinary,
+    rename,
+    readBinary,
+    trashFile,
+    stored,
+  };
 }
 
 beforeEach(() => {
@@ -116,6 +129,15 @@ describe("ordinary-page PDF export", () => {
     expect(Array.from(new Uint8Array(saved.bytes))).toEqual([1, 2, 3]);
   });
 
+  it("uses the PDF composer for pages with PDF backdrops", async () => {
+    const { host, view, createBinary, rename } = setup();
+    view.document.pages[0].backdrop = { kind: "pdf", path: "Slides.pdf", page: 0 };
+    const saved = await host.export([0], vi.fn(), () => false);
+    expect(Array.from(new Uint8Array(saved.bytes))).toEqual([37, 80, 68, 70]);
+    expect(createBinary).toHaveBeenCalledOnce();
+    expect(rename).not.toHaveBeenCalled();
+  });
+
   it("does not start an export after the view changes notebooks", async () => {
     const { host, view, createBinary } = setup();
     (view as unknown as { file: TFile }).file = new TFile("Other.notebook.md");
@@ -130,6 +152,27 @@ describe("ordinary-page PDF export", () => {
     state.afterFirstChunk = () => {
       (view as unknown as { file: TFile }).file = new TFile("Other.notebook.md");
     };
+    await expect(host.export([0], vi.fn(), () => false)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(trashFile).toHaveBeenCalledOnce();
+    expect(stored.size).toBe(0);
+  });
+
+  it("does not run a retained export job after its handler returns", async () => {
+    let retained!: PdfExportJob;
+    const { host, createBinary } = setup(async (job) => {
+      retained = job;
+    });
+    await expect(host.export([0], vi.fn(), () => false)).rejects.toThrow("unavailable");
+    expect(retained.current).toBe(false);
+    await expect(retained.stream()).rejects.toMatchObject({ name: "AbortError" });
+    expect(createBinary).not.toHaveBeenCalled();
+  });
+
+  it("cleans up the partial export if the plugin is disabled during rendering", async () => {
+    const { host, registration, trashFile, stored } = setup();
+    state.afterFirstChunk = () => registration.dispose();
     await expect(host.export([0], vi.fn(), () => false)).rejects.toMatchObject({
       name: "AbortError",
     });

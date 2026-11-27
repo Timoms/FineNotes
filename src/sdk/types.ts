@@ -15,6 +15,7 @@ import type { HandwritingService } from "./handwriting";
 import type { CloudAiService } from "./cloud-ai";
 import type { AudioService } from "./audio";
 import type { NotebookImportService } from "./notebook-import";
+import type { NotebookExportService } from "./notebook-export";
 
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -1312,6 +1313,7 @@ export interface DecorationService {
 export interface ServiceMap {
   audio: AudioService;
   notebookImport: NotebookImportService;
+  notebookExport: NotebookExportService;
   cloudAi: CloudAiService;
   handwriting: HandwritingService;
   search: SearchService;

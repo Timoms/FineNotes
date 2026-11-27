@@ -41,6 +41,7 @@ import type {
   AudioReplayHandler,
   AudioPlaybackHandler,
   AudioRecordingHandler,
+  PdfExportJob,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -316,7 +317,7 @@ import { SetScrollDirection, scrollDirectionOf } from "../model/scroll-direction
 import { type NotebookInfo, NoteSettingsModal } from "./note-settings-modal";
 import { SetReadOnly, isReadOnly } from "../model/read-only";
 import { coverColorOfDocument, notebookName, renamePlan } from "../model/notebook-info";
-import { ExportPdfModal } from "./export-modal";
+import { ExportPdfModal, type ExportedPdf } from "./export-modal";
 import { penGesturesOf } from "../ink/pen-gestures";
 import { NotebookSearchModal } from "./search-modal";
 import {
@@ -639,6 +640,10 @@ export class InkView extends TextFileView {
   private unwatchUpdates: (() => void) | null = null;
   /** This view's handle for SDK plugins, while it is open. */
   pluginView: string | null = null;
+  private pdfExporter: {
+    current: () => boolean;
+    run: (job: PdfExportJob) => Promise<void>;
+  } | null = null;
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
   private unwatchPluginDecorations: (() => void) | null = null;
@@ -4959,6 +4964,19 @@ export class InkView extends TextFileView {
 
   // --- Export as PDF -----------------------------------------------------------
 
+  registerPdfExporter(
+    current: () => boolean,
+    run: (job: PdfExportJob) => Promise<void>,
+  ): Disposable {
+    const binding = { current, run };
+    this.pdfExporter = binding;
+    return {
+      dispose: () => {
+        if (this.pdfExporter === binding) this.pdfExporter = null;
+      },
+    };
+  }
+
   /**
    * The share button: export the notebook, the page being read, or chosen
    * pages as a PDF, then open or share it. Saved in the note's "PDF exports"
@@ -4968,10 +4986,14 @@ export class InkView extends TextFileView {
    */
   exportPdf(chosen?: readonly number[]): void {
     const note = this.file;
-    if (this.isDamaged() || !note) return;
+    const binding = this.pdfExporter;
+    if (this.isDamaged() || !note || !binding?.current()) return;
     const doc = this.surface?.document ?? this.doc;
     const current = (): boolean =>
-      this.file === note && (this.surface?.document ?? this.doc) === doc;
+      binding.current() &&
+      this.pdfExporter === binding &&
+      this.file === note &&
+      (this.surface?.document ?? this.doc) === doc;
     const requireCurrent = (cancelled: () => boolean): void => {
       if (!current() || cancelled()) throw new DOMException("Export cancelled", "AbortError");
     };
@@ -5008,9 +5030,22 @@ export class InkView extends TextFileView {
         uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken()),
       export: async (pages, onProgress, cancelled) => {
         requireCurrent(cancelled);
-        const stopped = (): boolean => !current() || cancelled();
+        let running = true;
+        const stopped = (): boolean => !running || !current() || cancelled();
+        const requireActive = (): void => {
+          if (stopped()) throw new DOMException("Export cancelled", "AbortError");
+        };
         const selected = pages.map((i) => doc.pages[i]);
-        if (selected.every((page) => page.backdrop.kind !== "pdf")) {
+        if (selected.some((page) => !page)) throw new Error("The export pages are unavailable.");
+        const hasPdfBackdrop = selected.some((page) => page.backdrop.kind === "pdf");
+        let started = false;
+        let saved: ExportedPdf | null = null;
+        const begin = (pdf: boolean): void => {
+          requireActive();
+          if (started || hasPdfBackdrop !== pdf) throw new Error("The export is unavailable.");
+          started = true;
+        };
+        const stream = async (): Promise<ExportedPdf> => {
           if (exports !== undefined && !this.app.vault.getFolderByPath(exports)) {
             try {
               await this.app.vault.createFolder(exports);
@@ -5031,7 +5066,7 @@ export class InkView extends TextFileView {
               sources,
               { title: stripInkSuffix(note.basename), onProgress, cancelled: stopped },
               async (chunk) => {
-                requireCurrent(cancelled);
+                requireActive();
                 const buffer =
                   chunk.byteOffset === 0 &&
                   chunk.byteLength === chunk.buffer.byteLength &&
@@ -5042,7 +5077,7 @@ export class InkView extends TextFileView {
                 else file = await this.app.vault.createBinary(partialPath, buffer);
               },
             );
-            requireCurrent(cancelled);
+            requireActive();
             if (!file) throw new Error("The PDF file could not be created");
             // Named only after rendering: another export may have taken the
             // predicted name while this one was running.
@@ -5067,32 +5102,54 @@ export class InkView extends TextFileView {
             }
             throw error;
           }
-        }
-
-        const bytes = await exportPagesToPdf(selected, sources, {
-          title: stripInkSuffix(note.basename),
-          onProgress,
-          cancelled: stopped,
-        });
-        requireCurrent(cancelled);
-        // Named at save time, not when the dialog opened: another export may
-        // have taken the name since.
-        const name = uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken());
-        const path = normalizePath(folder ? `${folder}/${name}` : name);
-        if (exports !== undefined && !this.app.vault.getFolderByPath(exports)) {
-          try {
-            await this.app.vault.createFolder(exports);
-          } catch {
-            // Created meanwhile.
+        };
+        const compose = async (): Promise<ExportedPdf> => {
+          const bytes = await exportPagesToPdf(selected, sources, {
+            title: stripInkSuffix(note.basename),
+            onProgress,
+            cancelled: stopped,
+          });
+          requireActive();
+          // Named at save time, not when the dialog opened: another export may
+          // have taken the name since.
+          const name = uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken());
+          const path = normalizePath(folder ? `${folder}/${name}` : name);
+          if (exports !== undefined && !this.app.vault.getFolderByPath(exports)) {
+            try {
+              await this.app.vault.createFolder(exports);
+            } catch {
+              // Created meanwhile.
+            }
           }
+          requireActive();
+          const buffer = bytes.buffer.slice(
+            bytes.byteOffset,
+            bytes.byteOffset + bytes.byteLength,
+          ) as ArrayBuffer;
+          await this.app.vault.createBinary(path, buffer);
+          return { path, name, bytes: buffer };
+        };
+        try {
+          await binding.run({
+            get current() {
+              return !stopped();
+            },
+            hasPdfBackdrop,
+            stream: async () => {
+              begin(false);
+              saved = await stream();
+            },
+            compose: async () => {
+              begin(true);
+              saved = await compose();
+            },
+          });
+        } finally {
+          running = false;
         }
         requireCurrent(cancelled);
-        const buffer = bytes.buffer.slice(
-          bytes.byteOffset,
-          bytes.byteOffset + bytes.byteLength,
-        ) as ArrayBuffer;
-        await this.app.vault.createBinary(path, buffer);
-        return { path, name, bytes: buffer };
+        if (!saved) throw new Error("The export is unavailable.");
+        return saved;
       },
       open: (path) => {
         if (!current()) return;

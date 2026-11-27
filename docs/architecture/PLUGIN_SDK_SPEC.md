@@ -1020,6 +1020,11 @@ dialog, parsers, staged writes and rollback. Closing the dialog or stopping the
 plugin prevents the next operation from starting; retained file jobs cannot
 write after the handler ends.
 
+The draft `notebookExport` capability binds a PDF export handler to a view.
+The plugin selects streaming or vector-preserving composition; the host owns
+rendering, decorations and storage. Jobs expire with the handler, view or
+plugin. Selection and presentation workflows remain to be migrated.
+
 ```ts
 export interface ImportedNotebook {
   readonly data: JsonValue;

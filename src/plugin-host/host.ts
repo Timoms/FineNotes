@@ -118,6 +118,7 @@ export interface PluginHostOptions {
 const KNOWN_CAPABILITIES: Record<Capability, true> = {
   audio: true,
   notebookImport: true,
+  notebookExport: true,
   cloudAi: true,
   handwriting: true,
   search: true,

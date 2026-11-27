@@ -14,6 +14,7 @@ import { handwritingPlugin } from "./handwriting";
 import { cloudAiPlugin } from "./cloud-ai";
 import { audioPlugin } from "./audio";
 import { notebookImportPlugin } from "./notebook-import";
+import { notebookExportPlugin } from "./notebook-export";
 import { pageBookmarksPlugin } from "./page-bookmarks";
 import { pageLinksPlugin } from "./page-links";
 import { pageTabsPlugin } from "./page-tabs";
@@ -67,6 +68,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     cloudAiPlugin(),
     audioPlugin(),
     notebookImportPlugin(),
+    notebookExportPlugin(),
     pageBookmarksPlugin(),
     pageLinksPlugin(),
     pageContentsPlugin(),

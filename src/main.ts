@@ -199,6 +199,7 @@ import { handwritingProvider } from "./plugin-host/handwriting";
 import { cloudAiProvider } from "./plugin-host/cloud-ai";
 import { audioProvider } from "./plugin-host/audio";
 import { notebookImportProvider } from "./plugin-host/notebook-import";
+import { notebookExportProvider } from "./plugin-host/notebook-export";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
 import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
@@ -674,6 +675,9 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        notebookExport: notebookExportProvider((view, current, run) =>
+          requireView(view).registerPdfExporter(current, run),
+        ),
         notebookImport: notebookImportProvider((current, run) => {
           const binding = { current, run };
           this.notebookImport = binding;
