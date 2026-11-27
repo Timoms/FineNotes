@@ -1,4 +1,4 @@
-import type { AudioCloudJob, AudioDeviceJob, PluginDefinition } from "../../sdk";
+import type { AudioCloudJob, AudioDeviceJob, PluginDefinition, ViewContext } from "../../sdk";
 
 export async function transcribeCloud(job: AudioCloudJob): Promise<void> {
   let started = false;
@@ -31,11 +31,38 @@ export function audioPlugin(): PluginDefinition {
       name: "Audio",
       version: "1.0.0",
       api: "^0.1.0",
-      capabilities: ["audio"],
+      capabilities: ["audio", "commands"],
     },
     create: () => ({
       activate(context) {
         const audio = context.service("audio");
+        const menu = (view: ViewContext, device: boolean): void => {
+          const job = audio.transcriptionMenu(view, device);
+          if (!job?.current) return;
+          if (job.count === 0) job.empty();
+          else if (job.count === 1) job.transcribe(0);
+          else
+            job.choose((index) => {
+              if (job.current) job.transcribe(index);
+            });
+        };
+        const commands = context.service("commands");
+        commands.register({
+          id: "audio/transcribe-cloud",
+          label: "Transcribe a recording",
+          available: (view) => view !== null,
+          run: (view) => {
+            if (view) menu(view, false);
+          },
+        });
+        commands.register({
+          id: "audio/transcribe-device",
+          label: "Transcribe a recording on this device",
+          available: (view) => view !== null,
+          run: (view) => {
+            if (view) menu(view, true);
+          },
+        });
         context.onView((view) => {
           audio.registerCloudTranscriber(view, transcribeCloud);
           audio.registerDeviceTranscriber(view, transcribeDevice);

@@ -489,6 +489,8 @@ describe("registration", () => {
     await load();
     expect(registered.commands.map((c) => c.id).sort()).toEqual(
       [
+        "audio/transcribe-cloud",
+        "audio/transcribe-device",
         "cloud-ai/generate-image",
         "convert-to-notebook",
         "copy-highlighted-text",
@@ -531,6 +533,8 @@ describe("registration", () => {
   it("keeps every command's palette name", async () => {
     await load();
     expect(Object.fromEntries(registered.commands.map((c) => [c.id, c.name]))).toEqual({
+      "audio/transcribe-cloud": "Transcribe a recording",
+      "audio/transcribe-device": "Transcribe a recording on this device",
       "cloud-ai/generate-image": "Generate an image with AI",
       "create-handwriting-note": "New notebook or page…",
       "create-notebook-with-last-settings": "Create notebook with last settings",

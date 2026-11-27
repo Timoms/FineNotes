@@ -999,6 +999,8 @@ cannot start an upload; a request already in flight can finish saving to its
 original destination. On-device transcription also uses a view-scoped job;
 the host retains model and speech execution and may finish saving an already
 started job. Recording and playback remain to be migrated.
+The plugin also chooses the transcription recording; the host owns and scopes
+the picker and rejects a recording removed before selection.
 
 ```ts
 export interface ImportedNotebook {

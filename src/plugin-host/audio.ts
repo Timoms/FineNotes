@@ -1,4 +1,12 @@
-import type { AudioCloudJob, AudioDeviceJob, AudioService, Disposable, ViewHandle } from "../sdk";
+import type {
+  AudioCloudJob,
+  AudioDeviceJob,
+  AudioService,
+  AudioTranscriptionMenu,
+  Disposable,
+  Resources,
+  ViewHandle,
+} from "../sdk";
 import type { PluginSession } from "./host";
 
 export interface AudioPorts {
@@ -12,6 +20,12 @@ export interface AudioPorts {
     current: () => boolean,
     run: (job: AudioDeviceJob) => Promise<void>,
   ): Disposable;
+  transcriptionMenu(
+    view: ViewHandle,
+    current: () => boolean,
+    resources: Resources,
+    device: boolean,
+  ): AudioTranscriptionMenu | null;
 }
 
 export function audioProvider(ports: AudioPorts): (session: PluginSession) => AudioService {
@@ -40,6 +54,15 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
             await guarded(job);
           },
         ),
+      );
+    },
+    transcriptionMenu(view, device) {
+      if (!session.isCurrent(view) || typeof device !== "boolean") return null;
+      return ports.transcriptionMenu(
+        view.id,
+        () => session.isCurrent(view),
+        view.resources,
+        device,
       );
     },
   });

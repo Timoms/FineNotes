@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import type { Recording } from "../../src/model/document";
-import type { AudioCloudJob, AudioDeviceJob } from "../../src/sdk";
+import type { AudioCloudJob, AudioDeviceJob, Resources } from "../../src/sdk";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { NoteAudio } = await import("../../src/view/note-audio");
@@ -199,4 +199,19 @@ it("requires confirmation and starts a device job at most once", async () => {
   await job.start();
   await job.start();
   expect(item.speech.start).toHaveBeenCalledOnce();
+});
+
+it("does not transcribe a recording removed after opening the picker", () => {
+  const item = setup();
+  const transcribe = vi.fn(async () => {});
+  Object.assign(item.controller, { transcribe });
+  const resources = {
+    signal: new AbortController().signal,
+    add: (resource: unknown) => resource,
+  } as Resources;
+  const menu = item.controller.transcriptionMenu(() => true, resources, false);
+  expect(menu?.count).toBe(1);
+  item.firstSurface.document.recordings = [];
+  menu?.transcribe(0);
+  expect(transcribe).not.toHaveBeenCalled();
 });

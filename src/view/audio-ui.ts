@@ -594,6 +594,7 @@ export class RecordingSuggestModal extends FuzzySuggestModal<Recording> {
     app: App,
     private readonly recordings: readonly Recording[],
     private readonly onPick: (recording: Recording) => void,
+    private readonly closed: () => void = () => {},
   ) {
     super(app);
     this.setPlaceholder("Which recording should be transcribed?");
@@ -609,5 +610,10 @@ export class RecordingSuggestModal extends FuzzySuggestModal<Recording> {
 
   onChooseItem(recording: Recording): void {
     this.onPick(recording);
+  }
+
+  override onClose(): void {
+    super.onClose();
+    this.closed();
   }
 }

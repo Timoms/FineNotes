@@ -116,13 +116,19 @@ was deployed and reloaded only in Development, where the empty recordings
 sidebar opened. No microphone or external service was used. A small subsequent
 error-handling change was tested but is not yet in that deployed build.
 
-On-device transcription now enters through the audio plugin, which sequences
+Commit `a4e95b3` routes on-device transcription through the audio plugin, which sequences
 repeat confirmation and job start. The host retains model management, speech
 execution and transcript storage. A view that closes during model preparation
 cannot start new speech work; already-started work may still save to its
 original destination. Focused audio, view and SDK suites passed 243 tests;
 typecheck, changed-file lint and review lint passed. No microphone or external
 service was used. This batch has not been deployed to Development.
+
+The audio plugin now selects the zero-, one- or multiple-recording path for
+both transcription modes. The host owns the picker; it closes with the view
+or plugin and rejects removed recordings. Focused audio, view and SDK suites
+passed 224 tests; typecheck, changed-file lint and review lint passed. This
+picker batch has not been deployed or tested with real recordings.
 
 ## Pending acceptance
 
@@ -142,8 +148,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.4 with the recording picker and playback/replay workflows in
-`src/view/note-audio.ts`, then migrate recording workflows
+Next: continue M8.4 with playback/replay workflows in `src/view/note-audio.ts`,
+then migrate recording workflows
 through view-scoped SDK services. Keep media engines and storage in the host,
 and preserve the original-document guards and in-flight result handling.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

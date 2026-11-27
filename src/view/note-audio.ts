@@ -60,7 +60,13 @@ import { buildTimedTranscript } from "../audio/speech-chunks";
 import { speechModelInfo } from "../audio/speech-models";
 import { ConfirmModal } from "../ui/confirm-modal";
 import type GoodObsidianPlugin from "../main";
-import type { AudioCloudJob, AudioDeviceJob, Disposable } from "../sdk";
+import type {
+  AudioCloudJob,
+  AudioDeviceJob,
+  AudioTranscriptionMenu,
+  Disposable,
+  Resources,
+} from "../sdk";
 import { AudioRecorder, type RecorderInterruption, type RecorderResult } from "./audio-recorder";
 import {
   AudioPlayerBar,
@@ -614,36 +620,65 @@ export class NoteAudio {
 
   // --- Transcription ----------------------------------------------------------------
 
-  /** The AI menu's "Transcribe recording…": the one there is, or a choice. */
-  transcribeFromMenu(): void {
-    const recordings = this.recordings();
-    if (recordings.length === 0) {
-      new Notice("FineNotes: this note has no recordings yet — tap the mic to record.");
-      return;
-    }
-    if (recordings.length === 1) {
-      void this.transcribe(recordings[0]);
-      return;
-    }
-    new RecordingSuggestModal(this.host.app, recordings, (recording) => {
-      void this.transcribe(recording);
-    }).open();
-  }
-
-  /** The AI menu's "Transcribe on this device…": the one there is, or a choice. */
-  transcribeOnDeviceFromMenu(): void {
-    const recordings = this.recordings();
-    if (recordings.length === 0) {
-      new Notice("FineNotes: this note has no recordings yet — tap the mic to record.");
-      return;
-    }
-    if (recordings.length === 1) {
-      void this.transcribeOnDevice(recordings[0]);
-      return;
-    }
-    new RecordingSuggestModal(this.host.app, recordings, (recording) => {
-      void this.transcribeOnDevice(recording);
-    }).open();
+  transcriptionMenu(
+    active: () => boolean,
+    resources: Resources,
+    device: boolean,
+  ): AudioTranscriptionMenu | null {
+    const note = this.host.file();
+    const surface = this.host.surface();
+    const document = surface?.document;
+    const recordings = [...this.recordings()];
+    const current = (): boolean =>
+      active() &&
+      this.alive &&
+      !!note &&
+      !!surface &&
+      this.host.file() === note &&
+      this.host.surface() === surface &&
+      surface.document === document;
+    if (!current()) return null;
+    return {
+      get current() {
+        return current();
+      },
+      count: recordings.length,
+      empty: () => {
+        if (current())
+          new Notice("FineNotes: this note has no recordings yet — tap the mic to record.");
+      },
+      choose: (picked) => {
+        if (!current()) return;
+        let owned: Disposable | null = null;
+        let closed = false;
+        const modal = new RecordingSuggestModal(
+          this.host.app,
+          recordings,
+          (recording) => {
+            if (current()) picked(recordings.indexOf(recording));
+          },
+          () => {
+            closed = true;
+            owned?.dispose();
+          },
+        );
+        owned = resources.add({
+          dispose: () => {
+            if (!closed) modal.close();
+          },
+        });
+        modal.open();
+      },
+      transcribe: (index) => {
+        if (!current() || !Number.isInteger(index)) return;
+        const selected = recordings[index];
+        const held =
+          selected && this.recordings().find((recording) => sameRecording(recording, selected));
+        if (!held) return;
+        if (device) void this.transcribeOnDevice(held);
+        else void this.transcribe(held);
+      },
+    };
   }
 
   /**

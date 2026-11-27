@@ -21,6 +21,15 @@ export interface AudioService {
     view: ViewContext,
     run: (job: AudioDeviceJob) => Promise<void>,
   ): Disposable;
+  transcriptionMenu(view: ViewContext, device: boolean): AudioTranscriptionMenu | null;
+}
+
+export interface AudioTranscriptionMenu {
+  readonly current: boolean;
+  readonly count: number;
+  empty(): void;
+  choose(picked: (index: number) => void): void;
+  transcribe(index: number): void;
 }
 
 /** Host-owned speech work may finish saving after the view closes. */

@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { audioProvider } from "../../src/plugin-host/audio";
 import { PluginHost } from "../../src/plugin-host/host";
+import { CommandRegistry } from "../../src/plugin-host/commands";
 import { audioPlugin, transcribeCloud } from "../../src/plugins/audio";
 import type { AudioCloudJob, AudioDeviceJob } from "../../src/sdk";
 
@@ -15,10 +16,13 @@ it("stops a pending cloud transcription before upload when the plugin stops", as
   const save = vi.fn(async () => {});
   const finish = vi.fn();
   const dispose = vi.fn();
+  const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
   const host = new PluginHost({
     definitions: [audioPlugin()],
     services: {
+      commands: commands.provider,
       audio: audioProvider({
+        transcriptionMenu: () => null,
         registerDeviceTranscriber: () => ({ dispose() {} }),
         registerCloudTranscriber: (_view, current, callback) => {
           active = current;
@@ -115,10 +119,13 @@ it("does not start device transcription after a view closes during confirmation"
   let active!: () => boolean;
   let confirm!: (accepted: boolean) => void;
   const start = vi.fn(async () => {});
+  const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
   const host = new PluginHost({
     definitions: [audioPlugin()],
     services: {
+      commands: commands.provider,
       audio: audioProvider({
+        transcriptionMenu: () => null,
         registerCloudTranscriber: () => ({ dispose() {} }),
         registerDeviceTranscriber: (_view, current, callback) => {
           active = current;
@@ -149,5 +156,52 @@ it("does not start device transcription after a view closes during confirmation"
   confirm(true);
   await pending;
   expect(start).not.toHaveBeenCalled();
+  await host.dispose();
+});
+
+it("chooses zero, one or many recordings and ignores a stale picker", async () => {
+  let count = 0;
+  let picked!: (index: number) => void;
+  const empty = vi.fn();
+  const transcribe = vi.fn();
+  const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
+  const host = new PluginHost({
+    definitions: [audioPlugin()],
+    services: {
+      commands: commands.provider,
+      audio: audioProvider({
+        registerCloudTranscriber: () => ({ dispose() {} }),
+        registerDeviceTranscriber: () => ({ dispose() {} }),
+        transcriptionMenu: (_view, current, _resources, device) => ({
+          get current() {
+            return current();
+          },
+          count,
+          empty,
+          choose: (callback) => {
+            picked = callback;
+          },
+          transcribe: (index) => transcribe(index, device),
+        }),
+      }),
+    },
+    report: (problem) => {
+      throw problem.error;
+    },
+  });
+  host.openView("view", "doc");
+  await host.start();
+  commands.execute("audio/transcribe-cloud", "view");
+  expect(empty).toHaveBeenCalledOnce();
+  count = 1;
+  commands.execute("audio/transcribe-device", "view");
+  expect(transcribe).toHaveBeenLastCalledWith(0, true);
+  count = 2;
+  commands.execute("audio/transcribe-cloud", "view");
+  picked(1);
+  expect(transcribe).toHaveBeenLastCalledWith(1, false);
+  await host.disable("audio");
+  picked(0);
+  expect(transcribe).toHaveBeenCalledTimes(2);
   await host.dispose();
 });

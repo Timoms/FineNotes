@@ -37,6 +37,7 @@ import type {
   ImageGeneration,
   AudioCloudJob,
   AudioDeviceJob,
+  AudioTranscriptionMenu,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -2407,6 +2408,14 @@ export class InkView extends TextFileView {
     return this.audio?.registerDeviceTranscriber(current, run) ?? { dispose() {} };
   }
 
+  audioTranscriptionMenu(
+    current: () => boolean,
+    resources: Resources,
+    device: boolean,
+  ): AudioTranscriptionMenu | null {
+    return this.audio?.transcriptionMenu(current, resources, device) ?? null;
+  }
+
   runPluginAssistance(id: string): void {
     const action = this.aiActions()[id];
     if (!action) throw new Error("Unknown assistance action");
@@ -2677,8 +2686,12 @@ export class InkView extends TextFileView {
         this.plugin.runPluginCommand("handwriting/practice", this.pluginView);
       },
       "device-settings": () => this.plugin.openSettingsTab(),
-      "transcribe-recording": () => this.audio?.transcribeFromMenu(),
-      "transcribe-device": () => this.audio?.transcribeOnDeviceFromMenu(),
+      "transcribe-recording": () => {
+        this.plugin.runPluginCommand("audio/transcribe-cloud", this.pluginView);
+      },
+      "transcribe-device": () => {
+        this.plugin.runPluginCommand("audio/transcribe-device", this.pluginView);
+      },
       "transcribe-device-cancel": () => this.plugin.speech.cancel(),
       ask: () => this.openAsk(),
       "generate-image": () => this.openGenerateImage(),
