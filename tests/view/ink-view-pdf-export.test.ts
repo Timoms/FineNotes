@@ -3,6 +3,7 @@ import { TFile, WorkspaceLeaf } from "./fake-obsidian";
 import type { PdfExportJob } from "../../src/sdk";
 
 interface ExportHost {
+  onClosed?: () => void;
   export: (
     pages: readonly number[],
     onProgress: (done: number, total: number) => void,
@@ -14,15 +15,23 @@ const state = vi.hoisted(() => ({
   hosts: [] as ExportHost[],
   failAfterFirstChunk: false,
   afterFirstChunk: null as (() => void) | null,
+  closed: 0,
 }));
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 vi.mock("../../src/view/export-modal", () => ({
   ExportPdfModal: class {
-    constructor(_app: unknown, host: ExportHost) {
+    constructor(
+      _app: unknown,
+      private readonly host: ExportHost,
+    ) {
       state.hosts.push(host);
     }
     open(): void {}
+    close(): void {
+      state.closed++;
+      this.host.onClosed?.();
+    }
   },
 }));
 vi.mock("../../src/view/pdf-export", () => ({
@@ -113,9 +122,17 @@ beforeEach(() => {
   state.hosts.length = 0;
   state.failAfterFirstChunk = false;
   state.afterFirstChunk = null;
+  state.closed = 0;
 });
 
 describe("ordinary-page PDF export", () => {
+  it("unregisters a dismissed export dialog before the plugin stops", () => {
+    const { host, registration } = setup();
+    host.onClosed?.();
+    registration.dispose();
+    expect(state.closed).toBe(0);
+  });
+
   it("appends rendered chunks and reads the completed file once for sharing", async () => {
     const { host, createBinary, appendBinary, rename, readBinary, stored } = setup();
 
@@ -178,6 +195,7 @@ describe("ordinary-page PDF export", () => {
     });
     expect(trashFile).toHaveBeenCalledOnce();
     expect(stored.size).toBe(0);
+    expect(state.closed).toBe(1);
   });
 
   it("trashes a partial streamed file when rendering fails", async () => {

@@ -654,6 +654,7 @@ export class InkView extends TextFileView {
   private pdfExporter: {
     current: () => boolean;
     handler: PdfExportHandler;
+    dialogs: Set<ExportPdfModal>;
   } | null = null;
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
@@ -4993,11 +4994,14 @@ export class InkView extends TextFileView {
   // --- Export as PDF -----------------------------------------------------------
 
   registerPdfExporter(current: () => boolean, handler: PdfExportHandler): Disposable {
-    const binding = { current, handler };
+    const binding = { current, handler, dialogs: new Set<ExportPdfModal>() };
     this.pdfExporter = binding;
     return {
       dispose: () => {
-        if (this.pdfExporter === binding) this.pdfExporter = null;
+        if (this.pdfExporter !== binding) return;
+        this.pdfExporter = null;
+        for (const dialog of binding.dialogs) dialog.close();
+        binding.dialogs.clear();
       },
     };
   }
@@ -5032,10 +5036,11 @@ export class InkView extends TextFileView {
       return new Set((dir?.children ?? []).map((child) => child.name));
     };
     const sources = this.previewSources();
-    new ExportPdfModal(this.app, {
+    const dialog = new ExportPdfModal(this.app, {
       noun: this.isSinglePage ? "page" : "notebook",
       pageCount: total,
       current,
+      onClosed: () => binding.dialogs.delete(dialog),
       share: (job) => {
         if (current()) binding.handler.share(job);
       },
@@ -5195,7 +5200,9 @@ export class InkView extends TextFileView {
         const file = this.app.vault.getFileByPath(path);
         if (file) void this.app.workspace.getLeaf("tab").openFile(file);
       },
-    }).open();
+    });
+    binding.dialogs.add(dialog);
+    dialog.open();
   }
 
   /** The page in view and its number (1-based), for tools that read its ink. */

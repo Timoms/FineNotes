@@ -39,6 +39,7 @@ export interface ExportPdfHost {
   noun: string;
   pageCount: number;
   current: () => boolean;
+  onClosed?: () => void;
   runDialog: (job: PdfExportDialogJob) => Promise<void>;
   share: (job: PdfExportShareJob) => void;
   pages: (selection: PdfSelection) => number[];
@@ -116,6 +117,7 @@ export class ExportPdfModal extends Modal {
     this.keyboard.end();
     this.disposePreviews();
     this.contentEl.empty();
+    this.host.onClosed?.();
   }
 
   /** The pages the current choice exports. */

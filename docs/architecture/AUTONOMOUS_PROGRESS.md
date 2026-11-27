@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.5 PDF import and lifecycle
+## Current batch: M8.6 PDF export lifecycle
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -497,6 +497,13 @@ full lint, review lint, formatting, notebook compatibility within the suite,
 diff checks and an isolated build passed. Format and desktop acceptance remain
 open.
 
+Stopping the view-scoped PDF export plugin now closes its open export dialogs;
+dismissed dialogs unregister themselves and running export cancellation still
+rolls back its partial file. Three focused suites passed 13 tests; typecheck,
+changed-file lint, review lint and an isolated build passed. This lifecycle
+change has not been checked in the Development UI. Re-run full gates after this
+batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -515,9 +522,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit remaining archive/package conversion decisions and all existing
-import formats for parity; migrate remaining orchestration through scoped SDK
-jobs before M8.5 acceptance. Exercise real import outputs in Development when its window
+Next: audit PDF export progress, cancellation and remaining result/share
+workflow decisions for migration through the view-scoped SDK, preserving output
+parity and partial-file rollback. Then audit remaining archive/package conversion
+decisions and import formats for M8.5 acceptance. Exercise real import outputs in Development when its window
 is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
