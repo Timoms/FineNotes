@@ -13,6 +13,15 @@ export type SelectArchiveNotebookFormat = (
   matches: (format: ArchiveNotebookFormat) => boolean,
 ) => ArchiveNotebookFormat | null;
 
+/** A backup exposes ordered work without exposing archive bytes or paths. */
+export interface NotebookImportBackup {
+  readonly current: boolean;
+  readonly packedCount: number;
+  readonly folderCount: number;
+  importPacked(index: number): Promise<void>;
+  importFolder(index: number): Promise<void>;
+}
+
 /** One converted notebook, with host-owned content and storage. */
 export interface NotebookImportResult {
   save(): Promise<void>;
@@ -26,6 +35,7 @@ export interface NotebookImportFile {
   convertNotebook(
     select: SelectSingleNotebookFormat,
     selectArchive: SelectArchiveNotebookFormat,
+    visitBackup: (backup: NotebookImportBackup) => Promise<void>,
     save: (result: NotebookImportResult) => Promise<void>,
   ): Promise<void>;
 }

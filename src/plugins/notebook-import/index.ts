@@ -1,5 +1,6 @@
 import type {
   ArchiveNotebookFormat,
+  NotebookImportBackup,
   NotebookImportJob,
   PluginDefinition,
   SingleNotebookFormat,
@@ -22,6 +23,15 @@ const ARCHIVE_FORMATS: readonly ArchiveNotebookFormat[] = [
   "notability",
 ];
 
+export async function visitBackup(backup: NotebookImportBackup): Promise<void> {
+  for (let index = 0; index < backup.packedCount && backup.current; index++) {
+    await backup.importPacked(index);
+  }
+  for (let index = 0; index < backup.folderCount && backup.current; index++) {
+    await backup.importFolder(index);
+  }
+}
+
 export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   for (let index = 0; index < job.count && job.current; index++) {
     try {
@@ -36,6 +46,7 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
         await file.convertNotebook(
           (matches) => SINGLE_FORMATS.find(matches) ?? null,
           (matches) => ARCHIVE_FORMATS.find(matches) ?? null,
+          visitBackup,
           async (result) => {
             if (job.current) await result.save();
           },

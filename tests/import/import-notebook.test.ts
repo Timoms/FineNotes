@@ -18,6 +18,8 @@ import { note, point } from "./saber-builders";
 import { rmOld } from "./remarkable-builders";
 import { buildSupernote } from "./supernote-builders";
 import { freenotes } from "./freenotes-builders";
+import { visitBackup } from "../../src/plugins/notebook-import";
+import type { NotebookImportBackup } from "../../src/sdk";
 
 const PAGE = "11111111-0000-0000-0000-00000000000A";
 
@@ -95,11 +97,26 @@ describe("importNotebooks", () => {
       "readme.txt": new TextEncoder().encode("hi"),
       ...unzippedNote,
     });
-    const batch = await importNotebooks(backup, "Backup.zip");
+    const batch = await importNotebooks(backup, "Backup.zip", { visitBackup });
     expect(batch.results.map((r) => r.title)).toEqual(["A", "B", "Maths", "Inner", "Unpacked"]);
     expect(batch.failures).toEqual([
       { name: "broken.goodnotes", reason: "It is not a notebook FineNotes can import." },
     ]);
+  });
+
+  it("rejects repeated backup entries and closes retained handles", async () => {
+    let held!: NotebookImportBackup;
+    const batch = await importNotebooks(zip({ "A.goodnotes": goodnotes("A") }), "Backup.zip", {
+      visitBackup: async (backup) => {
+        held = backup;
+        await backup.importPacked(0);
+        await expect(backup.importPacked(0)).rejects.toThrow("unavailable");
+      },
+    });
+    expect(batch.results.map((item) => item.title)).toEqual(["A"]);
+    expect(held.current).toBe(false);
+    await held.importPacked(0);
+    expect(batch.results).toHaveLength(1);
   });
 
   it("reports files it cannot use instead of throwing", async () => {

@@ -217,11 +217,17 @@ rejected. The original Noteful, Xournal, Supernote, reMarkable and Saber order
 is preserved. Six focused suites passed 135 tests; typecheck, changed-file lint
 and review lint passed.
 
-The plugin now also chooses archive reader precedence through host-owned entry
+Commit `dab1968` makes the plugin choose archive reader precedence through host-owned entry
 predicates, and the host rejects a nonmatching choice. Eighteen focused suites
 passed 342 tests, including every import format fixture, precedence and invalid
 choice tests; typecheck, changed-file lint, review lint and an isolated build
-passed. Nested-backup traversal remains in the host.
+passed.
+
+The plugin now sequences packed notebooks and package folders in nested
+backups using bounded host jobs. The host owns decompression and enforces entry
+order and job lifetime. Tests cover nested mixed backups, cancellation and
+retained or repeated handles. Eighteen focused suites passed 344 tests;
+typecheck, changed-file lint, review lint and an isolated build passed.
 
 ## Pending acceptance
 
@@ -241,11 +247,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.5 by migrating nested-backup traversal from `src/import/import-notebook.ts` to the built-in import plugin
-through bounded SDK jobs. Keep decompression, format parsers and vault writes
-host-owned; preserve sniff order, progressive delivery, rollback and
-cancellation. Test supported formats and lifecycle boundaries, then rerun
-milestone quality gates. Audit PDF page-range behavior and warnings separately.
+Next: audit the remaining M8.5 import workflow in
+`src/import/import-notebook.ts` and `src/view/import-notebook-modal.ts`,
+including archive detection, warnings, PDF page ranges, cancellation and
+staged-write rollback. Remove obsolete orchestration only after parity, then run
+full quality gates and Development UI tests with disposable fixtures. Keep
+decompression, format parsers and vault writes host-owned.
 Continue the M8.4 orchestration audit, keeping media engines and storage in
 the host and preserving original-document guards and in-flight results.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

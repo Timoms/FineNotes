@@ -28,6 +28,7 @@
 import { unzipSync } from "fflate";
 import type {
   ArchiveNotebookFormat,
+  NotebookImportBackup,
   SelectArchiveNotebookFormat,
   SelectSingleNotebookFormat,
   SingleNotebookFormat,
@@ -139,6 +140,8 @@ export interface ImportOptions {
   selectSingle?: SelectSingleNotebookFormat;
   /** Choose the archive reader without receiving its entries. */
   selectArchive?: SelectArchiveNotebookFormat;
+  /** Sequence the notebooks in one backup. */
+  visitBackup?: (backup: NotebookImportBackup) => Promise<void>;
   /**
    * The page sizes of a PDF (pdf.js, in the plugin). Without it, or when it
    * fails, a Notability note's PDF pages are taken for Letter.
@@ -298,38 +301,81 @@ async function collect(
   const packed = names
     .filter((name) => isImportFileName(name) && extensionOf(name) !== "pdf")
     .sort();
-  for (const name of packed) {
-    if (options.cancelled?.()) return;
-    let inner: Uint8Array | undefined;
-    try {
-      inner = readEntries(bytes, (n) => n === name).get(name);
-    } catch (e) {
-      batch.failures.push({ name, reason: `It could not be read (${errorText(e)}).` });
-      continue;
+  const folders = packageFolders(names);
+  let nextPacked = 0;
+  let nextFolder = 0;
+  let working = false;
+  let active = true;
+  const current = (): boolean => active && !options.cancelled?.();
+  const backup: NotebookImportBackup = {
+    get current() {
+      return current();
+    },
+    packedCount: packed.length,
+    folderCount: folders.length,
+    importPacked: async (index) => {
+      if (!current()) return;
+      const name = packed[index];
+      if (!name || index !== nextPacked || working)
+        throw new Error("The backup entry is unavailable.");
+      nextPacked++;
+      working = true;
+      try {
+        let inner: Uint8Array | undefined;
+        try {
+          inner = readEntries(bytes, (n) => n === name).get(name);
+        } catch (e) {
+          batch.failures.push({ name, reason: `It could not be read (${errorText(e)}).` });
+          return;
+        }
+        if (inner?.length) await fromBytes(inner, name, batch, depth + 1, options);
+      } finally {
+        working = false;
+      }
+    },
+    importFolder: async (index) => {
+      if (!current()) return;
+      const folder = folders[index];
+      if (!folder || index !== nextFolder || nextPacked !== packed.length || working)
+        throw new Error("The backup folder is unavailable.");
+      nextFolder++;
+      working = true;
+      try {
+        const prefix = `${folder}/`;
+        let files: Files;
+        try {
+          const entries = readEntries(bytes, (n) => n.startsWith(prefix) && !n.endsWith("/"));
+          files = new Map([...entries].map(([n, data]) => [n.slice(prefix.length), data]));
+        } catch (e) {
+          batch.failures.push({ name: folder, reason: `It could not be read (${errorText(e)}).` });
+          return;
+        }
+        if (
+          isGoodnotes(files) ||
+          isNotability(files) ||
+          isSaberArchive(files) ||
+          isFreenotes(files) ||
+          safely(() => isRemarkableDocument(files))
+        ) {
+          await convert(files, folder, batch, options);
+        }
+      } finally {
+        working = false;
+      }
+    },
+  };
+  try {
+    if (options.visitBackup) await options.visitBackup(backup);
+    else {
+      for (let index = 0; index < backup.packedCount && backup.current; index++)
+        await backup.importPacked(index);
+      for (let index = 0; index < backup.folderCount && backup.current; index++)
+        await backup.importFolder(index);
     }
-    if (!inner || inner.length === 0) continue;
-    await fromBytes(inner, name, batch, depth + 1, options);
-  }
-  for (const folder of packageFolders(names)) {
-    if (options.cancelled?.()) return;
-    const prefix = `${folder}/`;
-    let files: Files;
-    try {
-      const entries = readEntries(bytes, (n) => n.startsWith(prefix) && !n.endsWith("/"));
-      files = new Map([...entries].map(([n, data]) => [n.slice(prefix.length), data]));
-    } catch (e) {
-      batch.failures.push({ name: folder, reason: `It could not be read (${errorText(e)}).` });
-      continue;
-    }
-    if (
-      isGoodnotes(files) ||
-      isNotability(files) ||
-      isSaberArchive(files) ||
-      isFreenotes(files) ||
-      safely(() => isRemarkableDocument(files))
-    ) {
-      await convert(files, folder, batch, options);
-    }
+  } catch (error) {
+    batch.failures.push({ name: fileName, reason: `It could not be read (${errorText(error)}).` });
+  } finally {
+    active = false;
   }
 }
 

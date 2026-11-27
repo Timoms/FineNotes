@@ -88,7 +88,7 @@ it("saves converted notebooks in the order supplied by the converter", async () 
       pdf: false,
       convertPdf: async () => 0,
       savePdf: async () => {},
-      convertNotebook: async (_select, _archive, save) => {
+      convertNotebook: async (_select, _archive, _visit, save) => {
         await save({
           save: async () => {
             saved.push(1);
@@ -150,4 +150,24 @@ it("checks archive formats in the existing precedence order", async () => {
     failure: vi.fn(),
   });
   expect(checked).toEqual(["template", "goodnotes", "freenotes", "saber"]);
+});
+
+it("stops backup traversal when a packed notebook cancels the job", async () => {
+  const { visitBackup } = await import("../../src/plugins/notebook-import");
+  let active = true;
+  const importPacked = vi.fn(async () => {
+    active = false;
+  });
+  const importFolder = vi.fn(async () => {});
+  await visitBackup({
+    get current() {
+      return active;
+    },
+    packedCount: 2,
+    folderCount: 1,
+    importPacked,
+    importFolder,
+  });
+  expect(importPacked).toHaveBeenCalledOnce();
+  expect(importFolder).not.toHaveBeenCalled();
 });
