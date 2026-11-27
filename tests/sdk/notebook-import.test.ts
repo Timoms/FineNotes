@@ -2,11 +2,20 @@ import { expect, it, vi } from "vitest";
 import { PluginHost } from "../../src/plugin-host/host";
 import { notebookImportProvider } from "../../src/plugin-host/notebook-import";
 import { notebookImportPlugin } from "../../src/plugins/notebook-import";
-import type { NotebookImportJob, PdfImportInsertJob, PdfImportReadJob } from "../../src/sdk";
+import type {
+  NotebookImportCandidate,
+  NotebookImportDropSelection,
+  NotebookImportJob,
+  PdfImportInsertJob,
+  PdfImportReadJob,
+} from "../../src/sdk";
 
 it("stops a batch after the current file when the plugin is disabled", async () => {
   let current!: () => boolean;
   let run!: (job: NotebookImportJob) => Promise<void>;
+  let select!: (
+    files: readonly NotebookImportCandidate[],
+  ) => NotebookImportDropSelection | undefined;
   let resume!: () => void;
   const pendingFile = new Promise<void>((resolve) => {
     resume = resolve;
@@ -20,9 +29,10 @@ it("stops a batch after the current file when the plugin is disabled", async () 
     definitions: [notebookImportPlugin()],
     services: {
       notebookImport: notebookImportProvider(
-        (active, callback) => {
+        (active, callback, choose) => {
           current = active;
           run = callback;
+          select = choose;
           return { dispose };
         },
         () => ({ dispose() {} }),
@@ -33,6 +43,7 @@ it("stops a batch after the current file when the plugin is disabled", async () 
     },
   });
   await host.start();
+  expect(select([{ name: "test.pdf", supported: true }])?.accepted).toEqual([0]);
   const job: NotebookImportJob = {
     get current() {
       return current();
@@ -48,6 +59,7 @@ it("stops a batch after the current file when the plugin is disabled", async () 
   const batch = run(job);
   expect(read).toHaveBeenCalledOnce();
   await host.disable("notebook-import");
+  expect(select([{ name: "test.pdf", supported: true }])).toBeUndefined();
   resume();
   await batch;
   expect(read).toHaveBeenCalledOnce();

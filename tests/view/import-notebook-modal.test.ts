@@ -1,6 +1,8 @@
 import type { App, TFile } from "obsidian";
 import type { ImportResult } from "../../src/import/import-notebook";
 import type {
+  NotebookImportCandidate,
+  NotebookImportDropSelection,
   NotebookImportFile,
   NotebookImportJob,
   NotebookImportOpenAction,
@@ -26,13 +28,14 @@ vi.mock("../../src/view/image-import", () => ({
 
 const { emptyDocument } = await import("../../src/model/document");
 const { ImportNotebookModal } = await import("../../src/view/import-notebook-modal");
-const { runNotebookImport } = await import("../../src/plugins/notebook-import");
-const { Setting } = await import("../fakes/obsidian");
+const { runNotebookImport, selectDropped } = await import("../../src/plugins/notebook-import");
+const { FakeEl, Setting } = await import("../fakes/obsidian");
 
 type Subject = {
   run(files: readonly { name: string; read: () => Promise<ArrayBuffer> }[]): Promise<void>;
   save(result: ImportResult): Promise<TFile>;
   pickerDialogs: Set<{ close(): void }>;
+  listenForDrops(zone: HTMLElement): void;
 };
 
 function result(attachments = 0): ImportResult {
@@ -52,6 +55,9 @@ function result(attachments = 0): ImportResult {
 function setup(
   current: () => boolean = () => true,
   run: (job: NotebookImportJob) => Promise<void> = runNotebookImport,
+  select: (
+    files: readonly NotebookImportCandidate[],
+  ) => NotebookImportDropSelection = selectDropped,
 ) {
   const trashFile = vi.fn(async () => undefined);
   const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
@@ -68,6 +74,7 @@ function setup(
   const modal = new ImportNotebookModal(app, {
     current,
     run,
+    selectDropped: select,
     folder: "Notes",
     ownFolder: false,
     open,
@@ -236,5 +243,20 @@ describe("notebook import saving", () => {
     modal.onClose();
     expect(close).toHaveBeenCalledOnce();
     expect(subject.pickerDialogs.size).toBe(0);
+  });
+
+  it("rejects unsupported files selected by a drop handler", () => {
+    const { subject } = setup(
+      () => true,
+      runNotebookImport,
+      () => ({ accepted: [0], refused: "" }),
+    );
+    const run = vi.spyOn(subject, "run");
+    const zone = new FakeEl();
+    subject.listenForDrops(zone as unknown as HTMLElement);
+    zone.dispatch("drop", {
+      dataTransfer: { types: ["Files"], files: [new File(["x"], "photo.png")] },
+    });
+    expect(run).not.toHaveBeenCalled();
   });
 });

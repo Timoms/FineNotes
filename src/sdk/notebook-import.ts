@@ -63,6 +63,16 @@ export interface NotebookImportResultActions {
   more(action: { readonly current: boolean; showPicker(): void }): void;
 }
 
+export interface NotebookImportCandidate {
+  readonly name: string;
+  readonly supported: boolean;
+}
+
+export interface NotebookImportDropSelection {
+  readonly accepted: readonly number[];
+  readonly refused: string;
+}
+
 /** A single import dialog's ordered, cancellable batch. */
 export interface NotebookImportJob {
   readonly current: boolean;
@@ -111,5 +121,8 @@ export interface PdfImportHandler {
 
 export interface NotebookImportService {
   registerPdf(view: ViewContext, handler: PdfImportHandler): Disposable;
-  register(run: (job: NotebookImportJob) => Promise<void>): Disposable;
+  register(
+    run: (job: NotebookImportJob) => Promise<void>,
+    selectDropped: (files: readonly NotebookImportCandidate[]) => NotebookImportDropSelection,
+  ): Disposable;
 }

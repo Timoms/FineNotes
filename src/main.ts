@@ -211,7 +211,13 @@ import { DocumentStorageManager } from "./plugin-host/document-storage";
 import { ToolRegistry, type ToolPorts } from "./plugin-host/tools";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
-import type { NotebookImportJob, TranscriptionJob, ViewHandle } from "./sdk";
+import type {
+  NotebookImportCandidate,
+  NotebookImportDropSelection,
+  NotebookImportJob,
+  TranscriptionJob,
+  ViewHandle,
+} from "./sdk";
 import changelogMd from "../CHANGELOG.md";
 import { type PenInks } from "./model/pen-inks";
 import { type PenStabilization, penStabilizationOf } from "./model/pen-stabilization";
@@ -290,6 +296,9 @@ export default class GoodObsidianPlugin extends Plugin {
   private notebookImport: {
     current: () => boolean;
     run: (job: NotebookImportJob) => Promise<void>;
+    selectDropped: (
+      files: readonly NotebookImportCandidate[],
+    ) => NotebookImportDropSelection | undefined;
     dialogs: Set<{ close(): void }>;
   } | null = null;
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
@@ -681,8 +690,8 @@ export default class GoodObsidianPlugin extends Plugin {
           requireView(view).registerPdfExporter(current, handler),
         ),
         notebookImport: notebookImportProvider(
-          (current, run) => {
-            const binding = { current, run, dialogs: new Set<{ close(): void }>() };
+          (current, run, selectDropped) => {
+            const binding = { current, run, selectDropped, dialogs: new Set<{ close(): void }>() };
             this.notebookImport = binding;
             return {
               dispose: () => {
@@ -2140,6 +2149,7 @@ export default class GoodObsidianPlugin extends Plugin {
     dialog = openImportNotebookModal(this.app, {
       current: () => this.notebookImport === binding && binding.current(),
       run: binding.run,
+      selectDropped: binding.selectDropped,
       onClosed: () => {
         if (dialog) binding.dialogs.delete(dialog);
       },

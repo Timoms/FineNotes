@@ -1,6 +1,8 @@
 import type {
   Disposable,
   NotebookImportJob,
+  NotebookImportCandidate,
+  NotebookImportDropSelection,
   NotebookImportService,
   PdfImportHandler,
   PdfImportInsertJob,
@@ -10,7 +12,13 @@ import type {
 import type { PluginSession } from "./host";
 
 export function notebookImportProvider(
-  register: (current: () => boolean, run: (job: NotebookImportJob) => Promise<void>) => Disposable,
+  register: (
+    current: () => boolean,
+    run: (job: NotebookImportJob) => Promise<void>,
+    selectDropped: (
+      files: readonly NotebookImportCandidate[],
+    ) => NotebookImportDropSelection | undefined,
+  ) => Disposable,
   registerPdf: (view: ViewHandle, current: () => boolean, handler: PdfImportHandler) => Disposable,
 ): (session: PluginSession) => NotebookImportService {
   return (session) => ({
@@ -29,14 +37,16 @@ export function notebookImportProvider(
         }),
       );
     },
-    register(run) {
+    register(run, selectDropped) {
       const guarded = session.guard(run);
+      const select = session.guard(selectDropped);
       return session.contribute(() =>
         register(
           () => !session.resources.signal.aborted,
           async (job) => {
             await guarded(job);
           },
+          select,
         ),
       );
     },

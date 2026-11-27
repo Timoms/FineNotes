@@ -2,6 +2,8 @@ import { allExportPages, parsePageRange } from "../../sdk";
 import type {
   ArchiveNotebookFormat,
   NotebookImportBackup,
+  NotebookImportCandidate,
+  NotebookImportDropSelection,
   NotebookImportJob,
   NotebookImportSummary,
   NotebookImportResultActions,
@@ -69,6 +71,25 @@ export async function visitBackup(backup: NotebookImportBackup): Promise<void> {
 export function importProgress(index: number, total: number, name: string): string {
   const leaf = name.split(/[\\/]/).pop() ?? name;
   return total > 1 ? `Importing ${index + 1} of ${total}: ${leaf}…` : `Importing ${leaf}…`;
+}
+
+export function selectDropped(
+  files: readonly NotebookImportCandidate[],
+): NotebookImportDropSelection {
+  const accepted: number[] = [];
+  const others: string[] = [];
+  files.forEach((file, index) => {
+    if (file.supported) accepted.push(index);
+    else others.push(file.name);
+  });
+  if (others.length === 0) return { accepted, refused: "" };
+  const named =
+    others.slice(0, 2).join(", ") + (others.length > 2 ? ` and ${others.length - 2} more` : "");
+  const one = others.length === 1;
+  return {
+    accepted,
+    refused: `${named} ${one ? "is not a notebook" : "are not notebooks"} FineNotes can import, so ${one ? "it was" : "they were"} left out.`,
+  };
 }
 
 const RESULT_ACTIONS: NotebookImportResultActions = {
@@ -162,7 +183,7 @@ export function notebookImportPlugin(): PluginDefinition {
     create: () => ({
       activate(context) {
         const service = context.service("notebookImport");
-        service.register(runNotebookImport);
+        service.register(runNotebookImport, selectDropped);
         context.onView((view) => {
           service.registerPdf(view, { prepare: preparePdfImport, insert: insertPdfPages });
         });

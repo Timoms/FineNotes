@@ -24,7 +24,7 @@ import {
   type ImportBatch,
   type ImportResult,
 } from "../import/import-notebook";
-import { isImportFileName, sortDropped, withPageText } from "../import/import-summary";
+import { isImportFileName, withPageText } from "../import/import-summary";
 import {
   cleanTitle,
   joinVaultPath,
@@ -35,7 +35,12 @@ import {
 } from "../model/new-notebook";
 import { buildInkFile } from "../model/serialize";
 import { errorMessage } from "../util/errors";
-import type { NotebookImportJob, NotebookImportResultActions } from "../sdk";
+import type {
+  NotebookImportCandidate,
+  NotebookImportDropSelection,
+  NotebookImportJob,
+  NotebookImportResultActions,
+} from "../sdk";
 import { saveImageAttachment } from "./image-import";
 import { isPdf, readPdf } from "../import/pdf";
 import { readPdfPages } from "./pdf-reading";
@@ -45,6 +50,9 @@ import { measurePdfPages, rasterizePdfFirstPage } from "./pdf-pages";
 export interface ImportNotebookOptions {
   current: () => boolean;
   run: (job: NotebookImportJob) => Promise<void>;
+  selectDropped: (
+    files: readonly NotebookImportCandidate[],
+  ) => NotebookImportDropSelection | undefined;
   onClosed?: () => void;
   /** Where new notebooks go (vault-relative, "" for the root). */
   folder: string;
@@ -139,8 +147,30 @@ export class ImportNotebookModal extends Modal {
       event.stopPropagation();
       depth = 0;
       highlight(false);
-      if (this.busy) return;
-      const { accepted, refused } = sortDropped(Array.from(event.dataTransfer?.files ?? []));
+      if (this.busy || !this.active()) return;
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      const selection = this.options.selectDropped(
+        files.map((file) => ({ name: file.name, supported: isImportFileName(file.name) })),
+      );
+      if (!selection || !this.active()) return;
+      const { refused } = selection;
+      const indices: unknown = selection.accepted;
+      if (
+        !Array.isArray(indices) ||
+        typeof refused !== "string" ||
+        new Set(indices).size !== indices.length ||
+        (indices as unknown[]).some(
+          (index) =>
+            typeof index !== "number" ||
+            !Number.isInteger(index) ||
+            !files[index] ||
+            !isImportFileName(files[index].name),
+        )
+      ) {
+        new Notice("FineNotes: the dropped files are unavailable.");
+        return;
+      }
+      const accepted = (indices as number[]).map((index) => files[index]);
       if (refused) new Notice(refused);
       if (accepted.length > 0) {
         void this.run(

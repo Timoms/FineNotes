@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { importNotebooks } from "../../src/import/import-notebook";
-import { isImportFileName, sortDropped, withPageText } from "../../src/import/import-summary";
+import { isImportFileName, withPageText } from "../../src/import/import-summary";
 import { readTextSection } from "../../src/recognition/text-layer";
 import { parsePageTranscripts } from "../../src/recognition/page-transcripts";
 import { goodnotesFiles, JPEG, PDF, zip } from "./builders";
-import { importPresentation, importProgress } from "../../src/plugins/notebook-import";
+import {
+  importPresentation,
+  importProgress,
+  selectDropped,
+} from "../../src/plugins/notebook-import";
 import type { ImportResult } from "../../src/import/import-types";
 
 function describeImport(result: ImportResult): string {
@@ -23,6 +27,13 @@ function describeImport(result: ImportResult): string {
 
 function importHeading(batch: { results: ImportResult[] }): string {
   return importPresentation({ resultCount: batch.results.length, notebooks: [] }).heading;
+}
+
+function sortDropped<T extends { name: string }>(files: readonly T[]) {
+  const selection = selectDropped(
+    files.map((file) => ({ name: file.name, supported: isImportFileName(file.name) })),
+  );
+  return { accepted: selection.accepted.map((index) => files[index]), refused: selection.refused };
 }
 
 const PAGE = (n: number): string => `${n}1111111-0000-0000-0000-00000000000A`;
