@@ -538,7 +538,7 @@ coverage thresholds passed (93.8% statements, 87.8% branches, 94.1% functions,
 95.57% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
-The production eraser plugin now routes each dab to standard, whole-stroke or
+Commit `bdd94b2` moves production eraser dab routing to standard, whole-stroke or
 ruled handling through a view-scoped SDK job. The host keeps calibrated input,
 swept geometry, filtering, previews, document edits and undo. Rule-free pages
 still fall back to standard erasing; retained jobs expire after each dab and
@@ -553,7 +553,10 @@ A separate reused-job microbenchmark measured a median 16.58 ms per million
 guarded plugin calls versus 4.18 ms direct; it excludes job allocation, hit
 testing, rendering and pointer input. Neither measurement verifies pointer
 latency, frame rate or stylus behavior. Physical-device and Development UI
-eraser acceptance remain open. Re-run full gates after this batch.
+eraser acceptance remain open. At `bdd94b2`, the full suite passed 6,113 tests
+with 9 skipped; coverage thresholds passed (93.79% statements, 87.79% branches,
+94.08% functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
+notebook compatibility within the suite, diff checks and an isolated build passed.
 
 ## Pending acceptance
 
@@ -573,8 +576,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M9 by migrating remaining eraser gesture lifecycle and drawing
-policies without changing input calibration, linked-stroke behavior or history.
+Next: verify and harden eraser plugin shutdown during an unfinished gesture,
+then migrate remaining eraser gesture lifecycle and drawing policies without
+changing input calibration, linked-stroke behavior or history.
 Audit remaining archive/package conversion decisions and import formats for
 parity, including cancellation and staged-write rollback. Continue PDF
 result/share migration through view-scoped SDK contracts while preserving output
