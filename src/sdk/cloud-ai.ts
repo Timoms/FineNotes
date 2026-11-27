@@ -7,6 +7,12 @@ export interface CloudAiService {
   transcription(view: ViewContext, automatic: boolean): Promise<TranscriptionJob | null>;
   image(view: ViewContext): ImageGeneration | null;
   registerAsk(view: ViewContext, factory: AskConversationFactory): Disposable;
+  imageAvailable(): boolean;
+  registerImageSource(
+    spec: { label: string; icon: string; order: number },
+    available: () => boolean,
+    run: (view: ViewContext) => void,
+  ): Disposable;
 }
 
 export interface TranscriptionJob {

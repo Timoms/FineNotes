@@ -504,18 +504,6 @@ export default class GoodObsidianPlugin extends Plugin {
     this.registerView(VIEW_TYPE_INK, (leaf) => new InkView(leaf, this));
     // FineNotes' own icons, before any button that uses them is made.
     addIcon(ICON_IMPORT_NOTEBOOK, ICON_IMPORT_NOTEBOOK_SVG);
-    // The image menu's "Generate with AI" row: the same modal as the AI menu,
-    // listed only when an image service is configured.
-    this.register(
-      registerImageMenuEntry({
-        id: "generate-ai",
-        icon: "sparkles",
-        label: "Generate with AI",
-        order: 50,
-        isAvailable: () => this.imageAiConfig() !== null,
-        run: () => this.app.workspace.getActiveViewOfType(InkView)?.openGenerateImage(),
-      }),
-    );
     // "Scan document": straight into the camera from the tap that chose it
     // (the scan sheet opens the picker synchronously).
     this.register(
@@ -702,6 +690,21 @@ export default class GoodObsidianPlugin extends Plugin {
             requireView(view).prepareImageGeneration(current, resources),
           registerAsk: (view, current, factory) =>
             requireView(view).registerAskConversation(current, factory),
+          imageAvailable: () => this.imageAiConfig() !== null,
+          registerImageSource: (spec, available, run) => {
+            const activeView = () =>
+              this.app.workspace.getActiveViewOfType(InkView)?.pluginView ?? null;
+            const dispose = registerImageMenuEntry({
+              id: "generate-ai",
+              ...spec,
+              isAvailable: () => activeView() !== null && available(),
+              run: () => {
+                const view = activeView();
+                if (view !== null) run(view);
+              },
+            });
+            return { dispose };
+          },
         }),
         handwriting: handwritingProvider({
           background: (view, current) => requireView(view).prepareBackgroundReading(current),

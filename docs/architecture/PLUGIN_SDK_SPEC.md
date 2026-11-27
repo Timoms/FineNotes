@@ -985,6 +985,9 @@ plugin owns conversation state and sequencing; the host owns presentation,
 consent, page rendering, tools and restricted chat/attachment storage. The
 binding is removed with the document view or plugin lifetime, and outstanding
 sessions are disposed. The window and sidebar share the same conversation.
+The cloud plugin also registers its image-menu contribution through this
+capability; the host removes it when the plugin stops and resolves the active
+view before invoking it.
 
 ```ts
 export interface ImportedNotebook {

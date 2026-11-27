@@ -61,25 +61,32 @@ export function cloudAiPlugin(): PluginDefinition {
           available: (view) => view !== null,
           run: (view) => (view ? transcribe(view, false) : undefined),
         });
+        const generateImage = (view: ViewContext): void => {
+          const job = cloud.image(view);
+          if (!job?.current) return;
+          job.show(async (prompt, aspect) => {
+            if (!job.current) return false;
+            job.configure(aspect);
+            if (!(await job.confirm()) || !job.current) return false;
+            const picture = await job.generate(prompt, aspect);
+            if (!job.current) return false;
+            await job.place(picture, prompt);
+            return job.current;
+          });
+        };
         context.service("commands").register({
           id: "cloud-ai/generate-image",
           label: "Generate an image with AI",
           available: (view) => view !== null,
           run: (view) => {
-            if (!view) return;
-            const job = cloud.image(view);
-            if (!job?.current) return;
-            job.show(async (prompt, aspect) => {
-              if (!job.current) return false;
-              job.configure(aspect);
-              if (!(await job.confirm()) || !job.current) return false;
-              const picture = await job.generate(prompt, aspect);
-              if (!job.current) return false;
-              await job.place(picture, prompt);
-              return job.current;
-            });
+            if (view) generateImage(view);
           },
         });
+        cloud.registerImageSource(
+          { label: "Generate with AI", icon: "sparkles", order: 50 },
+          () => cloud.imageAvailable(),
+          generateImage,
+        );
         context.onView((view) => {
           cloud.registerAsk(view, (deps, options) => new AskSession(deps, options));
           let timer: number | undefined;

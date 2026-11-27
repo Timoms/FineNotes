@@ -34,6 +34,8 @@ it("debounces edits, checks consent again, and cancels on disable", async () => 
           }) as DocumentService,
         cloudAi: cloudAiProvider({
           registerAsk: () => ({ dispose() {} }),
+          imageAvailable: () => false,
+          registerImageSource: () => ({ dispose() {} }),
           automaticEnabled: () => enabled,
           transcription: run,
           image: () => null,
@@ -107,6 +109,8 @@ it("revokes a running job when the view changes documents", async () => {
     services: {
       cloudAi: cloudAiProvider({
         registerAsk: () => ({ dispose() {} }),
+        imageAvailable: () => false,
+        registerImageSource: () => ({ dispose() {} }),
         automaticEnabled: () => true,
         transcription: async (_view, _automatic, live) => {
           current = live;
@@ -147,6 +151,8 @@ it("generates only after consent and discards results after disable", async () =
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       cloudAi: cloudAiProvider({
         registerAsk: () => ({ dispose() {} }),
+        imageAvailable: () => false,
+        registerImageSource: () => ({ dispose() {} }),
         automaticEnabled: () => false,
         transcription: async () => null,
         image: (_view, current) => ({
@@ -223,6 +229,8 @@ it("clears empty transcripts, skips unchanged pages and preserves completed page
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       cloudAi: cloudAiProvider({
         registerAsk: () => ({ dispose() {} }),
+        imageAvailable: () => false,
+        registerImageSource: () => ({ dispose() {} }),
         automaticEnabled: () => false,
         transcription: async () => job,
         image: () => null,
@@ -271,6 +279,8 @@ it("owns each Ask conversation and revokes pending work on disable", async () =>
         automaticEnabled: () => false,
         transcription: async () => null,
         image: () => null,
+        imageAvailable: () => false,
+        registerImageSource: () => ({ dispose() {} }),
         registerAsk: (_view, _current, create) => {
           factory = create;
           conversation = create(deps, { page: 1, totalPages: 1, save: false });
@@ -290,5 +300,56 @@ it("owns each Ask conversation and revokes pending work on disable", async () =>
   await pending;
   expect(send).not.toHaveBeenCalled();
   expect(() => factory(deps, { page: 1, totalPages: 1, save: false })).toThrow("unavailable");
+  await host.dispose();
+});
+
+it("owns the image menu contribution and removes it on disable", async () => {
+  let available!: () => boolean;
+  let run!: (view: string) => void;
+  const dispose = vi.fn();
+  const show = vi.fn();
+  const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
+  const host = new PluginHost({
+    definitions: [cloudAiPlugin()],
+    services: {
+      commands: commands.provider,
+      document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
+      cloudAi: cloudAiProvider({
+        automaticEnabled: () => false,
+        transcription: async () => null,
+        registerAsk: () => ({ dispose() {} }),
+        imageAvailable: () => true,
+        registerImageSource: (spec, isAvailable, invoke) => {
+          expect(spec).toEqual({ label: "Generate with AI", icon: "sparkles", order: 50 });
+          available = isAvailable;
+          run = invoke;
+          return { dispose };
+        },
+        image: (_view, current) => ({
+          get current() {
+            return current();
+          },
+          show,
+          configure() {},
+          confirm: async () => false,
+          generate: async () => ({ bytes: new Uint8Array(), mimeType: "image/png" }),
+          place: async () => {},
+        }),
+      }),
+    },
+    report: (problem) => {
+      throw problem.error;
+    },
+  });
+  host.openView("view", "doc");
+  await host.start();
+  expect(available()).toBe(true);
+  run("view");
+  expect(show).toHaveBeenCalledOnce();
+  await host.disable("cloud-ai");
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(available()).toBe(false);
+  run("view");
+  expect(show).toHaveBeenCalledOnce();
   await host.dispose();
 });

@@ -74,6 +74,13 @@ that build and has not been deployed yet.
 The draft cloud SDK contract and the verified M8.3 batches are also described
 in `PLUGIN_SDK_SPEC.md` and `MIGRATION_ROADMAP.md`.
 
+The image menu's existing Generate with AI entry is now registered by the
+cloud AI plugin through the SDK and removed when that plugin stops. Its label,
+order and configured-service availability remain unchanged. Focused SDK and
+view suites passed 105 tests, including removal and retained-callback guards;
+typecheck and changed-file lint passed. This batch has not been deployed to
+Development.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -93,7 +100,7 @@ canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
 Next: complete the M8.3 parity and lifecycle review. Trace Ask tool rounds,
-image-menu registration, cloud settings and any remaining Core orchestration;
+cloud settings and any remaining Core orchestration;
 add missing contract tests before marking the milestone complete. Deploy a
 fresh verified build to Development before further desktop testing. Then run
 the milestone quality gates and continue with M8.4 audio. Preserve drafts,

@@ -22,6 +22,12 @@ export interface CloudAiPorts {
     current: () => boolean,
     factory: AskConversationFactory,
   ): Disposable;
+  imageAvailable(): boolean;
+  registerImageSource(
+    spec: { label: string; icon: string; order: number },
+    available: () => boolean,
+    run: (view: ViewHandle) => void,
+  ): Disposable;
 }
 
 export function cloudAiProvider(ports: CloudAiPorts): (session: PluginSession) => CloudAiService {
@@ -46,6 +52,21 @@ export function cloudAiProvider(ports: CloudAiPorts): (session: PluginSession) =
             const conversation = guarded(deps, options);
             if (!conversation) throw new Error("Ask AI is unavailable.");
             return conversation;
+          },
+        ),
+      );
+    },
+    imageAvailable: () => !session.resources.signal.aborted && ports.imageAvailable(),
+    registerImageSource: (spec, available, run) => {
+      const guardedAvailable = session.guard(available);
+      const guardedRun = session.guard(run);
+      return session.contribute(() =>
+        ports.registerImageSource(
+          spec,
+          () => guardedAvailable() === true,
+          (view) => {
+            const context = session.viewContext(view);
+            if (context) guardedRun(context);
           },
         ),
       );
