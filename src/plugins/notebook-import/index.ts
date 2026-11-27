@@ -3,6 +3,7 @@ import type {
   ArchiveNotebookFormat,
   NotebookImportBackup,
   NotebookImportJob,
+  NotebookImportSummary,
   PdfImportReadJob,
   PdfImportInsertJob,
   PluginDefinition,
@@ -25,6 +26,34 @@ const ARCHIVE_FORMATS: readonly ArchiveNotebookFormat[] = [
   "remarkable",
   "notability",
 ];
+
+const SOURCE_NAMES: Readonly<Record<string, string>> = {
+  goodnotes: "Goodnotes",
+  notability: "Notability",
+  noteful: "Noteful",
+  xournal: "Xournal++",
+  saber: "Saber",
+  remarkable: "reMarkable",
+  supernote: "Supernote",
+  freenotes: "FreeNotes",
+  template: "FineNotes template",
+  pdf: "a PDF",
+};
+
+export function importPresentation(summary: NotebookImportSummary): {
+  heading: string;
+  descriptions: string[];
+} {
+  const count = summary.resultCount;
+  const heading =
+    count === 0 ? "Nothing was imported" : `Imported ${count} notebook${count === 1 ? "" : "s"}`;
+  const descriptions = summary.notebooks.map(({ source, app, pages, pictures }) => {
+    const parts = [`${pages} page${pages === 1 ? "" : "s"}`, `from ${app ?? SOURCE_NAMES[source]}`];
+    if (pictures > 0) parts.push(`${pictures} picture${pictures === 1 ? "" : "s"}`);
+    return parts.join(" · ");
+  });
+  return { heading, descriptions };
+}
 
 export async function visitBackup(backup: NotebookImportBackup): Promise<void> {
   for (let index = 0; index < backup.packedCount && backup.current; index++) {
@@ -65,6 +94,10 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
     } catch (error) {
       job.failure(index, error);
     }
+  }
+  if (job.current) {
+    const { heading, descriptions } = importPresentation(job.summary());
+    job.present(heading, descriptions);
   }
 }
 

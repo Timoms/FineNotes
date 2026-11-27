@@ -11,40 +11,7 @@ import {
   type TranscriptUpdate,
 } from "../recognition/page-transcripts";
 import { writeTextSection } from "../recognition/text-layer";
-import { type ImportBatch, isImportFileName } from "./import-notebook";
-import type { ImportResult, ImportSource } from "./import-types";
-
-export const SOURCE_NAMES: Readonly<Record<ImportSource, string>> = {
-  goodnotes: "Goodnotes",
-  notability: "Notability",
-  noteful: "Noteful",
-  xournal: "Xournal++",
-  saber: "Saber",
-  remarkable: "reMarkable",
-  supernote: "Supernote",
-  freenotes: "FreeNotes",
-  template: "FineNotes template",
-  pdf: "a PDF",
-};
-
-/** "5 pages · from Goodnotes · 12 pictures" for one imported notebook. */
-export function describeImport(result: ImportResult): string {
-  const pages = result.doc.pages.length;
-  const pictures = result.doc.pages.reduce((n, p) => n + p.images.length, 0);
-  const parts = [
-    `${pages} page${pages === 1 ? "" : "s"}`,
-    `from ${result.app ?? SOURCE_NAMES[result.source]}`,
-  ];
-  if (pictures > 0) parts.push(`${pictures} picture${pictures === 1 ? "" : "s"}`);
-  return parts.join(" · ");
-}
-
-/** The results screen's heading. */
-export function importHeading(batch: ImportBatch): string {
-  const done = batch.results.length;
-  if (done === 0) return "Nothing was imported";
-  return `Imported ${done} notebook${done === 1 ? "" : "s"}`;
-}
+import { isImportFileName } from "./import-notebook";
 
 export { isImportFileName };
 

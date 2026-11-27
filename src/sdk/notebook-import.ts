@@ -40,6 +40,17 @@ export interface NotebookImportFile {
   ): Promise<void>;
 }
 
+/** Presentation data without document content or attachment paths. */
+export interface NotebookImportSummary {
+  readonly resultCount: number;
+  readonly notebooks: readonly {
+    readonly source: string;
+    readonly app?: string;
+    readonly pages: number;
+    readonly pictures: number;
+  }[];
+}
+
 /** A single import dialog's ordered, cancellable batch. */
 export interface NotebookImportJob {
   readonly current: boolean;
@@ -48,6 +59,8 @@ export interface NotebookImportJob {
   progress(message: string): void;
   read(index: number): Promise<NotebookImportFile | null>;
   failure(index: number, error: unknown): void;
+  summary(): NotebookImportSummary;
+  present(heading: string, descriptions: readonly string[]): void;
 }
 
 /** Host-held PDF data scoped to one notebook view. */

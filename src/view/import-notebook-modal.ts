@@ -24,13 +24,7 @@ import {
   type ImportBatch,
   type ImportResult,
 } from "../import/import-notebook";
-import {
-  describeImport,
-  importHeading,
-  isImportFileName,
-  sortDropped,
-  withPageText,
-} from "../import/import-summary";
+import { isImportFileName, sortDropped, withPageText } from "../import/import-summary";
 import {
   cleanTitle,
   joinVaultPath,
@@ -312,6 +306,7 @@ export class ImportNotebookModal extends Modal {
     const status = el.createEl("p");
     const batch: ImportBatch = { results: [], failures: [] };
     const written: Array<{ result: ImportResult; file: TFile }> = [];
+    let presentation: { heading: string; descriptions: readonly string[] } | null = null;
     try {
       let running = true;
       const current = (): boolean => running && !this.closed && this.options.current();
@@ -420,6 +415,35 @@ export class ImportNotebookModal extends Modal {
                 reason: `It could not be read (${errorMessage(error)}).`,
               });
           },
+          summary: () => {
+            if (!current()) throw new Error("The import is unavailable.");
+            return {
+              resultCount: batch.results.length,
+              notebooks: written.map(({ result }) => ({
+                source: result.source,
+                app: result.app,
+                pages: result.doc.pages.length,
+                pictures: result.doc.pages.reduce((count, page) => count + page.images.length, 0),
+              })),
+            };
+          },
+          present: (heading, descriptions) => {
+            const values: unknown = descriptions;
+            if (
+              !current() ||
+              presentation ||
+              typeof heading !== "string" ||
+              !Array.isArray(values) ||
+              values.length !== written.length
+            )
+              throw new Error("The import results are unavailable.");
+            const safeDescriptions = (values as unknown[]).map((description) => {
+              if (typeof description !== "string")
+                throw new Error("The import results are unavailable.");
+              return description;
+            });
+            presentation = { heading, descriptions: safeDescriptions };
+          },
         });
       } finally {
         running = false;
@@ -436,7 +460,14 @@ export class ImportNotebookModal extends Modal {
       }
       return;
     }
-    this.showResults(batch, written);
+    if (presentation) this.showResults(batch, written, presentation);
+    else {
+      this.showTitle("Import stopped");
+      el.empty();
+      el.createEl("p", {
+        text: `The import could not finish. ${written.length} notebook${written.length === 1 ? " was" : "s were"} saved.`,
+      });
+    }
   }
 
   /** Write one converted notebook and its attachments; returns the notebook file. */
@@ -502,13 +533,14 @@ export class ImportNotebookModal extends Modal {
   private showResults(
     batch: ImportBatch,
     written: Array<{ result: ImportResult; file: TFile }>,
+    presentation: { heading: string; descriptions: readonly string[] },
   ): void {
-    this.showTitle(importHeading(batch));
+    this.showTitle(presentation.heading);
     const el = this.contentEl;
     el.empty();
 
-    for (const { result, file } of written) {
-      const row = new Setting(el).setName(result.title).setDesc(describeImport(result));
+    for (const [index, { result, file }] of written.entries()) {
+      const row = new Setting(el).setName(result.title).setDesc(presentation.descriptions[index]);
       setIcon(row.nameEl.createSpan({ cls: "finenotes-x-import-mark", prepend: true }), "check");
       for (const warning of result.warnings) {
         row.descEl.createDiv({ text: warning, cls: "mod-warning" });

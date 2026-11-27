@@ -6,7 +6,22 @@ import {
   readPdf,
   type PdfPageReading,
 } from "../../src/import/pdf";
-import { describeImport } from "../../src/import/import-summary";
+import { importPresentation } from "../../src/plugins/notebook-import";
+import type { ImportResult } from "../../src/import/import-types";
+
+function describeImport(result: ImportResult): string {
+  return importPresentation({
+    resultCount: 1,
+    notebooks: [
+      {
+        source: result.source,
+        app: result.app,
+        pages: result.doc.pages.length,
+        pictures: result.doc.pages.reduce((count, page) => count + page.images.length, 0),
+      },
+    ],
+  }).descriptions[0];
+}
 import { buildInkFile, parseInkFile } from "../../src/model/serialize";
 import { DEFAULT_PAGE_GEOMETRY } from "../../src/model/document";
 

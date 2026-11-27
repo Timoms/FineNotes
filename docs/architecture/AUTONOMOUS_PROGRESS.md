@@ -422,10 +422,18 @@ thresholds passed (93.81% statements, 87.81% branches, 94.12% functions,
 compatibility within the suite, diff checks and an isolated build passed.
 This does not complete the M8.5 acceptance criteria.
 
-The import plugin now chooses and presents the per-file progress message
+Commit `8d6015a` moves the per-file progress message to the import plugin
 before reading; the host supplies scoped file names and owns dialog rendering.
 Four focused suites passed 24 tests; typecheck, changed-file lint, review lint
 and an isolated build passed. Re-run full gates after this batch.
+
+The import plugin now formats the completed-results heading and descriptions
+from a scoped metadata snapshot. The host retains saved notebooks, warnings,
+open actions and dialog rendering. Retained result jobs expire after the
+handler; a missing result presentation shows a stopped state and saved count.
+Five focused suites passed 34 tests; typecheck, changed-file lint, review lint
+and an isolated build passed. The updated results UI has not been checked in
+Development. Re-run full gates after this batch.
 
 ## Pending acceptance
 
@@ -445,7 +453,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate import results presentation and remaining picker workflow decisions
+Next: migrate the remaining import picker and result-action workflow decisions
 from `ImportNotebookModal` into the built-in import plugin through scoped SDK jobs. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run

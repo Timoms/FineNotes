@@ -1,16 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { importNotebooks } from "../../src/import/import-notebook";
-import {
-  describeImport,
-  importHeading,
-  isImportFileName,
-  sortDropped,
-  withPageText,
-} from "../../src/import/import-summary";
+import { isImportFileName, sortDropped, withPageText } from "../../src/import/import-summary";
 import { readTextSection } from "../../src/recognition/text-layer";
 import { parsePageTranscripts } from "../../src/recognition/page-transcripts";
 import { goodnotesFiles, JPEG, PDF, zip } from "./builders";
-import { importProgress } from "../../src/plugins/notebook-import";
+import { importPresentation, importProgress } from "../../src/plugins/notebook-import";
+import type { ImportResult } from "../../src/import/import-types";
+
+function describeImport(result: ImportResult): string {
+  return importPresentation({
+    resultCount: 1,
+    notebooks: [
+      {
+        source: result.source,
+        app: result.app,
+        pages: result.doc.pages.length,
+        pictures: result.doc.pages.reduce((count, page) => count + page.images.length, 0),
+      },
+    ],
+  }).descriptions[0];
+}
+
+function importHeading(batch: { results: ImportResult[] }): string {
+  return importPresentation({ resultCount: batch.results.length, notebooks: [] }).heading;
+}
 
 const PAGE = (n: number): string => `${n}1111111-0000-0000-0000-00000000000A`;
 
@@ -54,7 +67,7 @@ describe("import summary", () => {
     const two = await notebook(1, 0);
     two.results.push(two.results[0]);
     expect(importHeading(two)).toBe("Imported 2 notebooks");
-    expect(importHeading({ results: [], failures: [] })).toBe("Nothing was imported");
+    expect(importHeading({ results: [] })).toBe("Nothing was imported");
   });
 
   it("recognises importable files", () => {

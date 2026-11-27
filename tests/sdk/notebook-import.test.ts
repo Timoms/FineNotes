@@ -40,6 +40,8 @@ it("stops a batch after the current file when the plugin is disabled", async () 
     count: 2,
     name: () => "test.pdf",
     progress: vi.fn(),
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present: vi.fn(),
     read,
     failure: vi.fn(),
   };
@@ -70,6 +72,8 @@ it("does not save PDF results if cancellation occurs during conversion", async (
     count: 1,
     name: () => "test.pdf",
     progress: vi.fn(),
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present: vi.fn(),
     read: async () => ({
       pdf: true,
       convertPdf: () => converting,
@@ -93,6 +97,8 @@ it("shows the current file before starting a slow read", async () => {
     count: 1,
     name: () => "folder/Lecture.pdf",
     progress: (message) => events.push(message),
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present: vi.fn(),
     read: async () => {
       events.push("read");
       return null;
@@ -100,6 +106,27 @@ it("shows the current file before starting a slow read", async () => {
     failure: vi.fn(),
   });
   expect(events).toEqual(["Importing Lecture.pdf…", "read"]);
+});
+
+it("presents the completed results after all files are processed", async () => {
+  const present = vi.fn();
+  const { runNotebookImport } = await import("../../src/plugins/notebook-import");
+  await runNotebookImport({
+    current: true,
+    count: 0,
+    name: () => "",
+    progress: vi.fn(),
+    read: async () => null,
+    failure: vi.fn(),
+    summary: () => ({
+      resultCount: 1,
+      notebooks: [{ source: "xournal", pages: 2, pictures: 1 }],
+    }),
+    present,
+  });
+  expect(present).toHaveBeenCalledWith("Imported 1 notebook", [
+    "2 pages · from Xournal++ · 1 picture",
+  ]);
 });
 
 it("saves converted notebooks in the order supplied by the converter", async () => {
@@ -110,6 +137,8 @@ it("saves converted notebooks in the order supplied by the converter", async () 
     count: 1,
     name: () => "test.pdf",
     progress: vi.fn(),
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present: vi.fn(),
     read: async () => ({
       pdf: false,
       convertPdf: async () => 0,
@@ -140,6 +169,8 @@ it("checks single-file formats in the existing precedence order", async () => {
     count: 1,
     name: () => "test.pdf",
     progress: vi.fn(),
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present: vi.fn(),
     read: async () => ({
       pdf: false,
       convertPdf: async () => 0,
@@ -165,6 +196,8 @@ it("checks archive formats in the existing precedence order", async () => {
     count: 1,
     name: () => "test.pdf",
     progress: vi.fn(),
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present: vi.fn(),
     read: async () => ({
       pdf: false,
       convertPdf: async () => 0,

@@ -144,4 +144,26 @@ describe("notebook import saving", () => {
     expect(Setting.created[0]?.nameEl.text).toBe("Lecture");
     expect(Setting.created[0]?.descEl.text).toContain("could not be saved (Read-only vault)");
   });
+
+  it("shows a stopped state if the plugin does not present its results", async () => {
+    const { modal, subject } = setup(
+      () => true,
+      async () => {},
+    );
+    await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
+    expect((modal.titleEl as unknown as { text: string }).text).toBe("Import stopped");
+  });
+
+  it("expires retained result presentation actions when the handler returns", async () => {
+    let retained!: NotebookImportJob;
+    const { subject } = setup(
+      () => true,
+      async (job) => {
+        retained = job;
+      },
+    );
+    await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
+    expect(() => retained.summary()).toThrow("unavailable");
+    expect(() => retained.present("Imported", [])).toThrow("unavailable");
+  });
 });

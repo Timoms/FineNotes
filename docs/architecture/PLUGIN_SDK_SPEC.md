@@ -1012,7 +1012,7 @@ are sequenced by the plugin, with a host fallback that saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
 The draft `notebookImport` capability registers a lifecycle-scoped batch
-handler. The built-in plugin sequences picked files, reports per-file progress, routes PDF and notebook
+handler. The built-in plugin sequences picked files, reports per-file progress, formats results from scoped metadata, routes PDF and notebook
 conversion, chooses single-file and archive sniff precedence, and decides when
 each converted result is saved. It also sequences packed notebooks and package
 folders in backups through scoped, ordered host jobs. The host owns the
