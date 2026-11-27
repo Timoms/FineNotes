@@ -1248,9 +1248,10 @@ Import and export have additional scoped plugin batches covering source and
 format choices, conversion and insertion, PDF page selection, progress,
 sharing and result handling. Disposable Development-vault Xournal imports and
 PDF exports were checked. A disposable headless render also showed the built-in
-watermark scene over a vector PDF backdrop and preserved extractable source text;
-plugin registration, the Obsidian dialog, later UI changes and real sharing
-remain unverified.
+watermark over a vector PDF backdrop and preserved extractable source text.
+A further headless fixture registered the watermark plugin in an in-memory host
+and checked its export setting and shutdown. The Obsidian dialog, real vault
+storage, later UI changes and real sharing remain unverified.
 
 M9 remains in progress. Pen, eraser, shape, selection and ruler policies now
 have additional scoped plugin jobs. The host retains calibrated input,

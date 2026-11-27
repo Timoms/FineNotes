@@ -874,6 +874,15 @@ rendered PNGs showed the watermark and, respectively, the ink and source page.
 The fixture and outputs remain under `/private/tmp/finenotes-pdf-render.vQqbBQhc`.
 It bypasses plugin registration and Obsidian UI; those checks remain open.
 
+The mixed-export fixture was then rerun with the actual watermark plugin
+registered through `PluginHost` and `LayerRegistry`, using in-memory stub
+storage and UI providers. Both rendered pages again showed the watermark;
+source text remained extractable. The fixture also verified that disabling the
+export setting or the plugin removes the export decoration. This is headless
+integration evidence; the Obsidian dialog, real vault storage and device UI
+remain unverified. The task-owned fixture and outputs are retained at the same
+`/private/tmp/finenotes-pdf-render.vQqbBQhc` path.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
