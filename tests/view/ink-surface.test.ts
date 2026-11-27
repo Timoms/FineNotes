@@ -25,7 +25,7 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import { finishSelection, selectionGesture } from "../../src/plugins/selection";
+import { finishSelection, selectionGesture, startSelection } from "../../src/plugins/selection";
 import type {
   EraserDabJob,
   EraserGestureJob,
@@ -253,6 +253,64 @@ describe("plugin shape preset routing", () => {
 });
 
 describe("plugin selection gesture routing", () => {
+  it("starts a rectangular fallback on unruled pages through the plugin", () => {
+    const p = page("p1", []);
+    const flashReadout = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionStart: startSelection },
+      toolState: { lassoMode: "lines" },
+      drawingLock: false,
+      drawingSmartClip: false,
+      baseScale: 1,
+      userZoom: 1,
+      pageAt: () => p,
+      clearSelection: () => {},
+      deselectImage: () => {},
+      startPress: () => {},
+      flashReadout,
+    });
+    run(surface, "selectStart", { index: 0, width: 1000, height: 1000 }, { x: 100, y: 100 });
+    expect(surface.lasso).toMatchObject({ mode: "rect", space: null });
+    expect(flashReadout).toHaveBeenCalledWith("No lines on this page: selecting a rectangle");
+  });
+
+  it("starts line-space insertion at a ruled margin through the plugin", () => {
+    const p = page("p1", []);
+    p.backdrop = { kind: "ruled-wide" };
+    const surface = surfaceWith({
+      callbacks: { selectionStart: startSelection },
+      toolState: { lassoMode: "lines" },
+      drawingLock: false,
+      drawingSmartClip: false,
+      baseScale: 1,
+      userZoom: 1,
+      pageAt: () => p,
+      clearSelection: () => {},
+      deselectImage: () => {},
+      startPress: () => {},
+      flashReadout: () => {},
+    });
+    run(surface, "selectStart", { index: 0, width: 1000, height: 1000 }, { x: 10, y: 112 });
+    expect(surface.lasso).toMatchObject({
+      mode: "lines",
+      space: { target: { block: 0, line: 2 } },
+    });
+  });
+
+  it("does not disturb a selection if its plugin is unavailable at pointer down", () => {
+    const clearSelection = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionStart: () => null },
+      toolState: { lassoMode: "rect" },
+      drawingLock: false,
+      drawingSmartClip: false,
+      clearSelection,
+    });
+    run(surface, "selectStart", { index: 0 }, { x: 10, y: 10 });
+    expect(clearSelection).not.toHaveBeenCalled();
+    expect(surface.lasso).toBeUndefined();
+  });
+
   it.each([
     ["single", { x: 70, y: 80 }, { x: 70, y: 80 }],
     ["rect", { x: 12, y: 12 }, { x: 10, y: 10 }],

@@ -3,6 +3,8 @@ import type {
   SelectionFinishJob,
   SelectionGestureJob,
   SelectionMode,
+  SelectionStartContext,
+  SelectionStartDecision,
 } from "../../sdk";
 
 const MODES: readonly SelectionMode[] = ["rect", "freehand", "lines", "single"];
@@ -25,6 +27,17 @@ export function finishSelection(job: SelectionFinishJob): void {
   else job.region();
 }
 
+export function startSelection(context: SelectionStartContext): SelectionStartDecision {
+  if (context.forcedRectangle) return { mode: "rect", useSpace: false, warnNoLines: false };
+  if (context.requested !== "lines")
+    return { mode: context.requested, useSpace: false, warnNoLines: false };
+  return {
+    mode: context.hasSpaceTarget || context.hasLine ? "lines" : "rect",
+    useSpace: context.hasSpaceTarget,
+    warnNoLines: !context.hasLines,
+  };
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -41,7 +54,11 @@ export function selectionPlugin(): PluginDefinition {
         const tools = context.service("nativeTools");
         context.onView((view) => {
           tools.own(view, "select");
-          selection.registerGesture(view, { gesture: selectionGesture, finish: finishSelection });
+          selection.registerGesture(view, {
+            gesture: selectionGesture,
+            finish: finishSelection,
+            start: startSelection,
+          });
         });
         context.service("ui").toolbar({
           id: "selection/button",

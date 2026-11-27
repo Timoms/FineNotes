@@ -4,6 +4,7 @@ import type {
   SelectionFinishJob,
   SelectionGestureHandler,
   SelectionGestureJob,
+  SelectionStartContext,
   SelectionMode,
   SelectionService,
   ViewContext,
@@ -44,6 +45,7 @@ export function selectionProvider(
           throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
         const gesture = session.guard((job: SelectionGestureJob) => handler.gesture(job));
         const finish = session.guard((job: SelectionFinishJob) => handler.finish(job));
+        const start = session.guard((context: SelectionStartContext) => handler.start(context));
         return view.resources.add(
           ports.registerGesture(view.id, () => session.isCurrent(view), {
             gesture: (job) => {
@@ -52,6 +54,7 @@ export function selectionProvider(
             finish: (job) => {
               if (session.isCurrent(view)) finish(job);
             },
+            start: (context) => (session.isCurrent(view) ? (start(context) ?? null) : null),
           }),
         );
       },

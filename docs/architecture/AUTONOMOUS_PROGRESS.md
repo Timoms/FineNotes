@@ -636,6 +636,13 @@ Development UI acceptance remain open. At `d358a4f`, the full suite passed
 lint, formatting, notebook compatibility within the suite, diff checks and an
 isolated build passed.
 
+The selection plugin now chooses the starting lasso mode from host-supplied
+geometry facts, including forced rectangles, unruled fallback and margin-space
+insertion. The host validates the decision before changing selection state.
+Eight focused suites passed 277 tests; typecheck, changed-file lint, review lint
+and an isolated build passed. Physical pointer and Development UI acceptance
+remain open. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -654,7 +661,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate lasso start and selection-editing decisions through scoped SDK
+Next: migrate remaining selection-editing decisions through scoped SDK
 services, then continue shape recognition and ruler workflows. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;

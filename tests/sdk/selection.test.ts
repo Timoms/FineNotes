@@ -6,17 +6,49 @@ import { Scope } from "../../src/plugin-host/scope";
 import { selectionProvider } from "../../src/plugin-host/selection";
 import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
-import { finishSelection, selectionPlugin } from "../../src/plugins/selection";
+import { finishSelection, selectionPlugin, startSelection } from "../../src/plugins/selection";
 import type {
   Control,
   PluginDefinition,
   SelectionMode,
   SelectionGestureJob,
   SelectionFinishJob,
+  SelectionStartContext,
+  SelectionStartDecision,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it.each([
+  [{ requested: "freehand" }, { mode: "freehand", useSpace: false, warnNoLines: false }],
+  [
+    { requested: "lines", forcedRectangle: true },
+    { mode: "rect", useSpace: false, warnNoLines: false },
+  ],
+  [{ requested: "lines" }, { mode: "rect", useSpace: false, warnNoLines: true }],
+  [
+    { requested: "lines", hasLines: true },
+    { mode: "rect", useSpace: false, warnNoLines: false },
+  ],
+  [
+    { requested: "lines", hasLines: true, hasLine: true },
+    { mode: "lines", useSpace: false, warnNoLines: false },
+  ],
+  [
+    { requested: "lines", hasLines: true, hasSpaceTarget: true },
+    { mode: "lines", useSpace: true, warnNoLines: false },
+  ],
+] as const)("chooses the existing lasso start for %o", (override, expected) => {
+  const context: SelectionStartContext = {
+    forcedRectangle: false,
+    hasLines: false,
+    hasLine: false,
+    hasSpaceTarget: false,
+    ...override,
+  };
+  expect(startSelection(context)).toEqual(expected);
+});
 
 it.each([
   [{ held: true }, null],
@@ -57,6 +89,7 @@ describe("production selection plugin", () => {
     let active = false;
     let gesture!: (job: SelectionGestureJob) => void;
     let finishHandler!: (job: SelectionFinishJob) => void;
+    let startHandler!: (context: SelectionStartContext) => SelectionStartDecision | null;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -72,6 +105,7 @@ describe("production selection plugin", () => {
           registerGesture: (_view, _current, handler) => {
             gesture = handler.gesture;
             finishHandler = handler.finish;
+            startHandler = handler.start;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -109,6 +143,15 @@ describe("production selection plugin", () => {
     };
     const oldGesture = gesture;
     const oldFinish = finishHandler;
+    const oldStart = startHandler;
+    const startContext: SelectionStartContext = {
+      requested: "rect",
+      forcedRectangle: false,
+      hasLines: false,
+      hasLine: false,
+      hasSpaceTarget: false,
+    };
+    expect(oldStart(startContext)?.mode).toBe("rect");
     const region = vi.fn();
     const resultJob: SelectionFinishJob = {
       current: true,
@@ -151,6 +194,8 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    expect(oldStart(startContext)).toBeNull();
+    expect(startHandler(startContext)?.mode).toBe("rect");
     oldFinish(resultJob);
     expect(region).toHaveBeenCalledOnce();
     finishHandler(resultJob);
@@ -162,6 +207,7 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    expect(startHandler(startContext)).toBeNull();
     finishHandler(resultJob);
     expect(region).toHaveBeenCalledTimes(2);
     gesture(job);

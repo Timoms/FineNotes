@@ -7,6 +7,8 @@ import type {
   ShapePresetJob,
   SelectionGestureJob,
   SelectionFinishJob,
+  SelectionStartContext,
+  SelectionStartDecision,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -684,6 +686,7 @@ export interface InkSurfaceCallbacks {
   shapePreset: (job: ShapePresetJob) => void;
   selectionGesture: (job: SelectionGestureJob) => void;
   selectionFinish: (job: SelectionFinishJob) => void;
+  selectionStart: (context: SelectionStartContext) => SelectionStartDecision | null;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -7728,37 +7731,51 @@ export class InkSurface {
 
   /** Start a lasso on the page the pen went down on, letting go of any selection. */
   private selectStart(box: PageBox, local: Pt): void {
+    const requested = lassoModeFor(this.toolState);
+    const forcedRectangle = this.drawingLock || this.drawingSmartClip;
+    const page = requested === "lines" && !forcedRectangle ? this.pageAt(box.index) : null;
+    const candidateLines = page ? writingLines(page.backdrop, page.geometry) : [];
+    const target = page
+      ? spaceTargetAt(candidateLines, page.geometry.width, local.x, local.y)
+      : null;
+    const hasLine = !target && Boolean(lineAt(candidateLines, local.x, local.y));
+    const decision = this.callbacks.selectionStart({
+      requested,
+      forcedRectangle,
+      hasLines: candidateLines.length > 0,
+      hasLine,
+      hasSpaceTarget: Boolean(target),
+    });
+    if (
+      !decision ||
+      !["rect", "freehand", "lines", "single"].includes(decision.mode) ||
+      typeof decision.useSpace !== "boolean" ||
+      typeof decision.warnNoLines !== "boolean" ||
+      (forcedRectangle && decision.mode !== "rect") ||
+      (decision.useSpace && (!target || decision.mode !== "lines")) ||
+      (decision.mode === "lines" && !target && !hasLine)
+    )
+      return;
     this.clearSelection();
     this.deselectImage();
     const path = new LassoPath(box, LASSO_SPACING_PX / this.unitScale);
     path.add(local);
-    let mode =
-      this.drawingLock || this.drawingSmartClip ? ("rect" as const) : lassoModeFor(this.toolState);
-    let lines: LineBlock[] = [];
+    const lines = decision.mode === "lines" ? candidateLines : [];
     let space: LassoDraft["space"] = null;
-    if (mode === "lines") {
-      // By line needs a line under the pen; elsewhere it drags a rectangle.
-      // From the margin next to a line, it inserts space instead.
-      const page = this.pageAt(box.index);
-      lines = page ? writingLines(page.backdrop, page.geometry) : [];
-      const target = page ? spaceTargetAt(lines, page.geometry.width, local.x, local.y) : null;
-      if (lines.length === 0) this.flashReadout("No lines on this page: selecting a rectangle");
-      if (target) {
-        space = {
-          target,
-          count: 0,
-          plan: null,
-          text: "Drag down to insert lines, up to remove empty ones",
-        };
-        this.flashReadout(space.text);
-      } else if (!lineAt(lines, local.x, local.y)) {
-        mode = "rect";
-        lines = [];
-      }
+    if (decision.warnNoLines && requested === "lines" && candidateLines.length === 0)
+      this.flashReadout("No lines on this page: selecting a rectangle");
+    if (decision.useSpace && target) {
+      space = {
+        target,
+        count: 0,
+        plan: null,
+        text: "Drag down to insert lines, up to remove empty ones",
+      };
+      this.flashReadout(space.text);
     }
     this.lasso = {
       box,
-      mode,
+      mode: decision.mode,
       path,
       origin: { x: local.x, y: local.y },
       to: { x: local.x, y: local.y },

@@ -1008,9 +1008,25 @@ export interface SelectionFinishJob {
   region(): void;
 }
 
+/** Geometry facts for choosing a lasso mode without exposing page content. */
+export interface SelectionStartContext {
+  readonly requested: SelectionMode;
+  readonly forcedRectangle: boolean;
+  readonly hasLines: boolean;
+  readonly hasLine: boolean;
+  readonly hasSpaceTarget: boolean;
+}
+
+export interface SelectionStartDecision {
+  readonly mode: SelectionMode;
+  readonly useSpace: boolean;
+  readonly warnNoLines: boolean;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
+  start(context: SelectionStartContext): SelectionStartDecision | null;
 }
 
 export interface SelectionService {

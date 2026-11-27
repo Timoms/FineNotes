@@ -13,6 +13,7 @@ describe("SDK selection adapter", () => {
     const registration = view.registerSelectionGesture(() => true, {
       gesture: () => {},
       finish: () => {},
+      start: () => null,
     });
     registration.dispose();
     registration.dispose();
