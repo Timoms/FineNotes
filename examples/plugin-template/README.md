@@ -20,3 +20,16 @@ The SDK is currently draft version 0.1.0. See
 [the SDK specification](../../docs/architecture/PLUGIN_SDK_SPEC.md) and the
 [ecosystem scope](../../docs/architecture/PLUGIN_ECOSYSTEM.md). This template
 does not provide third-party code loading, installation or publication.
+
+## Check the SDK declarations
+
+Generate declarations into a new task-owned directory:
+
+```sh
+sdk_types_dir=$(mktemp -d /private/tmp/finenotes-sdk-types.XXXXXXXX)
+npx tsc -p tsconfig.sdk.json --outDir "$sdk_types_dir"
+```
+
+The output contains declarations for the public SDK only. It does not contain
+JavaScript, a standalone runtime or an installable package. SDK 0.1.0 remains a
+draft while the migration and compatibility review continue.

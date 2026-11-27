@@ -351,11 +351,17 @@ disabled choices; a settings-write failure leaves the running plugin unchanged.
 No external code is discovered or loaded. Four focused suites passed 258 tests
 with 4 skipped; typecheck, changed-file lint, review lint and an isolated build
 passed. The settings page has not been checked in the desktop UI because the
-Development window is currently inaccessible to computer use. The typechecked local plugin template in `examples/plugin-template/` shows a
+Development window is currently inaccessible to computer use. Commit `a015f02` adds a typechecked local plugin template in `examples/plugin-template/` that shows a
 manifest, command, capability declaration and lifecycle cleanup. Three focused
 SDK suites passed 45 tests; typecheck, changed-file lint, review lint and an
 isolated build passed. It is never loaded automatically. Additional developer
 examples, diagnostics and SDK stabilization remain open.
+
+A declaration-only TypeScript configuration now emits the public SDK without
+private Core imports. An in-memory regression test checks emission and import
+boundaries; an independently generated declaration set compiled a consumer
+example. Three focused suites passed 5 tests; typecheck, changed-file lint,
+review lint and an isolated build passed. This is draft SDK 0.1.0, not a published or stabilized package.
 
 ## Pending acceptance
 

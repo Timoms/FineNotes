@@ -98,7 +98,7 @@ migration and is not promised by this design.
 
 ## Local development foundation
 
-The [typechecked template](../../examples/plugin-template/README.md) shows a
+The [typechecked template and declaration build](../../examples/plugin-template/README.md) show a
 manifest, command and lifecycle cleanup test for a feature compiled into a
 local FineNotes build. The Bundled plugins settings page shows status, version,
 SDK range and capabilities and persists local enable/disable choices. The
