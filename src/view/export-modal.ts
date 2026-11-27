@@ -117,10 +117,10 @@ export class ExportPdfModal extends Modal {
 
   /** The pages the current choice exports. */
   private pages(): number[] {
-    return this.host.pages(this.selection());
+    return this.host.pages(this.exportSelection());
   }
 
-  private selection(): PdfSelection {
+  private exportSelection(): PdfSelection {
     return {
       scope: this.pageScope,
       total: this.host.pageCount,
@@ -193,7 +193,7 @@ export class ExportPdfModal extends Modal {
     };
 
     selectAll.addEventListener("click", () =>
-      setChosen(this.host.pages({ ...this.selection(), scope: "all" })),
+      setChosen(this.host.pages({ ...this.exportSelection(), scope: "all" })),
     );
     selectNone.addEventListener("click", () => setChosen([]));
     field.addEventListener("input", () => {
@@ -218,7 +218,7 @@ export class ExportPdfModal extends Modal {
 
     const onTap = (index: number, extend: boolean): void => {
       if (this.busy) return;
-      this.chosen = this.host.toggle(this.selection(), index, this.anchor, extend);
+      this.chosen = this.host.toggle(this.exportSelection(), index, this.anchor, extend);
       if (this.pageScope === "all") this.pageScope = "custom";
       this.anchor = index;
       setChosen(this.chosen);

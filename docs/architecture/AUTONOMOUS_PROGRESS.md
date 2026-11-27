@@ -261,10 +261,17 @@ handlers. Ten focused suites passed 221 tests; typecheck, changed-file lint,
 review lint and an isolated build passed. Multi-page desktop selection still
 needs verification.
 
-Typed export ranges now pass through the view-scoped plugin using the public
+Commit `a52eba8` routes typed export ranges through the view-scoped plugin using the public
 SDK parser. Tests cover reversed ranges, invalid input and calls after view
 closure. Ten focused suites passed 221 tests; typecheck, changed-file lint,
 review lint and an isolated build passed.
+
+A Development multi-page UI test exposed an Obsidian `Modal.selection`
+property collision with the dialog's `selection()` method. The method was
+renamed and a regression test reproduces the collision. Eleven focused suites
+passed 222 tests; typecheck, changed-file lint, review lint and an isolated
+build passed. Re-deploy the fixed build and retry the multi-page export before
+claiming desktop selection acceptance.
 
 The verified export build was deployed and reloaded only in Development after
 checking its destination and matching the isolated build hash. A disposable
