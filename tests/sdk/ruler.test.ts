@@ -226,6 +226,11 @@ describe("production ruler plugin", () => {
     handler.move({ guided: false, zooming: false, findObstruction, stopBefore });
     expect(findObstruction).not.toHaveBeenCalled();
     expect(stopBefore).not.toHaveBeenCalled();
+    const obstructed = vi.fn(() => true);
+    const useLast = vi.fn();
+    handler.finish({ guided: false, obstructed, useLast });
+    expect(obstructed).not.toHaveBeenCalled();
+    expect(useLast).not.toHaveBeenCalled();
     expect(disposePointer).toHaveBeenCalledOnce();
     expect(snapshot.visible).toBe(false);
     expect(menuDisposed).toBe(true);

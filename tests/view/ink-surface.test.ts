@@ -26,7 +26,7 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import { rulerPointerMove, rulerPointerRoute } from "../../src/plugins/ruler";
+import { rulerPointerFinish, rulerPointerMove, rulerPointerRoute } from "../../src/plugins/ruler";
 import {
   finishSelection,
   collectSelection,
@@ -45,6 +45,7 @@ import type {
   SelectionCollectJob,
   ShapePresetJob,
   RulerMoveJob,
+  RulerFinishJob,
 } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
@@ -2795,6 +2796,7 @@ describe("rulers intercept page input", () => {
         onDrawingStart: vi.fn(),
         rulerPointer: rulerPointerRoute,
         rulerMove: rulerPointerMove,
+        rulerFinish: rulerPointerFinish,
       },
       toolState: { tool: "pen" },
       activePage: { id: "page" },
@@ -2947,6 +2949,29 @@ describe("rulers intercept page input", () => {
     rulerPointerMove({ guided: false, zooming: true, findObstruction, stopBefore });
     expect(findObstruction).not.toHaveBeenCalled();
     expect(stopBefore).not.toHaveBeenCalled();
+  });
+
+  it("ends at the last safe point if the release crosses the ruler", () => {
+    const p = pane();
+    run(p.surface, "startPointer", { x: -20, y: 10 }, {});
+    run(p.surface, "endPointer", { x: 120, y: 10 });
+    expect(p.finish).toHaveBeenCalledWith(p.surface.activePage, { x: -20, y: 10 });
+  });
+
+  it("expires the release job after the pointer ends", () => {
+    const p = pane();
+    let retained!: RulerFinishJob;
+    const callbacks = p.surface.callbacks as { rulerFinish: (job: RulerFinishJob) => void };
+    callbacks.rulerFinish = (job) => {
+      retained = job;
+      expect(job.obstructed()).toBe(true);
+    };
+    run(p.surface, "startPointer", { x: -20, y: 10 }, {});
+    run(p.surface, "endPointer", { x: 120, y: 10 });
+    expect(p.finish).toHaveBeenCalledWith(p.surface.activePage, { x: 120, y: 10 });
+    expect(retained.obstructed()).toBe(false);
+    retained.useLast();
+    expect(p.finish).toHaveBeenCalledOnce();
   });
 
   it("blocks a fast crossing even when both samples lie outside the body", () => {

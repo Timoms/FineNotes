@@ -4,6 +4,7 @@ import type {
   RulerPointerContext,
   RulerPointerRoute,
   RulerMoveJob,
+  RulerFinishJob,
   RulerSettings,
   ViewContext,
 } from "../../sdk";
@@ -21,6 +22,10 @@ export function rulerPointerMove(job: RulerMoveJob): void {
   if (job.guided || job.zooming) return;
   const index = job.findObstruction();
   if (index !== -1) job.stopBefore(index);
+}
+
+export function rulerPointerFinish(job: RulerFinishJob): void {
+  if (!job.guided && job.obstructed()) job.useLast();
 }
 
 function choose<T extends string>(value: string, choices: readonly T[]): T {
@@ -43,7 +48,11 @@ export function rulerPlugin(): PluginDefinition {
       activate: (context) => {
         const ruler = context.service("ruler");
         context.onView((view) => {
-          ruler.registerPointer(view, { start: rulerPointerRoute, move: rulerPointerMove });
+          ruler.registerPointer(view, {
+            start: rulerPointerRoute,
+            move: rulerPointerMove,
+            finish: rulerPointerFinish,
+          });
         });
         const settings = (view: ViewContext): readonly Control[] => {
           const current = () => ruler.read(view).settings;

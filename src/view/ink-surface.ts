@@ -16,6 +16,7 @@ import type {
   RulerPointerContext,
   RulerPointerRoute,
   RulerMoveJob,
+  RulerFinishJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -699,6 +700,7 @@ export interface InkSurfaceCallbacks {
   selectionCollect: (job: SelectionCollectJob) => void;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
+  rulerFinish: (job: RulerFinishJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5222,14 +5224,34 @@ export class InkSurface {
       this.pressTool = null;
       return;
     }
-    const at = this.toClient(sample);
-    const ruled =
-      !this.rulerGuide &&
-      (this.ruler.hit(at.x, at.y) ||
-        (this.lastInkSample !== null &&
-          this.ruler.crossesMaterial(this.toClient(this.lastInkSample), at)))
-        ? this.lastInkSample
-        : this.ruledSample(sample);
+    let useLast = false;
+    if (this.ruler.visible) {
+      let current = true;
+      let obstruction: boolean | undefined;
+      const job: RulerFinishJob = {
+        guided: this.rulerGuide !== null,
+        obstructed: () => {
+          if (!current) return false;
+          if (obstruction === undefined) {
+            const at = this.toClient(sample);
+            obstruction =
+              this.ruler.hit(at.x, at.y) ||
+              (this.lastInkSample !== null &&
+                this.ruler.crossesMaterial(this.toClient(this.lastInkSample), at));
+          }
+          return obstruction;
+        },
+        useLast: () => {
+          if (current && obstruction && !this.rulerGuide) useLast = true;
+        },
+      };
+      try {
+        this.callbacks.rulerFinish(job);
+      } finally {
+        current = false;
+      }
+    }
+    const ruled = useLast ? this.lastInkSample : this.ruledSample(sample);
     this.rulerGuide = null;
     if (this.endZoomDrag()) return;
     if (this.finishCellTap(sample)) return;

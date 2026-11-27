@@ -699,14 +699,26 @@ passed 216 tests, including re-anchoring and unavailable-plugin checks. Typechec
 changed-file lint, review lint and an isolated production build passed. This is
 headless coverage; physical touch and desktop interaction are not verified.
 
-The subsequent ruler movement batch moves the obstruction decision into the
+Commit `1233cf1` moves the ruler obstruction decision into the
 plugin, retaining calibrated geometry and stroke finalization in the host. Jobs
 expire after each move, and hidden rulers skip the plugin callback. Six focused
 suites passed 251 tests, including fast crossings and retained-job protection;
 typecheck, changed-file lint, review lint and an isolated build passed. A headless
 50/200-page scale run measured erase at 0.8/2.7 ms versus the 0.8/2.5 ms
 baseline; this benchmark does not exercise ruler input. Device pointer latency,
-physical touch and Development UI remain unverified.
+physical touch and Development UI remain unverified. A synthetic 500,000-move
+microbenchmark measured 7.34 ms for the plugin job versus 0.66 ms for a direct
+no-obstruction branch; it excludes host session guards, real hit tests, rendering
+and pointer delivery. At `1233cf1`, the full suite passed 6,187 tests with 9
+skipped; coverage passed (93.77% statements, 87.8% branches, 94.04% functions,
+95.56% lines). Full lint, review lint, formatting and diff checks passed.
+
+The following ruler release batch moves the final-point decision into the
+plugin, with host-controlled hit tests and expiring jobs. A release across the
+instrument ends at the last safe sample, and retained jobs or disabled plugins
+cannot change later actions. Six focused suites passed 253 tests; typecheck,
+changed-file lint, review lint and an isolated production build passed. Desktop
+and device testing remain open.
 
 ## Pending acceptance
 
@@ -726,8 +738,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate ruler pointer release and remaining touch movement decisions
-through view-scoped SDK services while preserving calibrated geometry and preventing
+Next: migrate remaining ruler touch movement and transform sequencing through
+view-scoped SDK services while preserving calibrated geometry and preventing
 interrupted gestures from creating ink. Then migrate remaining selection editing
 decisions and shape recognition. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

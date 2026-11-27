@@ -1371,9 +1371,16 @@ export interface RulerMoveJob {
   stopBefore(index: number): void;
 }
 
+export interface RulerFinishJob {
+  readonly guided: boolean;
+  obstructed(): boolean;
+  useLast(): void;
+}
+
 export interface RulerPointerHandler {
   start(context: RulerPointerContext): RulerPointerRoute;
   move(job: RulerMoveJob): void;
+  finish(job: RulerFinishJob): void;
 }
 
 /** Access to the host-owned, stylus-aware drawing instrument. */
