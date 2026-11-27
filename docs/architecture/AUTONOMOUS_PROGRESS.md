@@ -312,13 +312,22 @@ once per completed stroke, not on pointer samples. Focused pen, surface and SDK
 suites passed 224 tests; typecheck, changed-file lint, review lint and an
 isolated build passed. This was the first pen policy, not complete M9.
 
-The pen policy now also decides whether enabled scribble erase, circle-to-lasso
+Commit `2cb0cb4` extends the pen policy to decide whether enabled scribble erase, circle-to-lasso
 and line straightening may run. Practice restrictions and original tool checks
 are preserved; geometry, hit testing, transactions and history remain in the
 host. Disabled settings are short-circuited; callbacks run at gesture boundaries,
 not per pointer sample. Five focused suites passed 274 tests, including pointer
 controller tests; typecheck, changed-file lint, review lint and an isolated
-build passed. Real stylus behavior remains unverified.
+build passed. At `2cb0cb4`, the full suite passed 6,067 tests with 9 skipped;
+coverage thresholds passed (93.83% statements, 87.84% branches, 94.14%
+functions, 95.57% lines). Typecheck, full lint, review lint, formatting, diff
+checks, notebook compatibility within the suite and an isolated build passed.
+
+The verified build was deployed only to Development. Computer use returned
+`cgWindowNotFound` three times, including after the Development CLI reopened
+the disposable notebook. The assumption that its window is accessible to
+computer use is unconfirmed; stop retrying that UI check until the environment
+changes. Mouse interaction and real stylus behavior remain unverified.
 
 Two headless quick scale runs on the baseline's Node v26.13.0 workload (50 and
 200 typical pages; reading and PDF workloads skipped) measured 200-page first
