@@ -986,6 +986,10 @@ same-page-ID replacement, closure and keyboard fallback. Three focused suites
 passed 216 tests; typecheck, changed-file lint, review lint, formatting, diff
 checks and an isolated production build passed. This does not complete the
 selection plugin's remaining paste migration or desktop clipboard acceptance.
+At `0922963`, the full suite passed 6,255 tests with 9 skipped; coverage passed
+(93.74% statements, 87.81% branches, 93.93% functions, 95.56% lines). Full
+lint, review lint, formatting, notebook compatibility within the suite and diff
+checks passed.
 
 ## Pending acceptance
 
