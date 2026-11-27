@@ -33,6 +33,7 @@ export class FolderSuggestModal extends FuzzySuggestModal<TFolder> {
     private readonly onChoose: (path: string) => void,
     placeholder = "Choose a folder for the new notebook",
     private readonly initial = "",
+    private readonly onPickerClosed: () => void = () => {},
   ) {
     super(app);
     this.setPlaceholder(placeholder);
@@ -45,6 +46,11 @@ export class FolderSuggestModal extends FuzzySuggestModal<TFolder> {
     this.inputEl.value = this.initial;
     // The list filters on input: tell it the query changed.
     this.inputEl.dispatchEvent(new Event("input"));
+  }
+
+  override onClose(): void {
+    super.onClose();
+    this.onPickerClosed();
   }
 
   getItems(): TFolder[] {

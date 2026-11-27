@@ -28,6 +28,7 @@ const { Setting } = await import("../fakes/obsidian");
 type Subject = {
   run(files: readonly { name: string; read: () => Promise<ArrayBuffer> }[]): Promise<void>;
   save(result: ImportResult): Promise<TFile>;
+  pickerDialogs: Set<{ close(): void }>;
 };
 
 function result(attachments = 0): ImportResult {
@@ -178,5 +179,14 @@ describe("notebook import saving", () => {
     active = false;
     await button!.button("Open").click();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it("closes child pickers when the import dialog closes", () => {
+    const { modal, subject } = setup();
+    const close = vi.fn();
+    subject.pickerDialogs.add({ close });
+    modal.onClose();
+    expect(close).toHaveBeenCalledOnce();
+    expect(subject.pickerDialogs.size).toBe(0);
   });
 });

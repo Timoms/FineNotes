@@ -290,6 +290,7 @@ export default class GoodObsidianPlugin extends Plugin {
   private notebookImport: {
     current: () => boolean;
     run: (job: NotebookImportJob) => Promise<void>;
+    dialogs: Set<{ close(): void }>;
   } | null = null;
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
   readonly pluginToolbar = new ToolbarRegistry();
@@ -681,11 +682,14 @@ export default class GoodObsidianPlugin extends Plugin {
         ),
         notebookImport: notebookImportProvider(
           (current, run) => {
-            const binding = { current, run };
+            const binding = { current, run, dialogs: new Set<{ close(): void }>() };
             this.notebookImport = binding;
             return {
               dispose: () => {
-                if (this.notebookImport === binding) this.notebookImport = null;
+                if (this.notebookImport !== binding) return;
+                this.notebookImport = null;
+                for (const dialog of binding.dialogs) dialog.close();
+                binding.dialogs.clear();
               },
             };
           },
@@ -2132,9 +2136,13 @@ export default class GoodObsidianPlugin extends Plugin {
       new Notice("FineNotes: notebook import is unavailable.");
       return;
     }
-    openImportNotebookModal(this.app, {
+    let dialog: { close(): void } | null = null;
+    dialog = openImportNotebookModal(this.app, {
       current: () => this.notebookImport === binding && binding.current(),
       run: binding.run,
+      onClosed: () => {
+        if (dialog) binding.dialogs.delete(dialog);
+      },
       ...(preset ? { preset } : {}),
       folder: folder || this.newNotebookFolder(),
       ownFolder: this.settings.notebookOwnFolder,
@@ -2144,6 +2152,7 @@ export default class GoodObsidianPlugin extends Plugin {
         await this.app.workspace.revealLeaf(tab);
       },
     });
+    binding.dialogs.add(dialog);
   }
 
   /**

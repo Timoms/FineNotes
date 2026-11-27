@@ -45,6 +45,7 @@ import { measurePdfPages, rasterizePdfFirstPage } from "./pdf-pages";
 export interface ImportNotebookOptions {
   current: () => boolean;
   run: (job: NotebookImportJob) => Promise<void>;
+  onClosed?: () => void;
   /** Where new notebooks go (vault-relative, "" for the root). */
   folder: string;
   /** Give each notebook a folder of its own, as "New notebook" does. */
@@ -69,6 +70,7 @@ type Picked = PickedFile;
 
 export class ImportNotebookModal extends Modal {
   private busy = false;
+  private readonly pickerDialogs = new Set<{ close(): void }>();
   /** Where the notebooks go: the caller's folder, until changed here. */
   private folder: string;
   /** Closed while importing: stop after the notebook being saved. */
@@ -150,7 +152,10 @@ export class ImportNotebookModal extends Modal {
 
   override onClose(): void {
     this.closed = true;
+    for (const picker of this.pickerDialogs) picker.close();
+    this.pickerDialogs.clear();
     this.contentEl.empty();
+    this.options.onClosed?.();
   }
 
   private active(): boolean {
@@ -213,9 +218,15 @@ export class ImportNotebookModal extends Modal {
     setIcon(vault.createSpan({ cls: "finenotes-x-import-row-icon is-trailing" }), "chevron-right");
     vault.addEventListener("click", () => {
       if (!this.active()) return;
-      new VaultImportSuggestModal(this.app, (file) => {
-        void this.run([{ name: file.name, read: () => this.app.vault.readBinary(file) }]);
-      }).open();
+      const picker = new VaultImportSuggestModal(
+        this.app,
+        (file) => {
+          void this.run([{ name: file.name, read: () => this.app.vault.readBinary(file) }]);
+        },
+        () => this.pickerDialogs.delete(picker),
+      );
+      this.pickerDialogs.add(picker);
+      picker.open();
     });
 
     // What comes over.
@@ -253,7 +264,7 @@ export class ImportNotebookModal extends Modal {
     showFolder();
     folder.addEventListener("click", () => {
       if (!this.active()) return;
-      new FolderSuggestModal(
+      const picker = new FolderSuggestModal(
         this.app,
         (path) => {
           if (!this.active()) return;
@@ -262,7 +273,10 @@ export class ImportNotebookModal extends Modal {
         },
         "Choose a folder for the imported notebooks",
         this.folder,
-      ).open();
+        () => this.pickerDialogs.delete(picker),
+      );
+      this.pickerDialogs.add(picker);
+      picker.open();
     });
 
     const helpToggle = footer.createEl("button", {
@@ -616,6 +630,7 @@ class VaultImportSuggestModal extends FuzzySuggestModal<TFile> {
   constructor(
     app: App,
     private readonly pick: (file: TFile) => void,
+    private readonly onPickerClosed: () => void,
   ) {
     super(app);
     this.setPlaceholder("Find a .goodnotes, .note or .zip file in the vault…");
@@ -628,6 +643,10 @@ class VaultImportSuggestModal extends FuzzySuggestModal<TFile> {
   }
   onChooseItem(file: TFile): void {
     this.pick(file);
+  }
+  override onClose(): void {
+    super.onClose();
+    this.onPickerClosed();
   }
 }
 
@@ -673,6 +692,11 @@ async function importPdf(bytes: Uint8Array, name: string): Promise<ImportBatch> 
  * Open the import dialog. `openImportNotebook(folder)` in the plugin calls
  * this with its own settings.
  */
-export function openImportNotebookModal(app: App, options: ImportNotebookOptions): void {
-  new ImportNotebookModal(app, options).open();
+export function openImportNotebookModal(
+  app: App,
+  options: ImportNotebookOptions,
+): ImportNotebookModal {
+  const modal = new ImportNotebookModal(app, options);
+  modal.open();
+  return modal;
 }

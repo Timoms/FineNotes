@@ -438,11 +438,17 @@ coverage thresholds passed (93.81% statements, 87.81% branches, 94.12% functions
 95.57% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
-The import dialog now rejects retained picker, save-folder, import and open
+Commit `56c317f` makes the import dialog reject retained picker, save-folder, import and open
 result actions once it closes or the plugin stops. Three focused suites passed
 25 tests; typecheck, changed-file lint, review lint and an isolated build
-passed. The disabled dialog itself can remain visible until dismissed; it
-cannot start these actions. Re-run the full gates after this batch.
+passed.
+
+Stopping the import plugin now closes its global import dialogs and their
+owned vault and folder pickers; dismissed dialogs unregister themselves. Three
+focused suites passed 120 tests; typecheck, changed-file lint, review lint and
+an isolated build passed. System file pickers cannot be closed programmatically,
+but their late selections are rejected. This has not been checked in the
+Development UI. Re-run the full gates after this batch.
 
 ## Pending acceptance
 
@@ -462,8 +468,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: close the global import dialog and its owned pickers when the import
-plugin stops, then migrate remaining picker and result-action decisions from
+Next: migrate remaining picker and result-action decisions from
 `ImportNotebookModal` into the built-in import plugin through scoped SDK jobs. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run

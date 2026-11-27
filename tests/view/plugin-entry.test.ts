@@ -54,6 +54,7 @@ const hooks = vi.hoisted(() => ({
   post: null as null | ((url: string, headers: unknown, body: unknown) => Promise<unknown>),
   posts: [] as { url: string; headers: unknown; body: unknown }[],
   imports: [] as { folder: string; ownFolder: boolean }[],
+  importCloses: 0,
   welcomes: 0,
 }));
 
@@ -87,8 +88,17 @@ vi.mock("../../src/ui/confirm-modal", () => ({
   },
 }));
 vi.mock("../../src/view/import-notebook-modal", () => ({
-  openImportNotebookModal: (_app: unknown, options: { folder: string; ownFolder: boolean }) => {
+  openImportNotebookModal: (
+    _app: unknown,
+    options: { folder: string; ownFolder: boolean; onClosed?: () => void },
+  ) => {
     hooks.imports.push(options);
+    return {
+      close: () => {
+        hooks.importCloses++;
+        options.onClosed?.();
+      },
+    };
   },
 }));
 vi.mock("../../src/view/welcome-modal", () => ({
@@ -321,6 +331,7 @@ beforeEach(() => {
   hooks.post = null;
   hooks.posts.length = 0;
   hooks.welcomes = 0;
+  hooks.importCloses = 0;
   opened = hooks.whatsNew;
   openWindow.mockReset();
   vi.stubGlobal("window", Object.assign(Object.create(globalThis) as object, { open: openWindow }));
@@ -1532,6 +1543,14 @@ describe("the input debug overlay", () => {
 });
 
 describe("bundled plugin management", () => {
+  it("closes open import dialogs when the notebook import plugin stops", async () => {
+    await load({ lastSeenVersion: VERSION });
+    plugin.openImportNotebook();
+    plugin.openImportNotebook();
+    await plugin.setBundledPluginEnabled("notebook-import", false);
+    expect(hooks.importCloses).toBe(2);
+  });
+
   it("restores disabled features and persists enable and disable choices", async () => {
     await load({ disabledBundledPlugins: ["audio", "audio", 7] });
     expect(plugin.settings.disabledBundledPlugins).toEqual(["audio"]);
