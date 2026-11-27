@@ -564,7 +564,7 @@ Committed history is untouched. Six focused suites passed 188 tests; typecheck,
 changed-file lint, review lint and an isolated build passed. This shutdown
 path has not been tested with a physical stylus or in the Development UI.
 
-The eraser plugin now sequences pointer down, move, lift and cancel through
+Commit `f5eaea3` makes the eraser plugin sequence pointer down, move, lift and cancel through
 view-scoped SDK jobs. The host retains calibrated samples, hit testing,
 preview drawing, document edits and history; a retained job expires after its
 event. Shutdown also clears a borrowed eraser press before its first dab.
@@ -572,7 +572,15 @@ Seven focused suites passed 194 tests, including a full eraser gesture and
 undo; typecheck, changed-file lint, review lint and an isolated build passed.
 The new gesture dispatch has not been measured with pointer hardware or
 exercised in Development. Standalone surface tests still have a host fallback.
-Re-run full gates after this batch.
+A synthetic 500,000-event benchmark of the actual guarded move routing with a
+no-op dab measured a 106.15 ms median versus 3.57 ms for the host fallback;
+this includes gesture-job allocation but excludes dab routing, hit testing,
+rendering and pointer hardware. It is not comparable to the M1 scale erase
+benchmark or a device latency result. At `f5eaea3`, the full suite passed
+6,119 tests with 9 skipped; coverage thresholds passed (93.78% statements,
+87.78% branches, 94.07% functions, 95.56% lines). Typecheck, full lint, review
+lint, formatting, notebook compatibility within the suite, diff checks and an
+isolated build passed.
 
 ## Pending acceptance
 
