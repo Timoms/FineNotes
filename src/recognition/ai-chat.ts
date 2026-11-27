@@ -23,45 +23,11 @@ import {
   jsonEndpoint,
 } from "./llm-request";
 
-/** A rendered page, base64 without a data-URL prefix. */
-export interface ChatImage {
-  base64: string;
-  mimeType: "image/png" | "image/jpeg";
-}
+import type { ChatFile, ChatTurn } from "../sdk/ask";
+export type { ChatFile, ChatImage, ChatTurn } from "../sdk/ask";
+export { ASK_MAX_PAGES, buildAskFirstTurn } from "../sdk/ask";
 
 export const PDF_MIME = "application/pdf";
-
-/**
- * A file the user attached: a PDF or a picture as base64, or a text file
- * (markdown, code, …) as its text. Exactly one of `base64` and `text` is set.
- */
-export interface ChatFile {
-  name: string;
-  /** `application/pdf`, `image/png|jpeg|gif|webp`, or `text/plain` for text. */
-  mimeType: string;
-  base64?: string;
-  text?: string;
-  /** Its vault path, when it came from the vault, so a saved chat can read it again. Never sent. */
-  path?: string;
-}
-
-export interface ChatTurn {
-  role: "user" | "assistant";
-  text: string;
-  /** Only meaningful on user turns; the model's turns are text. */
-  images?: readonly ChatImage[];
-  /** Files attached to a question; sent before its page images. */
-  files?: readonly ChatFile[];
-  /**
-   * The question as the user typed it, where `text` adds to it (the first
-   * question's line naming its pages). Shown and saved; never sent.
-   */
-  shown?: string;
-  /** 1-based: the pages `images` show, on a question that sent some. Never sent. */
-  pages?: readonly number[];
-  /** On an answer: what Claude did in the notebook to give it. Shown; never sent. */
-  actions?: readonly string[];
-}
 
 /** A conversation for one vendor. A transcription is one of these, one question long. */
 export interface ChatRequestInput extends VendorTarget {
@@ -83,7 +49,6 @@ export interface ChatRequestInput extends VendorTarget {
  * 1,500 input tokens at the render size `page-render.ts` uses, and every
  * follow-up resends them, so 40 pages would cost 60k tokens a question.
  */
-export const ASK_MAX_PAGES = 10;
 
 /** Throws unless `turns` starts with a user turn and alternates roles. */
 export function assertAlternating(turns: readonly ChatTurn[]): void {
@@ -286,30 +251,6 @@ export function buildAskToolsPrompt(): string {
     "Read or search when the question needs pages you were not given. Change the notebook only when the user asks for it, and say what you did.",
     "When asked to check work, point at each problem where it is: a comment at that spot, or mark_area with a comment. Positions are fractions of the page (0 to 1 from the top-left), read off the page's image.",
   ].join("\n");
-}
-
-/**
- * The first question of a conversation: the page images, then a line naming
- * each image's page number, then the question. `pageNumbers` are 1-based and
- * in the same order as `images`.
- */
-export function buildAskFirstTurn(
-  question: string,
-  images: readonly ChatImage[],
-  pageNumbers: readonly number[],
-  totalPages: number,
-): ChatTurn {
-  const lines: string[] = [];
-  if (pageNumbers.length === 1) {
-    lines.push(`The image is page ${pageNumbers[0]} of ${totalPages}.`);
-  } else if (pageNumbers.length > 1) {
-    lines.push(`The images are pages ${pageNumbers.join(", ")} of ${totalPages}, in that order.`);
-    if (pageNumbers.length < totalPages) {
-      lines.push("The other pages of the notebook were not sent.");
-    }
-  }
-  lines.push("", question.trim());
-  return { role: "user", text: lines.join("\n").trim(), images };
 }
 
 /**

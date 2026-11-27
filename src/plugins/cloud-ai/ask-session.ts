@@ -22,55 +22,17 @@
 
 import {
   ASK_MAX_PAGES,
-  type ChatFile,
-  type ChatImage,
-  type ChatTurn,
   buildAskFirstTurn,
-} from "./ai-chat";
-import { attachRefusal } from "./ask-attachments";
-import type { SavedChat } from "./ask-chat-file";
-import { errorMessage } from "../util/errors";
-
-export interface AskPagesResult {
-  images: ChatImage[];
-  /** 1-based, in the same order as `images`. */
-  pageNumbers: number[];
-  totalPages: number;
-}
-
-export interface AskSessionDeps {
-  /** The notebook's vault path, for a saved chat's link back. */
-  notebookPath: () => string;
-  /** The one-time consent. False = the user declined. */
-  confirm: () => Promise<boolean>;
-  /** Render these 1-based pages; pages with nothing on them are left out. */
-  preparePages: (pageNumbers: readonly number[]) => Promise<AskPagesResult>;
-  /**
-   * Send the conversation; resolves to the answer's markdown and what was
-   * done in the notebook on the way (Claude's tools). `onStatus` says what
-   * is happening meanwhile ("Reading page 3…").
-   */
-  ask: (
-    turns: readonly ChatTurn[],
-    onStatus: (status: string) => void,
-  ) => Promise<{ text: string; actions?: readonly string[] }>;
-  /** Write the chat; `path` is where it was written before (null the first time). Resolves to its path. */
-  save: (chat: SavedChat, path: string | null) => Promise<string>;
-  /** Remove a saved chat's file. */
-  unsave: (path: string) => Promise<void>;
-  /** Read an attached file from the vault again (a reloaded chat's); null when it is gone. */
-  readFile: (path: string) => Promise<ChatFile | null>;
-  now: () => Date;
-}
-
-/** A question sent and not yet answered, or one that failed. */
-export interface AskOutstanding {
-  question: string;
-  /** What is happening, for the dots ("Reading pages 2, 3…"); "" while waiting for the answer. */
-  status: string;
-  /** Set when it failed. */
-  error?: string;
-}
+  attachRefusal,
+  shownText,
+  pagesPhrase,
+  type ChatFile,
+  type ChatTurn,
+  type SavedChat,
+  type AskPagesResult,
+  type AskSessionDeps,
+  type AskOutstanding,
+} from "../../sdk";
 
 export class AskSession {
   /** Oldest first; only answered questions are in it. */
@@ -297,7 +259,11 @@ export class AskSession {
       await this.persist();
     } catch (error) {
       if (stale()) return;
-      this.outstanding = { question: text, status: "", error: errorMessage(error) };
+      this.outstanding = {
+        question: text,
+        status: "",
+        error: error instanceof Error ? error.message : String(error),
+      };
       this.changed();
     }
   }
@@ -414,17 +380,6 @@ function hasData(file: ChatFile): boolean {
 function listPhrase(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? "";
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
-}
-
-/** A turn as the user sees it: the question as typed, or the answer. */
-export function shownText(turn: ChatTurn): string {
-  return turn.shown ?? turn.text;
-}
-
-/** "page 3", "pages 2, 5 and 7". */
-export function pagesPhrase(pages: readonly number[]): string {
-  if (pages.length === 1) return `page ${pages[0]}`;
-  return `pages ${pages.slice(0, -1).join(", ")} and ${pages[pages.length - 1]}`;
 }
 
 /** The line in front of a follow-up that brings more pages into the chat. */

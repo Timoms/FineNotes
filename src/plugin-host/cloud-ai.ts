@@ -1,5 +1,7 @@
 import type {
   CloudAiService,
+  AskConversationFactory,
+  Disposable,
   ImageGeneration,
   Resources,
   TranscriptionJob,
@@ -15,6 +17,11 @@ export interface CloudAiPorts {
     current: () => boolean,
   ): Promise<TranscriptionJob | null>;
   image(view: ViewHandle, current: () => boolean, resources: Resources): ImageGeneration | null;
+  registerAsk(
+    view: ViewHandle,
+    current: () => boolean,
+    factory: AskConversationFactory,
+  ): Disposable;
 }
 
 export function cloudAiProvider(ports: CloudAiPorts): (session: PluginSession) => CloudAiService {
@@ -28,5 +35,20 @@ export function cloudAiProvider(ports: CloudAiPorts): (session: PluginSession) =
       session.isCurrent(view)
         ? ports.image(view.id, () => session.isCurrent(view), view.resources)
         : null,
+    registerAsk: (view, factory) => {
+      if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
+      const guarded = session.guard(factory);
+      return view.resources.add(
+        ports.registerAsk(
+          view.id,
+          () => session.isCurrent(view),
+          (deps, options) => {
+            const conversation = guarded(deps, options);
+            if (!conversation) throw new Error("Ask AI is unavailable.");
+            return conversation;
+          },
+        ),
+      );
+    },
   });
 }

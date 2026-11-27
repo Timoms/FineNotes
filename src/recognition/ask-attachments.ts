@@ -17,7 +17,13 @@ export type AttachKind = "pdf" | "image" | "text";
  * resends them, and the APIs refuse a request over about 32 MB once base64
  * has grown it by a third.
  */
-export const ATTACH_MAX_BYTES = 20 * 1024 * 1024;
+export {
+  ATTACH_MAX_BYTES,
+  attachmentBytes,
+  sizeLabel,
+  sameAttachment,
+  attachRefusal,
+} from "../sdk/ask";
 
 const IMAGE_TYPES: Record<string, string> = {
   png: "image/png",
@@ -88,40 +94,6 @@ export function attachmentFromBytes(
   }
   const mimeType = kind === "pdf" ? PDF_MIME : IMAGE_TYPES[extensionOf(name)];
   return { name, mimeType, base64: bytesToBase64(bytes), ...at };
-}
-
-/** About how many bytes a file adds to every request it is in. */
-export function attachmentBytes(file: ChatFile): number {
-  if (file.text !== undefined) return new TextEncoder().encode(file.text).length;
-  return Math.floor(((file.base64?.length ?? 0) * 3) / 4);
-}
-
-/** "2.4 MB", "830 KB". */
-export function sizeLabel(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-/** Whether two attachments are the same file (by vault path, else name and size). */
-export function sameAttachment(a: ChatFile, b: ChatFile): boolean {
-  if (a.path || b.path) return a.path === b.path;
-  return a.name === b.name && attachmentBytes(a) === attachmentBytes(b);
-}
-
-/**
- * Why `file` cannot join a conversation that already holds `held` (attached
- * and sent), or null when it can.
- */
-export function attachRefusal(file: ChatFile, held: readonly ChatFile[]): string | null {
-  if (held.some((other) => sameAttachment(other, file))) return `${file.name} is already attached.`;
-  const total = held.reduce((sum, f) => sum + attachmentBytes(f), attachmentBytes(file));
-  if (total > ATTACH_MAX_BYTES) {
-    return (
-      `${file.name} is too big: a chat's files can add up to ${sizeLabel(ATTACH_MAX_BYTES)}, ` +
-      "since every question sends them again."
-    );
-  }
-  return null;
 }
 
 /** A PDF behind some of the picked pages. */

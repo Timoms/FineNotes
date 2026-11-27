@@ -1,4 +1,5 @@
 import { AUTO_TRANSCRIPTION_IDLE_MS, type PluginDefinition, type ViewContext } from "../../sdk";
+import { AskSession } from "./ask-session";
 
 export function cloudAiPlugin(): PluginDefinition {
   return {
@@ -80,6 +81,7 @@ export function cloudAiPlugin(): PluginDefinition {
           },
         });
         context.onView((view) => {
+          cloud.registerAsk(view, (deps, options) => new AskSession(deps, options));
           let timer: number | undefined;
           document.subscribe(view, (event) => {
             if (event.kind !== "document.changed" || event.cause === "reload") return;

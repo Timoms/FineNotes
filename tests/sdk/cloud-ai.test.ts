@@ -3,7 +3,15 @@ import { cloudAiProvider } from "../../src/plugin-host/cloud-ai";
 import { PluginHost } from "../../src/plugin-host/host";
 import { CommandRegistry } from "../../src/plugin-host/commands";
 import { cloudAiPlugin } from "../../src/plugins/cloud-ai";
-import type { DocumentEvent, DocumentService, ImageAspect, TranscriptionJob } from "../../src/sdk";
+import type {
+  AskConversation,
+  AskConversationFactory,
+  AskSessionDeps,
+  DocumentEvent,
+  DocumentService,
+  ImageAspect,
+  TranscriptionJob,
+} from "../../src/sdk";
 
 it("debounces edits, checks consent again, and cancels on disable", async () => {
   vi.useFakeTimers();
@@ -25,6 +33,7 @@ it("debounces edits, checks consent again, and cancels on disable", async () => 
             },
           }) as DocumentService,
         cloudAi: cloudAiProvider({
+          registerAsk: () => ({ dispose() {} }),
           automaticEnabled: () => enabled,
           transcription: run,
           image: () => null,
@@ -97,6 +106,7 @@ it("revokes a running job when the view changes documents", async () => {
     ],
     services: {
       cloudAi: cloudAiProvider({
+        registerAsk: () => ({ dispose() {} }),
         automaticEnabled: () => true,
         transcription: async (_view, _automatic, live) => {
           current = live;
@@ -136,6 +146,7 @@ it("generates only after consent and discards results after disable", async () =
       commands: commands.provider,
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       cloudAi: cloudAiProvider({
+        registerAsk: () => ({ dispose() {} }),
         automaticEnabled: () => false,
         transcription: async () => null,
         image: (_view, current) => ({
@@ -211,6 +222,7 @@ it("clears empty transcripts, skips unchanged pages and preserves completed page
       commands: commands.provider,
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       cloudAi: cloudAiProvider({
+        registerAsk: () => ({ dispose() {} }),
         automaticEnabled: () => false,
         transcription: async () => job,
         image: () => null,
@@ -228,5 +240,55 @@ it("clears empty transcripts, skips unchanged pages and preserves completed page
   expect(read.mock.calls).toEqual([[2], [3]]);
   expect(failed).toHaveBeenCalledWith(4, failure, 1);
   expect(finish).toHaveBeenCalledOnce();
+  await host.dispose();
+});
+
+it("owns each Ask conversation and revokes pending work on disable", async () => {
+  let factory!: AskConversationFactory;
+  let conversation!: AskConversation;
+  let confirm!: (accepted: boolean) => void;
+  const send = vi.fn(async () => ({ text: "answer" }));
+  const deps: AskSessionDeps = {
+    notebookPath: () => "test.notebook.md",
+    confirm: () =>
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+    preparePages: async () => ({ images: [], pageNumbers: [], totalPages: 1 }),
+    ask: send,
+    save: async () => "chat.md",
+    unsave: async () => {},
+    readFile: async () => null,
+    now: () => new Date(),
+  };
+  const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
+  const host = new PluginHost({
+    definitions: [cloudAiPlugin()],
+    services: {
+      commands: commands.provider,
+      document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
+      cloudAi: cloudAiProvider({
+        automaticEnabled: () => false,
+        transcription: async () => null,
+        image: () => null,
+        registerAsk: (_view, _current, create) => {
+          factory = create;
+          conversation = create(deps, { page: 1, totalPages: 1, save: false });
+          return { dispose: () => conversation.dispose() };
+        },
+      }),
+    },
+    report: (problem) => {
+      throw problem.error;
+    },
+  });
+  host.openView("view", "doc");
+  await host.start();
+  const pending = conversation.send("question");
+  await host.disable("cloud-ai");
+  confirm(true);
+  await pending;
+  expect(send).not.toHaveBeenCalled();
+  expect(() => factory(deps, { page: 1, totalPages: 1, save: false })).toThrow("unavailable");
   await host.dispose();
 });

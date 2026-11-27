@@ -1,10 +1,12 @@
-import type { ViewContext } from "./types";
+import type { ViewContext, Disposable } from "./types";
+import type { AskConversationFactory } from "./ask";
 
 /** The host keeps provider configuration, consent and credentials. */
 export interface CloudAiService {
   automaticEnabled(): boolean;
   transcription(view: ViewContext, automatic: boolean): Promise<TranscriptionJob | null>;
   image(view: ViewContext): ImageGeneration | null;
+  registerAsk(view: ViewContext, factory: AskConversationFactory): Disposable;
 }
 
 export interface TranscriptionJob {

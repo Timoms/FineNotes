@@ -977,8 +977,14 @@ credentials, renders pages and dialogs, and owns transcript and image writes.
 Jobs refuse late work after their view or plugin lifetime ends. Image generation
 also requires the host's successful consent check before its request can run.
 The original transcription command ID is retained. This capability is still
-under development: Ask AI and other cloud workflows have not yet migrated,
+under development: other cloud workflows have not yet migrated,
 and this contract does not authorize loading external executable plugins.
+
+`registerAsk` binds a plugin-created conversation factory to one view. The
+plugin owns conversation state and sequencing; the host owns presentation,
+consent, page rendering, tools and restricted chat/attachment storage. The
+binding is removed with the document view or plugin lifetime, and outstanding
+sessions are disposed. The window and sidebar share the same conversation.
 
 ```ts
 export interface ImportedNotebook {

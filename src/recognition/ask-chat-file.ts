@@ -21,30 +21,8 @@ const TURN_RE =
   /^<!-- finenotes-chat: (user|assistant)(?: pages=([0-9,]+))?(?: files=([^\s]+))? -->$/;
 const LABEL = { user: "### You", assistant: "### AI" } as const;
 
-export interface SavedTurn {
-  role: "user" | "assistant";
-  text: string;
-  /** 1-based: the pages whose images went with this question. */
-  pages?: number[];
-  /** Files attached to this question. */
-  files?: SavedFile[];
-}
-
-/** An attached file, as a saved chat remembers it: by vault path when it has one. */
-export interface SavedFile {
-  name: string;
-  path?: string;
-}
-
-export interface SavedChat {
-  /** The notebook's vault path, `.md` included. */
-  notebook: string;
-  /** The notebook's page count when the chat was saved. */
-  totalPages: number;
-  /** ISO time of the first question. */
-  created: string;
-  turns: SavedTurn[];
-}
+import type { SavedChat, SavedFile, SavedTurn } from "../sdk/ask";
+export type { SavedChat, SavedFile, SavedTurn } from "../sdk/ask";
 
 /**
  * A turn's marker; a question that sent pages or files lists them

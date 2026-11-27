@@ -1195,6 +1195,17 @@ changed-file lint and review lint passed. Isolated production builds were
 deployed and reloaded only in the verified Development vault. The image command
 reported that no image service was configured; the transcription command
 opened the text layer in manual mode. No cloud request or generated image was
-tested. Ask AI's stale-session safety was improved, but its orchestration and
-other cloud workflows remain to migrate. M8.3 and its milestone gates remain
+tested. At that point Ask AI's stale-session safety had been improved, but its
+orchestration and other cloud workflows had not yet migrated. M8.3 and its milestone gates remain
 open; see `AUTONOMOUS_PROGRESS.md` for the next action.
+
+### M8.3 cloud AI — Ask conversation batch
+
+The cloud AI plugin now owns the Ask conversation state and sequencing through
+a view-scoped public SDK factory. The host retains the existing window and
+sidebar, destination consent, provider requests, tool execution and restricted
+chat and attachment storage. View replacement or plugin shutdown revokes the
+factory and disposes the conversation. The SDK import boundary and focused Ask,
+view and plugin suites pass. In Development, Ask remained disabled because no
+AI key was configured; no cloud request was made. Cloud parity review, external
+service acceptance and the remaining M8.3 milestone gates remain open.

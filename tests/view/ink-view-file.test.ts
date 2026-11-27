@@ -13,6 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LlmVendor } from "../../src/recognition/llm-request";
+import type { AskConversation, AskSessionDeps } from "../../src/sdk";
 import { TFile, WorkspaceLeaf, notices, resetFakes } from "./fake-obsidian";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
@@ -159,6 +160,31 @@ describe("a clean load", () => {
     view.setViewData("", true);
     expectSameNote(view.getViewData(), buildInkFile("", emptyDocument(1024)));
   });
+});
+
+it("scopes Ask storage and revokes its conversation on plugin shutdown", async () => {
+  const view = openView();
+  view.setViewData(notebookFile(), true);
+  let deps!: AskSessionDeps;
+  const dispose = vi.fn();
+  const session = { dispose } as unknown as AskConversation;
+  const binding = view.registerAskConversation(
+    () => true,
+    (provided) => {
+      deps = provided;
+      return session;
+    },
+  );
+  const open = view as unknown as { askConversation(): AskConversation };
+  expect(open.askConversation()).toBe(session);
+  expect(() => deps.ask([], () => {})).toThrow("not authorized");
+  expect(await deps.readFile("private.md")).toBeNull();
+  await expect(deps.unsave("private.md")).rejects.toThrow("unavailable");
+  await expect(deps.preparePages(Array(11).fill(1))).rejects.toThrow("Invalid Ask page selection");
+  binding.dispose();
+  expect(dispose).toHaveBeenCalledOnce();
+  await expect(deps.preparePages([1])).rejects.toThrow("changed");
+  expect(() => deps.ask([], () => {})).toThrow("not authorized");
 });
 
 describe("files that moved while the note was closed (#14)", () => {

@@ -45,8 +45,8 @@ command ID is preserved. Focused plugin, consent, request and view suites
 passed 220 tests; typecheck, changed-file lint and review lint passed. An
 isolated production build was deployed and reloaded only in Development, where
 the manual provider command opened the text layer and showed its manual-mode
-notice. No cloud request was made. Ask AI and the remaining cloud workflows are
-not yet migrated, so M8.3 remains open. After that commit the full suite passed
+notice. No cloud request was made. Ask AI and the remaining cloud workflows had
+not yet migrated. After that commit the full suite passed
 6,001 tests, with 9 skipped.
 
 Commit `49ffb5f` hardens Ask AI lifetime: an in-flight conversation previously remained live
@@ -55,8 +55,21 @@ guards dialog actions against the original document; the tool request loop
 stops before running a late tool or issuing another request. A request already
 sent cannot be recalled. Focused Ask, view and cloud suites passed 168 tests;
 typecheck, changed-file lint and review lint passed. The subsequent full suite
-passed 6,004 tests, with 9 skipped. This fixes a safety issue; Ask orchestration
-still needs migration to the plugin.
+passed 6,004 tests, with 9 skipped. At that point Ask orchestration had not yet
+migrated to the plugin.
+
+The Ask conversation implementation now lives in the cloud AI plugin. A
+view-scoped SDK factory supplies the conversation shared by the existing window
+and sidebar; the host retains the UI, consent, provider, tool execution and
+notebook storage. Disabling the plugin or replacing the view revokes the
+factory, closes the Ask UI and disposes the conversation. The host restricts
+saved-chat and attachment access to paths selected or created in the session,
+and rejects requests without consent. Focused suites passed 178 tests; the full
+suite passed 6,006 tests with 9 skipped after the final page-count validation.
+Typecheck, lint and formatting passed. An isolated build was deployed and reloaded only in
+Development; Ask was disabled in the UI because no AI key was configured.
+No external request was sent. The final page-count validation was added after
+that build and has not been deployed yet.
 
 The draft cloud SDK contract and the verified M8.3 batches are also described
 in `PLUGIN_SDK_SPEC.md` and `MIGRATION_ROADMAP.md`.
@@ -79,15 +92,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.3 with Ask AI. Inventory `openAsk`, `askHost`, `AskSession`,
-tool calls, attachment handling, consent, cancellation and document rebind
-guards before moving its orchestration through public SDK contracts. The
-conversation currently lives in `src/recognition/ask-session.ts` and is shared
-by both `AskAiModal` and `AskChatPanel`; preserve its draft, page selections,
-pending answer, optional chat files and sidebar/window switching. Design a
-view-scoped public conversation interface and have the cloud AI plugin own its
-lifetime and sequencing; keep network credentials, tool execution, rendering
-and vault access in the host. Check the image menu registration and remaining
-AI settings integrations as well.
+Next: complete the M8.3 parity and lifecycle review. Trace Ask tool rounds,
+image-menu registration, cloud settings and any remaining Core orchestration;
+add missing contract tests before marking the milestone complete. Deploy a
+fresh verified build to Development before further desktop testing. Then run
+the milestone quality gates and continue with M8.4 audio. Preserve drafts,
+history, selected pages, attachments, saved chats and sidebar/window switching.
 Keep credentials and unrestricted vault access in the host. Do not mark desktop,
 device or external-service checks as passed without performing them.

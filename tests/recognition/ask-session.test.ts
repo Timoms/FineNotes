@@ -1,12 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { ASK_MAX_PAGES, type ChatTurn } from "../../src/recognition/ai-chat";
 import type { SavedChat } from "../../src/recognition/ask-chat-file";
-import {
-  AskSession,
-  type AskSessionDeps,
-  pagesPhrase,
-  shownText,
-} from "../../src/recognition/ask-session";
+import { AskSession } from "../../src/plugins/cloud-ai/ask-session";
+import { type AskSessionDeps, pagesPhrase, shownText } from "../../src/sdk";
 
 const img = (page: number) => ({ base64: `P${page}`, mimeType: "image/png" as const });
 

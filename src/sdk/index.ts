@@ -14,6 +14,8 @@ export type * from "./calculator";
 export type * from "./search";
 export type * from "./handwriting";
 export type * from "./cloud-ai";
+export type * from "./ask";
+export { ASK_MAX_PAGES, buildAskFirstTurn, attachRefusal, shownText, pagesPhrase } from "./ask";
 export { AUTO_TRANSCRIPTION_IDLE_MS } from "./cloud-ai";
 export {
   DEVICE_READ_IDLE_MS,

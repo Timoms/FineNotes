@@ -35,10 +35,14 @@ import type {
   SemanticSpelling,
   SemanticEdits,
   ImageGeneration,
+  AskConversation,
+  AskConversationFactory,
+  AskPagesResult,
   TranscriptionJob,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
+import { ASK_MAX_PAGES } from "../sdk";
 import { type HostPlacement, libraryFolderOf } from "../plugin-host/content";
 import type { QuickPalette, QuickPaletteSlot } from "./floating-pen-menu";
 import { readShapeToolStyle } from "../model/shape-style";
@@ -231,7 +235,6 @@ import {
 } from "../model/notebook-files";
 import { pdfsBehind } from "../recognition/ask-attachments";
 import { chatsFolderFor } from "../recognition/ask-chat-file";
-import { type AskPagesResult, AskSession } from "../recognition/ask-session";
 import { GenerateImageModal } from "./generate-image-modal";
 import { AddPage, type Command, InsertImage, RemovePage } from "../model/commands";
 import {
@@ -596,7 +599,11 @@ export class InkView extends TextFileView {
   private quietTimer = 0;
   private images: VaultImageCache | null = null;
   /** The Ask AI conversation about this notebook, while it is open (see `askConversation`). */
-  private askSession: AskSession | null = null;
+  private askSession: AskConversation | null = null;
+  private askFactory: AskConversationFactory | null = null;
+  private askModal: AskAiModal | null = null;
+  private readonly askChats = new Set<string>();
+  private readonly askFiles = new Set<string>();
   /** Ask in its sidebar, beside the page (the other layout is a window). */
   private chatPanel: AskChatPanel | null = null;
   /** The page sidebar was shut when a pinch opened the overview: shut it again after. */
@@ -790,6 +797,7 @@ export class InkView extends TextFileView {
   }
 
   private loadViewData(data: string): void {
+    this.askModal?.close();
     this.chatPanel?.close();
     this.askSession?.dispose();
     this.askSession = null;
@@ -1897,6 +1905,7 @@ export class InkView extends TextFileView {
   override async onUnloadFile(file: TFile): Promise<void> {
     // The conversation was about this notebook's pages.
     this.chatPanel?.close();
+    this.askModal?.close();
     this.askSession?.dispose();
     this.askSession = null;
     if (await this.audio?.finishForUnload()) {
@@ -1965,6 +1974,7 @@ export class InkView extends TextFileView {
   }
 
   override async onClose(): Promise<void> {
+    this.askModal?.close();
     this.askSession?.dispose();
     this.askSession = null;
     this.unwatchPluginToolbar?.();
@@ -2707,15 +2717,44 @@ export class InkView extends TextFileView {
 
   /** Ask, in the layout last chosen: a window, or the sidebar beside the page. */
   private openAsk(): void {
-    if (this.isDamaged()) return;
+    if (this.isDamaged() || !this.askFactory) return;
     if (this.settings.askLayout === "sidebar" && this.chatPanel) {
       this.setChatPanel(true);
       return;
     }
-    new AskAiModal(this.app, this.askHost(), () => {
-      this.setAskLayout("sidebar");
-      this.setChatPanel(true);
-    }).open();
+    const modal = new AskAiModal(
+      this.app,
+      this.askHost(),
+      () => {
+        this.setAskLayout("sidebar");
+        this.setChatPanel(true);
+      },
+      () => {
+        if (this.askModal === modal) this.askModal = null;
+      },
+    );
+    this.askModal = modal;
+    modal.open();
+  }
+
+  registerAskConversation(current: () => boolean, factory: AskConversationFactory): Disposable {
+    const guarded: AskConversationFactory = (deps, options) => {
+      if (!current()) throw new Error("The notebook view has changed.");
+      return factory(deps, options);
+    };
+    this.askFactory = guarded;
+    return {
+      dispose: () => {
+        if (this.askFactory !== guarded) return;
+        this.askFactory = null;
+        this.askModal?.close();
+        this.chatPanel?.close();
+        this.askSession?.dispose();
+        this.askSession = null;
+        this.askChats.clear();
+        this.askFiles.clear();
+      },
+    };
   }
 
   private setAskLayout(layout: "window" | "sidebar"): void {
@@ -2804,6 +2843,10 @@ export class InkView extends TextFileView {
           new Notice("FineNotes: that chat could not be read.");
           return;
         }
+        this.askChats.add(path);
+        for (const turn of chat.turns)
+          for (const attachment of turn.files ?? [])
+            if (attachment.path) this.askFiles.add(attachment.path);
         session.load(chat, path);
       },
       rememberSave: (save) => {
@@ -2819,31 +2862,71 @@ export class InkView extends TextFileView {
    * the dialog loses neither the chat nor the draft. Before anything is
    * asked, it follows the page being read.
    */
-  private askConversation(): AskSession {
+  private askConversation(): AskConversation {
     const current = (this.surface?.currentPage ?? 0) + 1;
     let session = this.askSession;
     if (!session) {
       const doc = this.doc;
       const file = this.file;
+      let authorized = false;
+      const factory = this.askFactory;
+      if (!factory) throw new Error("Ask AI is unavailable.");
       const live = (): boolean =>
-        this.doc === doc && this.file === file && this.askSession === session;
-      session = new AskSession(
+        this.doc === doc &&
+        this.file === file &&
+        this.askSession === session &&
+        this.askFactory === factory;
+      session = factory(
         {
-          notebookPath: () => this.file?.path ?? "",
-          confirm: () =>
-            this.plugin.confirmAiSend(
+          notebookPath: () => file?.path ?? "",
+          confirm: async () => {
+            authorized = false;
+            if (!live()) return false;
+            authorized = await this.plugin.confirmAiSend(
               this.plugin.textAiConfig(),
               "Asking about your notes",
               "images of the pages you pick, together with your question,",
-            ),
-          preparePages: (numbers) =>
-            this.collectAskPages(
-              numbers.map((n) => n - 1).filter((i) => i >= 0 && i < this.doc.pages.length),
-            ),
-          ask: (turns, onStatus) => this.askWithTools(turns, onStatus, live),
-          save: (chat, path) => writeChat(this.app, chat, path, this.chatsFolder()),
-          unsave: (path) => trashChat(this.app, path),
-          readFile: (path) => readAttachment(this.app, path),
+            );
+            return authorized && live();
+          },
+          preparePages: async (numbers) => {
+            if (!live()) throw new Error("The notebook view has changed.");
+            if (!Array.isArray(numbers) || numbers.length > ASK_MAX_PAGES)
+              throw new Error("Invalid Ask page selection.");
+            const pages = await this.collectAskPages(
+              numbers
+                .map((n) => n - 1)
+                .filter((i) => Number.isInteger(i) && i >= 0 && i < doc.pages.length),
+            );
+            if (!live()) throw new Error("The notebook view has changed.");
+            return pages;
+          },
+          ask: (turns, onStatus) => {
+            if (!live() || !authorized) throw new Error("Ask AI is not authorized.");
+            authorized = false;
+            return this.askWithTools(turns, onStatus, live);
+          },
+          save: async (chat, path) => {
+            if (!live() || (path !== null && !this.askChats.has(path)))
+              throw new Error("The chat is unavailable.");
+            const saved = await writeChat(
+              this.app,
+              { ...chat, notebook: file?.path ?? "" },
+              path,
+              this.chatsFolder(),
+            );
+            if (live()) this.askChats.add(saved);
+            return saved;
+          },
+          unsave: async (path) => {
+            if (!live() || !this.askChats.has(path)) throw new Error("The chat is unavailable.");
+            await trashChat(this.app, path);
+            this.askChats.delete(path);
+          },
+          readFile: (path) =>
+            live() && this.askFiles.has(path)
+              ? readAttachment(this.app, path)
+              : Promise.resolve(null),
           now: () => new Date(),
         },
         { page: current, totalPages: this.doc.pages.length, save: this.settings.askSaveChats },

@@ -50,7 +50,7 @@ import {
   pageRanges,
   sizeLabel,
 } from "../recognition/ask-attachments";
-import { type AskSession, pagesPhrase, shownText } from "../recognition/ask-session";
+import { type AskConversation, pagesPhrase, shownText } from "../sdk";
 import { bytesToBase64 } from "../recognition/audio-request";
 import { type SavedChatEntry, attachableFiles, readAttachment } from "./ask-chats-io";
 import { DialogKeyboard } from "./dialog-keyboard";
@@ -58,7 +58,7 @@ import { keyboardHeight } from "./keyboard";
 import { writeSystemText } from "./system-clipboard";
 
 export interface AskAiHost {
-  session: AskSession;
+  session: AskConversation;
   /** Markdown links in answers resolve against this note. */
   sourcePath: string;
   /** Who answers ("Anthropic (Claude)"), for the line under the pages. */
@@ -117,7 +117,7 @@ const CHIP_THUMB_PX = 26;
  * so switching between them keeps the chat and the draft.
  */
 export class AskChat {
-  private readonly session: AskSession;
+  private readonly session: AskConversation;
   /** Owns the markdown render children of every answer; unloaded on close. */
   private component: Component | null = null;
   private unsubscribe: (() => void) | null = null;
@@ -976,6 +976,7 @@ export class AskAiModal extends Modal {
     app: App,
     private readonly host: AskAiHost,
     private readonly switchLayout: () => void,
+    private readonly closed: () => void = () => {},
   ) {
     super(app);
   }
@@ -1001,6 +1002,7 @@ export class AskAiModal extends Modal {
     this.chat?.destroy();
     this.chat = null;
     this.contentEl.empty();
+    this.closed();
   }
 }
 
