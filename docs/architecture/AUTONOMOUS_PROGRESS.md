@@ -528,12 +528,15 @@ thresholds passed (93.8% statements, 87.8% branches, 94.1% functions, 95.57%
 lines). Typecheck, full lint, review lint, formatting, notebook compatibility
 within the suite, diff checks and an isolated build passed.
 
-Vault import picker candidates now pass through the plugin selection policy;
+Commit `8a77e7c` routes vault import picker candidates through the plugin selection policy;
 the host enumerates and filters supported files first, so the plugin receives
 only candidate names and never vault file contents or unrelated filenames. Four
 focused suites passed 37 tests; typecheck, changed-file lint, review lint and
 an isolated build passed. The picker has not been checked in Development since
-this change. Re-run full gates after this batch.
+this change. At `8a77e7c`, the full suite passed 6,107 tests with 9 skipped;
+coverage thresholds passed (93.8% statements, 87.8% branches, 94.1% functions,
+95.57% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
 
 ## Pending acceptance
 
