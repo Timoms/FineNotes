@@ -42,6 +42,7 @@ import type {
   AudioPlaybackHandler,
   AudioRecordingHandler,
   PdfExportHandler,
+  PdfImportReadJob,
   PenGestureContext,
   AskConversation,
   AskConversationFactory,
@@ -644,6 +645,11 @@ export class InkView extends TextFileView {
   private penGesturePolicy: {
     current: () => boolean;
     decide: (context: PenGestureContext) => boolean;
+  } | null = null;
+  private pdfImporter: {
+    current: () => boolean;
+    run: (job: PdfImportReadJob) => Promise<void>;
+    dialogs: Set<PdfImportModal>;
   } | null = null;
   private pdfExporter: {
     current: () => boolean;
@@ -6909,9 +6915,27 @@ export class InkView extends TextFileView {
     }
   }
 
+  registerPdfImporter(
+    current: () => boolean,
+    run: (job: PdfImportReadJob) => Promise<void>,
+  ): Disposable {
+    const binding = { current, run, dialogs: new Set<PdfImportModal>() };
+    this.pdfImporter = binding;
+    return {
+      dispose: () => {
+        if (this.pdfImporter !== binding) return;
+        this.pdfImporter = null;
+        for (const dialog of binding.dialogs) dialog.close();
+        binding.dialogs.clear();
+      },
+    };
+  }
+
   /** Import an unchanged PDF attachment or reference an existing vault PDF. */
   importPdf(fromVault = false): void {
     if (this.isProtected() || !this.file || !this.surface || this.refusePractice()) return;
+    const binding = this.pdfImporter;
+    if (!binding?.current()) return;
     if (this.isSinglePage) {
       new Notice("Convert this single page to a notebook before importing a PDF.");
       return;
@@ -6920,6 +6944,8 @@ export class InkView extends TextFileView {
     const surface = this.surface;
     const document = surface.document;
     const current = (): boolean =>
+      this.pdfImporter === binding &&
+      binding.current() &&
       this.file === note &&
       this.surface === surface &&
       surface.document === document &&
@@ -7009,33 +7035,81 @@ export class InkView extends TextFileView {
   ): Promise<void> {
     const note = this.file;
     const surface = this.surface;
-    if (!note || !surface || this.isProtected()) return;
+    const binding = this.pdfImporter;
+    if (!note || !surface || !binding?.current() || this.isProtected()) return;
     if (this.isSinglePage) {
       new Notice("Convert this single page to a notebook before importing a PDF.");
       return;
     }
     const document = surface.document;
     const current = (): boolean =>
+      this.pdfImporter === binding &&
+      binding.current() &&
       this.file === note &&
       this.surface === surface &&
       surface.document === document &&
       !this.isProtected();
     const progress = new Notice("FineNotes: reading PDF pages…", 0);
+    let running = true;
+    let finished = false;
+    let phase: "ready" | "reading" | "read" | "measuring" | "measured" | "chosen" = "ready";
+    let bytes: ArrayBuffer | null = null;
+    let pages: Awaited<ReturnType<typeof measurePdfPages>> = [];
+    const active = (): boolean => running && current();
+    const finish = (): void => {
+      if (!finished) progress.hide();
+      finished = true;
+    };
     try {
-      const bytes = await read();
-      if (!current()) return;
-      const pages = await measurePdfPages(bytes);
-      if (!current()) return;
-      const item: ScanItem = { kind: "pdf", bytes, name, savedPath, pages: [] };
-      new PdfImportModal(this.app, name, pages.length, async (indices) => {
-        if (!current()) return false;
-        item.pages = indices.map((page) => ({ ...pages[page], page }));
-        return this.insertScans([item], "Import PDF", current);
-      }).open();
-    } catch (error) {
-      new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
+      await binding.run({
+        get current() {
+          return active();
+        },
+        read: async () => {
+          if (!active() || phase !== "ready") throw new Error("The PDF import is unavailable.");
+          phase = "reading";
+          bytes = await read();
+          if (active()) phase = "read";
+        },
+        measure: async () => {
+          if (!active() || phase !== "read" || !bytes)
+            throw new Error("The PDF import is unavailable.");
+          phase = "measuring";
+          pages = await measurePdfPages(bytes);
+          if (active()) phase = "measured";
+        },
+        choose: () => {
+          if (!active() || phase !== "measured" || !bytes)
+            throw new Error("The PDF import is unavailable.");
+          phase = "chosen";
+          const item: ScanItem = { kind: "pdf", bytes, name, savedPath, pages: [] };
+          let open = true;
+          const modal = new PdfImportModal(
+            this.app,
+            name,
+            pages.length,
+            async (indices) => {
+              const canInsert = (): boolean => open && current();
+              if (!canInsert()) return false;
+              item.pages = indices.map((page) => ({ ...pages[page], page }));
+              return this.insertScans([item], "Import PDF", canInsert);
+            },
+            () => {
+              open = false;
+              binding.dialogs.delete(modal);
+            },
+          );
+          binding.dialogs.add(modal);
+          modal.open();
+        },
+        failure: (error) => {
+          if (active()) new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
+        },
+        finish,
+      });
     } finally {
-      progress.hide();
+      running = false;
+      finish();
     }
   }
 

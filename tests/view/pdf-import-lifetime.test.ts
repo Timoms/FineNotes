@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   measure: vi.fn(),
   insert: null as ((pages: number[]) => Promise<boolean>) | null,
   opened: vi.fn(),
+  closed: vi.fn(),
   pickFile: vi.fn(),
   saveAttachment: vi.fn(),
   pickVault: null as ((file: { path: string }) => void) | null,
@@ -28,11 +29,16 @@ vi.mock("../../src/view/pdf-import-modal", () => ({
       _name: string,
       _total: number,
       insert: (pages: number[]) => Promise<boolean>,
+      private readonly onClose: () => void,
     ) {
       state.insert = insert;
     }
     open(): void {
       state.opened();
+    }
+    close(): void {
+      state.closed();
+      this.onClose();
     }
   },
   VaultPdfSuggestModal: class {
@@ -44,6 +50,7 @@ vi.mock("../../src/view/pdf-import-modal", () => ({
 }));
 const { InkView } = await import("../../src/view/ink-view");
 const { DEFAULT_SETTINGS } = await import("../../src/settings");
+const { preparePdfImport } = await import("../../src/plugins/notebook-import");
 
 function setup() {
   const view = new InkView(new WorkspaceLeaf({}) as never, { settings: DEFAULT_SETTINGS } as never);
@@ -60,7 +67,8 @@ function setup() {
   internal.surface = surface;
   vi.spyOn(internal, "isProtected").mockReturnValue(false);
   const insertScans = vi.spyOn(internal, "insertScans").mockResolvedValue(true);
-  return { view, internal, surface, insertScans };
+  const registration = view.registerPdfImporter(() => true, preparePdfImport);
+  return { view, internal, surface, insertScans, registration };
 }
 
 beforeEach(() => {
@@ -68,6 +76,7 @@ beforeEach(() => {
   state.measure.mockResolvedValue([{ width: 100, height: 200 }]);
   state.insert = null;
   state.opened.mockReset();
+  state.closed.mockReset();
   state.pickFile.mockReset();
   state.saveAttachment.mockReset();
   state.pickVault = null;
@@ -163,4 +172,13 @@ it("does not mutate a reloaded document after attachment saving starts", async (
   finish({ path: "test.pdf" });
   expect(await task).toBe(false);
   expect(surface.applyCommand).not.toHaveBeenCalled();
+});
+
+it("closes the PDF dialog and rejects a retained insertion when the plugin stops", async () => {
+  const { internal, registration, insertScans } = setup();
+  await internal.preparePdfImport(async () => new ArrayBuffer(4), "test.pdf");
+  registration.dispose();
+  expect(state.closed).toHaveBeenCalledOnce();
+  expect(await state.insert?.([0])).toBe(false);
+  expect(insertScans).not.toHaveBeenCalled();
 });

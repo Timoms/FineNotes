@@ -1018,7 +1018,8 @@ each converted result is saved. It also sequences packed notebooks and package
 folders in backups through scoped, ordered host jobs. The host owns the
 dialog, parsers, staged writes and rollback. Closing the dialog or stopping the
 plugin prevents the next operation from starting; retained file jobs cannot
-write after the handler ends.
+write after the handler ends. PDF insertion preparation is separately bound to
+the originating view and closes its dialogs when the plugin stops.
 
 The draft `notebookExport` capability binds a PDF export handler to a view.
 The plugin selects streaming or vector-preserving composition and owns page

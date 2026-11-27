@@ -1,4 +1,4 @@
-import type { Disposable } from "./types";
+import type { Disposable, ViewContext } from "./types";
 
 /** Single-file formats, identified by host-owned byte inspection. */
 export type SingleNotebookFormat = "noteful" | "xournal" | "supernote" | "remarkable" | "saber";
@@ -48,6 +48,17 @@ export interface NotebookImportJob {
   failure(index: number, error: unknown): void;
 }
 
+/** Host-held PDF data scoped to one notebook view. */
+export interface PdfImportReadJob {
+  readonly current: boolean;
+  read(): Promise<void>;
+  measure(): Promise<void>;
+  choose(): void;
+  failure(error: unknown): void;
+  finish(): void;
+}
+
 export interface NotebookImportService {
+  registerPdf(view: ViewContext, run: (job: PdfImportReadJob) => Promise<void>): Disposable;
   register(run: (job: NotebookImportJob) => Promise<void>): Disposable;
 }

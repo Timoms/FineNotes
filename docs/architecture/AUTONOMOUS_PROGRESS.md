@@ -387,13 +387,21 @@ Three focused suites passed 202 tests with 4 skipped; typecheck, changed-file
 lint, review lint and an isolated build passed. Re-run the full gates after this
 batch.
 
-The separate PDF insertion workflow now retains its original note, surface and
+Commit `d61f272` makes the separate PDF insertion workflow retain its original note, surface and
 document across file or vault picking, page measurement and attachment saving.
 A reload cannot redirect an insertion into a replacement document; a file
 already saved before a change is retained. Four focused suites passed 135
 tests, including fake picker and delayed attachment tests; typecheck,
 changed-file lint, review lint and an isolated build passed. This fixes a
-lifetime gap but does not yet migrate that PDF insertion workflow to a plugin.
+lifetime gap.
+
+PDF insertion preparation now runs through a view-scoped import plugin job;
+the plugin sequences reading, measurement and dialog opening. The host retains
+PDF bytes, measurement, attachment saving and document history. Stopping the
+plugin closes its PDF dialogs and blocks pending or retained actions. Six
+focused suites passed 146 tests; typecheck, changed-file lint, review lint and
+an isolated build passed. PDF range and insertion-dialog decisions remain in
+the host and have not been verified in the Development UI for this batch.
 
 ## Pending acceptance
 
@@ -413,9 +421,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate the separate PDF insertion workflow in `InkView.importPdf`,
-`preparePdfImport` and `PdfImportModal` to the built-in import plugin using
-view-scoped SDK jobs. Preserve picker gesture timing, page ranges, cancellation,
+Next: continue migrating PDF insertion by moving page-range selection and
+insertion-dialog sequencing from `PdfImportModal` into the built-in import
+plugin through view-scoped jobs. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep

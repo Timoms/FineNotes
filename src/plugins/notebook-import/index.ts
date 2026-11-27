@@ -2,6 +2,7 @@ import type {
   ArchiveNotebookFormat,
   NotebookImportBackup,
   NotebookImportJob,
+  PdfImportReadJob,
   PluginDefinition,
   SingleNotebookFormat,
 } from "../../sdk";
@@ -58,6 +59,20 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   }
 }
 
+export async function preparePdfImport(job: PdfImportReadJob): Promise<void> {
+  try {
+    if (!job.current) return;
+    await job.read();
+    if (!job.current) return;
+    await job.measure();
+    if (job.current) job.choose();
+  } catch (error) {
+    if (job.current) job.failure(error);
+  } finally {
+    job.finish();
+  }
+}
+
 export function notebookImportPlugin(): PluginDefinition {
   return {
     manifest: {
@@ -69,7 +84,11 @@ export function notebookImportPlugin(): PluginDefinition {
     },
     create: () => ({
       activate(context) {
-        context.service("notebookImport").register(runNotebookImport);
+        const service = context.service("notebookImport");
+        service.register(runNotebookImport);
+        context.onView((view) => {
+          service.registerPdf(view, preparePdfImport);
+        });
       },
     }),
   };

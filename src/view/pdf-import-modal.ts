@@ -34,6 +34,7 @@ export class PdfImportModal extends Modal {
     private readonly name: string,
     private readonly total: number,
     private readonly insert: (indices: number[]) => Promise<boolean>,
+    private readonly onImportClosed: () => void = () => {},
   ) {
     super(app);
   }
@@ -105,5 +106,6 @@ export class PdfImportModal extends Modal {
   override onClose(): void {
     this.keyboard?.end();
     this.contentEl.empty();
+    this.onImportClosed();
   }
 }

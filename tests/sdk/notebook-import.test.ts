@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { PluginHost } from "../../src/plugin-host/host";
 import { notebookImportProvider } from "../../src/plugin-host/notebook-import";
 import { notebookImportPlugin } from "../../src/plugins/notebook-import";
-import type { NotebookImportJob } from "../../src/sdk";
+import type { NotebookImportJob, PdfImportReadJob } from "../../src/sdk";
 
 it("stops a batch after the current file when the plugin is disabled", async () => {
   let current!: () => boolean;
@@ -19,11 +19,14 @@ it("stops a batch after the current file when the plugin is disabled", async () 
   const host = new PluginHost({
     definitions: [notebookImportPlugin()],
     services: {
-      notebookImport: notebookImportProvider((active, callback) => {
-        current = active;
-        run = callback;
-        return { dispose };
-      }),
+      notebookImport: notebookImportProvider(
+        (active, callback) => {
+          current = active;
+          run = callback;
+          return { dispose };
+        },
+        () => ({ dispose() {} }),
+      ),
     },
     report: (problem) => {
       throw problem.error;
@@ -170,4 +173,54 @@ it("stops backup traversal when a packed notebook cancels the job", async () => 
   });
   expect(importPacked).toHaveBeenCalledOnce();
   expect(importFolder).not.toHaveBeenCalled();
+});
+
+it("stops PDF preparation before measuring when the plugin is disabled", async () => {
+  let current!: () => boolean;
+  let run!: (job: PdfImportReadJob) => Promise<void>;
+  let finishRead!: () => void;
+  const reading = new Promise<void>((resolve) => {
+    finishRead = resolve;
+  });
+  const measure = vi.fn(async () => {});
+  const choose = vi.fn();
+  const finish = vi.fn();
+  const dispose = vi.fn();
+  const host = new PluginHost({
+    definitions: [notebookImportPlugin()],
+    services: {
+      notebookImport: notebookImportProvider(
+        () => ({ dispose() {} }),
+        (_view, active, callback) => {
+          current = active;
+          run = callback;
+          return { dispose };
+        },
+      ),
+    },
+    report: (problem) => {
+      throw problem.error;
+    },
+  });
+  host.openView("view", "doc");
+  await host.start();
+  const job: PdfImportReadJob = {
+    get current() {
+      return current();
+    },
+    read: () => reading,
+    measure,
+    choose,
+    failure: vi.fn(),
+    finish,
+  };
+  const pending = run(job);
+  await host.disable("notebook-import");
+  finishRead();
+  await pending;
+  expect(measure).not.toHaveBeenCalled();
+  expect(choose).not.toHaveBeenCalled();
+  expect(finish).toHaveBeenCalledOnce();
+  expect(dispose).toHaveBeenCalledOnce();
+  await host.dispose();
 });

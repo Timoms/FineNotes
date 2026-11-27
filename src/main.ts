@@ -679,15 +679,18 @@ export default class GoodObsidianPlugin extends Plugin {
         notebookExport: notebookExportProvider((view, current, handler) =>
           requireView(view).registerPdfExporter(current, handler),
         ),
-        notebookImport: notebookImportProvider((current, run) => {
-          const binding = { current, run };
-          this.notebookImport = binding;
-          return {
-            dispose: () => {
-              if (this.notebookImport === binding) this.notebookImport = null;
-            },
-          };
-        }),
+        notebookImport: notebookImportProvider(
+          (current, run) => {
+            const binding = { current, run };
+            this.notebookImport = binding;
+            return {
+              dispose: () => {
+                if (this.notebookImport === binding) this.notebookImport = null;
+              },
+            };
+          },
+          (view, current, run) => requireView(view).registerPdfImporter(current, run),
+        ),
         audio: audioProvider({
           registerCloudTranscriber: (view, current, run) =>
             requireView(view).registerAudioCloudTranscriber(current, run),
