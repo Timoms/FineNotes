@@ -329,7 +329,12 @@ export function penPlugin(): PluginDefinition {
         const tools = context.service("nativeTools");
         context.onView((view) => {
           tools.own(view, "pen");
-          pen.registerAutoShape(view, (state) => state.enabled && !state.practice);
+          pen.registerGesturePolicy(
+            view,
+            (state) =>
+              state.enabled &&
+              (state.kind === "auto-shape" || state.kind === "circle" ? !state.practice : true),
+          );
         });
         context.service("ui").toolbar({
           id: "pen/button",

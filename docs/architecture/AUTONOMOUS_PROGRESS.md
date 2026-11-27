@@ -305,12 +305,20 @@ one-page notebook was exported to PDF, opened in Obsidian and visually checked:
 the source ink was visible. The result is in the test notebook's `Exports/`
 folder. PDF-backdrop and watermark output remain unverified in the UI.
 
-M9 has started: the pen plugin now decides whether auto-shape runs when a pen
+Commit `a62c549` starts M9: the pen plugin decides whether auto-shape runs when a pen
 or highlighter stroke lifts. The Shape tool stays independent; the host retains
 calibrated samples, geometry, rendering, mutation and history. The callback runs
 once per completed stroke, not on pointer samples. Focused pen, surface and SDK
 suites passed 224 tests; typecheck, changed-file lint, review lint and an
-isolated build passed. This is only the first pen policy, not complete M9.
+isolated build passed. This was the first pen policy, not complete M9.
+
+The pen policy now also decides whether enabled scribble erase, circle-to-lasso
+and line straightening may run. Practice restrictions and original tool checks
+are preserved; geometry, hit testing, transactions and history remain in the
+host. Disabled settings are short-circuited; callbacks run at gesture boundaries,
+not per pointer sample. Five focused suites passed 274 tests, including pointer
+controller tests; typecheck, changed-file lint, review lint and an isolated
+build passed. Real stylus behavior remains unverified.
 
 Two headless quick scale runs on the baseline's Node v26.13.0 workload (50 and
 200 typical pages; reading and PDF workloads skipped) measured 200-page first

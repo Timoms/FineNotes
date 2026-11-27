@@ -1,4 +1,10 @@
-import type { EditingState, EditingOperation, Resources } from "../sdk";
+import type {
+  EditingState,
+  EditingOperation,
+  PenGestureContext,
+  PenGestureKind,
+  Resources,
+} from "../sdk";
 import { bindScrollThumb } from "./scroll-thumb-drag";
 import type { PdfRenderArea } from "../canvas/pdf-raster";
 /**
@@ -664,8 +670,8 @@ export interface InkSurfaceCallbacks {
   returnToPenAfterUse?: () => boolean;
   /** Whether highlighter strokes are drawn as straight runs (`ink/straighten.ts`); on when absent. */
   straightenHighlighter?: () => boolean;
-  /** Pen plugin decides whether its auto-shape gesture runs on lift. */
-  penAutoShape?: (enabled: boolean, practice: boolean) => boolean;
+  /** Pen plugin decides which pen gestures may run. */
+  penGesturePolicy?: (context: PenGestureContext) => boolean;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -6470,13 +6476,22 @@ export class InkSurface {
     if (view) this.focusTextBox(view.input);
   }
 
+  private allowPenGesture(kind: PenGestureKind, enabled: boolean): boolean {
+    if (!enabled) return false;
+    const practice = Boolean(this.practice);
+    return (
+      this.callbacks.penGesturePolicy?.({ kind, enabled, practice }) ??
+      (enabled && (kind === "auto-shape" || kind === "circle" ? !practice : true))
+    );
+  }
+
   private snapOnLift(): boolean {
     const tool = this.toolState.tool;
     if (tool === "shape") return true;
-    if (tool !== "pen" && tool !== "highlighter") return false;
-    const enabled = this.toolState.penAutoShape === true;
-    const practice = Boolean(this.practice);
-    return this.callbacks.penAutoShape?.(enabled, practice) ?? (enabled && !practice);
+    return (
+      (tool === "pen" || tool === "highlighter") &&
+      this.allowPenGesture("auto-shape", this.toolState.penAutoShape === true)
+    );
   }
 
   /**
@@ -6551,7 +6566,7 @@ export class InkSurface {
     const samples = builder.recorded();
     const gestures = penGesturesOf(this.toolState.penGestures);
     const straight =
-      tool === "pen" && gestures.straightenLines
+      tool === "pen" && this.allowPenGesture("straighten", gestures.straightenLines)
         ? straightenPenLine(
             sampledPoints,
             this.atFitZoom(20),
@@ -7208,7 +7223,8 @@ export class InkSurface {
    */
   private scribbleErase(box: PageBox, page: Page, pts: number[]): boolean {
     const gestures = penGesturesOf(this.toolState.penGestures);
-    if (!gestures.scribbleErase || this.toolState.tool !== "pen") return false;
+    if (this.toolState.tool !== "pen" || !this.allowPenGesture("scribble", gestures.scribbleErase))
+      return false;
     const minSize = this.atFitZoom(SCRIBBLE_MIN_PX);
     const scribble = detectScribble(pts, { minSize });
     if (this.debug) {
@@ -7263,7 +7279,8 @@ export class InkSurface {
    */
   private noteCircleLoop(page: Page, stroke: Stroke, command: Command): void {
     this.circleLoop = null;
-    if (!penGesturesOf(this.toolState.penGestures).circleLasso || this.practice) return;
+    if (!this.allowPenGesture("circle", penGesturesOf(this.toolState.penGestures).circleLasso))
+      return;
     if (this.toolState.tool !== "pen" || stroke.tool !== "pen") return;
     const loop = gestureLoopOf(stroke.pts, this.atFitZoom(SNAP_CLOSE_TOLERANCE));
     if (!loop) return;
@@ -7309,7 +7326,8 @@ export class InkSurface {
     const candidate = this.circleLoop;
     const page = this.pageAt(box.index);
     if (!candidate || !page || page.id !== candidate.pageId) return;
-    if (!penGesturesOf(this.toolState.penGestures).circleLasso || this.practice) return;
+    if (!this.allowPenGesture("circle", penGesturesOf(this.toolState.penGestures).circleLasso))
+      return;
     // Only while the loop is still the latest step: taking it back must undo nothing else.
     if (!this.history.isLatest(candidate.command)) {
       this.circleLoop = null;

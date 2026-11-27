@@ -939,8 +939,8 @@ export default class GoodObsidianPlugin extends Plugin {
           },
         }),
         pen: penProvider({
-          registerAutoShape: (view, current, decide) =>
-            requireView(view).registerPenAutoShape(current, decide),
+          registerGesturePolicy: (view, current, decide) =>
+            requireView(view).registerPenGesturePolicy(current, decide),
           read: (view) => this.pluginViews.get(view)?.readPluginPen() ?? null,
           change: (view, change) => {
             const notebook = this.pluginViews.get(view);

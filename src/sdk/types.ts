@@ -1065,15 +1065,18 @@ export type PenChange =
   | { kind: "select-saved"; index: number }
   | { kind: "edit-saved" };
 
-export interface PenAutoShapeContext {
+export type PenGestureKind = "auto-shape" | "scribble" | "circle" | "straighten";
+
+export interface PenGestureContext {
+  readonly kind: PenGestureKind;
   readonly enabled: boolean;
   readonly practice: boolean;
 }
 
 export interface PenService {
-  registerAutoShape(
+  registerGesturePolicy(
     view: ViewContext,
-    decide: (context: PenAutoShapeContext) => boolean,
+    decide: (context: PenGestureContext) => boolean,
   ): Disposable;
   read(view: ViewContext): PenSnapshot;
   change(view: ViewContext, change: PenChange): void;

@@ -42,7 +42,7 @@ import type {
   AudioPlaybackHandler,
   AudioRecordingHandler,
   PdfExportHandler,
-  PenAutoShapeContext,
+  PenGestureContext,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -641,9 +641,9 @@ export class InkView extends TextFileView {
   private unwatchUpdates: (() => void) | null = null;
   /** This view's handle for SDK plugins, while it is open. */
   pluginView: string | null = null;
-  private penAutoShape: {
+  private penGesturePolicy: {
     current: () => boolean;
-    decide: (context: PenAutoShapeContext) => boolean;
+    decide: (context: PenGestureContext) => boolean;
   } | null = null;
   private pdfExporter: {
     current: () => boolean;
@@ -1036,15 +1036,15 @@ export class InkView extends TextFileView {
     this.toolbar?.setState(this.toolState);
   }
 
-  registerPenAutoShape(
+  registerPenGesturePolicy(
     current: () => boolean,
-    decide: (context: PenAutoShapeContext) => boolean,
+    decide: (context: PenGestureContext) => boolean,
   ): Disposable {
     const binding = { current, decide };
-    this.penAutoShape = binding;
+    this.penGesturePolicy = binding;
     return {
       dispose: () => {
-        if (this.penAutoShape === binding) this.penAutoShape = null;
+        if (this.penGesturePolicy === binding) this.penGesturePolicy = null;
       },
     };
   }
@@ -4255,9 +4255,9 @@ export class InkView extends TextFileView {
         paper: this.shownPaper(),
       },
       {
-        penAutoShape: (enabled, practice) => {
-          const binding = this.penAutoShape;
-          return !!binding?.current() && binding.decide({ enabled, practice });
+        penGesturePolicy: (context) => {
+          const binding = this.penGesturePolicy;
+          return !!binding?.current() && binding.decide(context);
         },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),

@@ -2181,12 +2181,16 @@ describe("pen auto-shape policy", () => {
     const surface = surfaceWith({
       toolState: state,
       practice: null,
-      callbacks: { penAutoShape: decide },
+      callbacks: { penGesturePolicy: decide },
     });
     expect(run(surface, "snapOnLift")).toBe(false);
-    expect(decide).toHaveBeenCalledWith(true, false);
+    expect(decide).toHaveBeenCalledWith({ kind: "auto-shape", enabled: true, practice: false });
     state.tool = "shape";
     expect(run(surface, "snapOnLift")).toBe(true);
     expect(decide).toHaveBeenCalledOnce();
+    expect(run(surface, "allowPenGesture", "scribble", false)).toBe(false);
+    expect(decide).toHaveBeenCalledOnce();
+    expect(run(surface, "allowPenGesture", "circle", true)).toBe(false);
+    expect(decide).toHaveBeenLastCalledWith({ kind: "circle", enabled: true, practice: false });
   });
 });

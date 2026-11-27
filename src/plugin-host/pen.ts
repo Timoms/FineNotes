@@ -10,7 +10,7 @@ import { formatMm } from "../model/units";
 import { PluginHostError } from "../sdk/errors";
 import type {
   Disposable,
-  PenAutoShapeContext,
+  PenGestureContext,
   PenChange,
   PenGestureSettings,
   PenService,
@@ -21,10 +21,10 @@ import type {
 import type { PluginSession } from "./host";
 
 export interface PenPorts {
-  registerAutoShape(
+  registerGesturePolicy(
     view: ViewHandle,
     current: () => boolean,
-    decide: (context: PenAutoShapeContext) => boolean,
+    decide: (context: PenGestureContext) => boolean,
   ): Disposable;
   read(view: ViewHandle): PenSnapshot | null;
   change(view: ViewHandle, change: PenChange): void;
@@ -57,12 +57,12 @@ export function penProvider(ports: PenPorts): (session: PluginSession) => PenSer
       };
     };
     return {
-      registerAutoShape: (view, decide) => {
+      registerGesturePolicy: (view, decide) => {
         if (!session.isCurrent(view))
           throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
         const guarded = session.guard(decide);
         return view.resources.add(
-          ports.registerAutoShape(
+          ports.registerGesturePolicy(
             view.id,
             () => session.isCurrent(view),
             (context) => session.isCurrent(view) && guarded(context) === true,
