@@ -1103,6 +1103,13 @@ export interface SelectionCommitJob {
   translate(): void;
 }
 
+/** Copy every selected element category without exposing notebook contents. */
+export interface SelectionCopyJob {
+  readonly current: boolean;
+  collect(kind: SelectionItemKind): void;
+  finish(): boolean;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
@@ -1113,6 +1120,7 @@ export interface SelectionGestureHandler {
   edit(job: SelectionEditJob): void;
   transform(job: SelectionTransformJob): void;
   commit(job: SelectionCommitJob): void;
+  copy(job: SelectionCopyJob): boolean;
 }
 
 export interface SelectionService {

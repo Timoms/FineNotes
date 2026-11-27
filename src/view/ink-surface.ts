@@ -15,6 +15,7 @@ import type {
   SelectionEditJob,
   SelectionTransformJob,
   SelectionCommitJob,
+  SelectionCopyJob,
   SelectionItemKind,
   RulerPointerContext,
   RulerPointerRoute,
@@ -705,6 +706,7 @@ export interface InkSurfaceCallbacks {
   selectionEdit: (job: SelectionEditJob) => void;
   selectionTransform: (job: SelectionTransformJob) => void;
   selectionCommit: (job: SelectionCommitJob) => void;
+  selectionCopy: (job: SelectionCopyJob) => boolean;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
   rulerFinish: (job: RulerFinishJob) => void;
@@ -9871,18 +9873,7 @@ export class InkSurface {
     if (group) {
       const bounds = this.groupBounds(group);
       if (!bounds) return false;
-      clipboard.put(
-        {
-          strokes: group.strokes,
-          images: group.images.filter((image) => image.locked !== true),
-          textBoxes: group.textBoxes,
-          tables: group.tables,
-          graphs: group.graphs,
-        },
-        bounds,
-      );
-      this.syncActionBar();
-      return true;
+      return this.copyGroupSelection(group, bounds);
     }
     const sel = this.liveImageSelection();
     if (!sel) return false;
@@ -9893,6 +9884,63 @@ export class InkSurface {
     this.callbacks.onCopyImage?.(sel.image);
     this.syncActionBar();
     return true;
+  }
+
+  private copyGroupSelection(group: GroupSelection, bounds: Bounds): boolean {
+    const document = this.doc;
+    const page = document.pages.find((candidate) => candidate.id === group.pageId);
+    if (!page) return false;
+    const elements: ElementLists = {
+      strokes: [],
+      images: [],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    };
+    const kinds: SelectionItemKind[] = ["strokes", "images", "textBoxes", "tables", "graphs"];
+    const collected = new Set<SelectionItemKind>();
+    let active = true;
+    let finished = false;
+    const current = () =>
+      active && !finished && this.doc === document && document.pages.includes(page);
+    const job: SelectionCopyJob = {
+      get current() {
+        return current();
+      },
+      collect: (kind) => {
+        if (!current() || !kinds.includes(kind) || collected.has(kind)) return;
+        collected.add(kind);
+        switch (kind) {
+          case "strokes":
+            elements.strokes = group.strokes;
+            break;
+          case "images":
+            elements.images = group.images.filter((image) => image.locked !== true);
+            break;
+          case "textBoxes":
+            elements.textBoxes = group.textBoxes;
+            break;
+          case "tables":
+            elements.tables = group.tables ?? [];
+            break;
+          case "graphs":
+            elements.graphs = group.graphs ?? [];
+            break;
+        }
+      },
+      finish: () => {
+        if (!current() || collected.size !== kinds.length) return false;
+        finished = true;
+        clipboard.put(elements, bounds);
+        this.syncActionBar();
+        return true;
+      },
+    };
+    try {
+      return this.callbacks.selectionCopy(job) && finished;
+    } finally {
+      active = false;
+    }
   }
 
   /** Copy the selection, then take it off the page — one undo step, which puts it back. */

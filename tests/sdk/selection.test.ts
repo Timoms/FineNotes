@@ -12,6 +12,7 @@ import {
   editSelection,
   transformSelection,
   commitSelection,
+  copySelection,
   moveSelection,
   selectionPlugin,
   startSelection,
@@ -31,6 +32,7 @@ import type {
   SelectionEditJob,
   SelectionTransformJob,
   SelectionCommitJob,
+  SelectionCopyJob,
   SelectionService,
   NativeToolService,
   ViewContext,
@@ -265,6 +267,16 @@ it.each([
   expect(calls).toEqual(expected ? [expected] : []);
 });
 
+it("copies all element categories before finalizing the clipboard", () => {
+  const kinds: string[] = [];
+  const finish = vi.fn(() => true);
+  const job: SelectionCopyJob = { current: true, collect: (kind) => kinds.push(kind), finish };
+  expect(copySelection(job)).toBe(true);
+  expect(kinds).toEqual(["strokes", "images", "textBoxes", "tables", "graphs"]);
+  expect(finish).toHaveBeenCalledOnce();
+  expect(copySelection({ ...job, current: false })).toBe(false);
+});
+
 describe("production selection plugin", () => {
   it("selects the host tool and supplies all existing lasso modes", async () => {
     let active = false;
@@ -277,6 +289,7 @@ describe("production selection plugin", () => {
     let editHandler!: (job: SelectionEditJob) => void;
     let transformHandler!: (job: SelectionTransformJob) => void;
     let commitHandler!: (job: SelectionCommitJob) => void;
+    let copyHandler!: (job: SelectionCopyJob) => boolean;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -299,6 +312,7 @@ describe("production selection plugin", () => {
             editHandler = handler.edit;
             transformHandler = handler.transform;
             commitHandler = handler.commit;
+            copyHandler = handler.copy;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -343,6 +357,7 @@ describe("production selection plugin", () => {
     const oldEdit = editHandler;
     const oldTransform = transformHandler;
     const oldCommit = commitHandler;
+    const oldCopy = copyHandler;
     const copied = vi.fn(() => true);
     const removed = vi.fn(() => true);
     const taken = vi.fn();
@@ -507,6 +522,9 @@ describe("production selection plugin", () => {
       translate,
     });
     expect(translate).not.toHaveBeenCalled();
+    const collectCopy = vi.fn();
+    expect(oldCopy({ current: true, collect: collectCopy, finish: () => true })).toBe(false);
+    expect(collectCopy).not.toHaveBeenCalled();
     collectHandler(collectJob);
     expect(collected).toHaveBeenCalledTimes(2);
     tapHandler(tapJob);

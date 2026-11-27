@@ -5,6 +5,7 @@ import type {
   SelectionEditJob,
   SelectionTransformJob,
   SelectionCommitJob,
+  SelectionCopyJob,
   SelectionGestureJob,
   SelectionMode,
   SelectionMoveJob,
@@ -97,6 +98,14 @@ export function commitSelection(job: SelectionCommitJob): void {
   else job.translate();
 }
 
+export function copySelection(job: SelectionCopyJob): boolean {
+  for (const kind of ["strokes", "images", "textBoxes", "tables", "graphs"] as const) {
+    if (!job.current) return false;
+    job.collect(kind);
+  }
+  return job.current && job.finish();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -123,6 +132,7 @@ export function selectionPlugin(): PluginDefinition {
             edit: editSelection,
             transform: transformSelection,
             commit: commitSelection,
+            copy: copySelection,
           });
         });
         context.service("ui").toolbar({

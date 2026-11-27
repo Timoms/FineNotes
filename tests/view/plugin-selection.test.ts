@@ -20,6 +20,7 @@ describe("SDK selection adapter", () => {
       edit: () => {},
       transform: () => {},
       commit: () => {},
+      copy: () => false,
     });
     registration.dispose();
     registration.dispose();

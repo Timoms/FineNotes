@@ -16,6 +16,7 @@ import type { PointerDebugRecord } from "../../src/input/pointer-controller";
 import { type InkRun, type InkTracer, inkRuns, penOptions } from "../../src/ink/freehand";
 import { StrokeBuilder } from "../../src/ink/stroke-builder";
 import { History } from "../../src/model/history";
+import { InkClipboard } from "../../src/model/clipboard";
 import { makeTable } from "../../src/model/table";
 import { type InkDocument, type Page, type Stroke, blankPage } from "../../src/model/document";
 import { IdSequence, highestIdNumber, strokeIdsOf } from "../../src/view/id-sequence";
@@ -38,6 +39,7 @@ import {
   editSelection,
   transformSelection,
   commitSelection,
+  copySelection,
   moveSelection,
   selectionGesture,
   startSelection,
@@ -54,6 +56,7 @@ import type {
   SelectionEditJob,
   SelectionTransformJob,
   SelectionCommitJob,
+  SelectionCopyJob,
   ShapePresetJob,
   RulerMoveJob,
   RulerFinishJob,
@@ -224,6 +227,62 @@ describe("plugin selection transforms", () => {
   });
 });
 
+describe("plugin selection copying", () => {
+  it("copies every category and excludes locked pictures", () => {
+    const doc = documentOf(page("p1", []));
+    const stroke = line("s1", 0, 20, 10);
+    const group = {
+      pageId: "p1",
+      strokes: [stroke],
+      images: [{ id: "open" }, { id: "locked", locked: true }],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    };
+    const put = vi.spyOn(InkClipboard.prototype, "put").mockImplementation(() => {});
+    const syncActionBar = vi.fn();
+    const surface = surfaceWith({
+      doc,
+      callbacks: { selectionCopy: copySelection },
+      liveSelection: () => group,
+      groupBounds: () => ({ minX: 0, minY: 0, maxX: 20, maxY: 20 }),
+      syncActionBar,
+    });
+    expect(run(surface, "copySelection")).toBe(true);
+    expect(put).toHaveBeenCalledWith(
+      expect.objectContaining({ strokes: [stroke], images: [{ id: "open" }] }),
+      expect.anything(),
+    );
+    expect(syncActionBar).toHaveBeenCalledOnce();
+    put.mockRestore();
+  });
+
+  it("rejects incomplete or retained copy jobs", () => {
+    const doc = documentOf(page("p1", []));
+    let retained!: SelectionCopyJob;
+    const put = vi.spyOn(InkClipboard.prototype, "put").mockImplementation(() => {});
+    const surface = surfaceWith({
+      doc,
+      callbacks: {
+        selectionCopy: (job: SelectionCopyJob) => {
+          retained = job;
+          job.collect("strokes");
+          return job.finish();
+        },
+      },
+    });
+    const group = { pageId: "p1", strokes: [], images: [], textBoxes: [], tables: [], graphs: [] };
+    expect(run(surface, "copyGroupSelection", group, { minX: 0, minY: 0, maxX: 1, maxY: 1 })).toBe(
+      false,
+    );
+    expect(retained.current).toBe(false);
+    retained.collect("images");
+    expect(retained.finish()).toBe(false);
+    expect(put).not.toHaveBeenCalled();
+    put.mockRestore();
+  });
+});
+
 describe("plugin selection editing", () => {
   it.each(["delete", "cut"] as const)("sequences %s once and expires its operations", (action) => {
     const calls: string[] = [];
@@ -296,6 +355,44 @@ describe("plugin selection editing", () => {
       expect(doc.pages[0].strokes).toEqual([other]);
     },
   );
+
+  it("copies and cuts a group through both plugin jobs as one history step", () => {
+    const stroke = line("s1", 0, 20, 10);
+    const doc = documentOf(page("p1", [stroke]));
+    const history = new History();
+    const selection = {
+      pageId: "p1",
+      strokes: [stroke],
+      images: [],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    };
+    const put = vi.spyOn(InkClipboard.prototype, "put").mockImplementation(() => {});
+    const surface = surfaceWith({
+      doc,
+      history,
+      callbacks: { selectionEdit: editSelection, selectionCopy: copySelection },
+      liveSelection: () => selection,
+      boxForPage: () => null,
+      groupBounds: () => ({ minX: 0, minY: 0, maxX: 20, maxY: 20 }),
+      clearSelection: vi.fn(),
+      syncActionBar: vi.fn(),
+      selectionTakenAway: vi.fn(),
+      strokeIndex: { refreshPages: vi.fn() },
+      renderDry: vi.fn(),
+      syncTextBoxes: vi.fn(),
+      changed: vi.fn(),
+    });
+    run(surface, "cutSelection");
+    expect(put).toHaveBeenCalledOnce();
+    expect(doc.pages[0].strokes).toEqual([]);
+    history.undo(doc);
+    expect(doc.pages[0].strokes).toEqual([stroke]);
+    history.redo(doc);
+    expect(doc.pages[0].strokes).toEqual([]);
+    put.mockRestore();
+  });
 
   it("does not send a locked delete to the plugin", () => {
     const selectionEdit = vi.fn();
