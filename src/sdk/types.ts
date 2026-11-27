@@ -1065,7 +1065,16 @@ export type PenChange =
   | { kind: "select-saved"; index: number }
   | { kind: "edit-saved" };
 
+export interface PenAutoShapeContext {
+  readonly enabled: boolean;
+  readonly practice: boolean;
+}
+
 export interface PenService {
+  registerAutoShape(
+    view: ViewContext,
+    decide: (context: PenAutoShapeContext) => boolean,
+  ): Disposable;
   read(view: ViewContext): PenSnapshot;
   change(view: ViewContext, change: PenChange): void;
   formatWidth(width: number): string;

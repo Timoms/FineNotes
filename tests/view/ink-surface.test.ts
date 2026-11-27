@@ -2173,3 +2173,20 @@ describe("fit current page", () => {
     },
   );
 });
+
+describe("pen auto-shape policy", () => {
+  it("asks the pen plugin on lift and keeps the shape tool independent", () => {
+    const decide = vi.fn(() => false);
+    const state = { tool: "pen", penAutoShape: true };
+    const surface = surfaceWith({
+      toolState: state,
+      practice: null,
+      callbacks: { penAutoShape: decide },
+    });
+    expect(run(surface, "snapOnLift")).toBe(false);
+    expect(decide).toHaveBeenCalledWith(true, false);
+    state.tool = "shape";
+    expect(run(surface, "snapOnLift")).toBe(true);
+    expect(decide).toHaveBeenCalledOnce();
+  });
+});

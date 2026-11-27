@@ -327,7 +327,10 @@ export function penPlugin(): PluginDefinition {
       activate: (context) => {
         const pen = context.service("pen");
         const tools = context.service("nativeTools");
-        context.onView((view) => tools.own(view, "pen"));
+        context.onView((view) => {
+          tools.own(view, "pen");
+          pen.registerAutoShape(view, (state) => state.enabled && !state.practice);
+        });
         context.service("ui").toolbar({
           id: "pen/button",
           legacyToolbarId: "pen",

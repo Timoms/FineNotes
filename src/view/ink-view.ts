@@ -42,6 +42,7 @@ import type {
   AudioPlaybackHandler,
   AudioRecordingHandler,
   PdfExportHandler,
+  PenAutoShapeContext,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -640,6 +641,10 @@ export class InkView extends TextFileView {
   private unwatchUpdates: (() => void) | null = null;
   /** This view's handle for SDK plugins, while it is open. */
   pluginView: string | null = null;
+  private penAutoShape: {
+    current: () => boolean;
+    decide: (context: PenAutoShapeContext) => boolean;
+  } | null = null;
   private pdfExporter: {
     current: () => boolean;
     handler: PdfExportHandler;
@@ -1029,6 +1034,19 @@ export class InkView extends TextFileView {
     this.toolState.tool = next;
     this.surface.setTool(next);
     this.toolbar?.setState(this.toolState);
+  }
+
+  registerPenAutoShape(
+    current: () => boolean,
+    decide: (context: PenAutoShapeContext) => boolean,
+  ): Disposable {
+    const binding = { current, decide };
+    this.penAutoShape = binding;
+    return {
+      dispose: () => {
+        if (this.penAutoShape === binding) this.penAutoShape = null;
+      },
+    };
   }
 
   readPluginPen(): PenSnapshot | null {
@@ -4237,6 +4255,10 @@ export class InkView extends TextFileView {
         paper: this.shownPaper(),
       },
       {
+        penAutoShape: (enabled, practice) => {
+          const binding = this.penAutoShape;
+          return !!binding?.current() && binding.decide({ enabled, practice });
+        },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
         onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),

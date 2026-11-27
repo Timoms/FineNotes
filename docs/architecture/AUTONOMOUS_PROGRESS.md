@@ -305,6 +305,21 @@ one-page notebook was exported to PDF, opened in Obsidian and visually checked:
 the source ink was visible. The result is in the test notebook's `Exports/`
 folder. PDF-backdrop and watermark output remain unverified in the UI.
 
+M9 has started: the pen plugin now decides whether auto-shape runs when a pen
+or highlighter stroke lifts. The Shape tool stays independent; the host retains
+calibrated samples, geometry, rendering, mutation and history. The callback runs
+once per completed stroke, not on pointer samples. Focused pen, surface and SDK
+suites passed 224 tests; typecheck, changed-file lint, review lint and an
+isolated build passed. This is only the first pen policy, not complete M9.
+
+Two headless quick scale runs on the baseline's Node v26.13.0 workload (50 and
+200 typical pages; reading and PDF workloads skipped) measured 200-page first
+save 646.9/646.4 ms, edit save 652.0/644.5 ms and parse 451.5/431.8 ms,
+compared with M1's 682.8/691.5, 707.1/703.9 and 457.2/456.6 ms. The first
+run overlapped an isolated build. This benchmark does not measure pen callback
+latency, frames or stylus behavior; those hardware gates remain open. Results
+are in `/private/tmp/finenotes-m9-bench.QREXlG2I/`.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -334,6 +349,11 @@ workflow decisions from `InkView.exportPdf` and `ExportPdfModal` through the
 view-scoped SDK plugin. Preserve streamed raster and vector PDF paths, output
 order, watermark decorations, rollback and original-document guards; inspect
 disposable exported files.
+Continue M9 by migrating the remaining production pen and highlighter gesture
+and stroke policies through view-scoped SDK services, followed by shapes,
+eraser, ruler and selection. Preserve calibrated samples and host-owned
+rendering, transactions and history; use disposable pointer tests and compare
+performance against `BASELINE.md` without claiming hardware acceptance.
 Continue the M8.4 orchestration audit, keeping media engines and storage in
 the host and preserving original-document guards and in-flight results.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

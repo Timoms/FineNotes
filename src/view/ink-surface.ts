@@ -664,6 +664,8 @@ export interface InkSurfaceCallbacks {
   returnToPenAfterUse?: () => boolean;
   /** Whether highlighter strokes are drawn as straight runs (`ink/straighten.ts`); on when absent. */
   straightenHighlighter?: () => boolean;
+  /** Pen plugin decides whether its auto-shape gesture runs on lift. */
+  penAutoShape?: (enabled: boolean, practice: boolean) => boolean;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -6468,6 +6470,15 @@ export class InkSurface {
     if (view) this.focusTextBox(view.input);
   }
 
+  private snapOnLift(): boolean {
+    const tool = this.toolState.tool;
+    if (tool === "shape") return true;
+    if (tool !== "pen" && tool !== "highlighter") return false;
+    const enabled = this.toolState.penAutoShape === true;
+    const practice = Boolean(this.practice);
+    return this.callbacks.penAutoShape?.(enabled, practice) ?? (enabled && !practice);
+  }
+
   /**
    * The pen lifted (`final`, its last sample) or was cancelled (`final`
    * null): turn what it drew into a stroke — or a shape, or a scribble that
@@ -6515,11 +6526,7 @@ export class InkSurface {
 
     // The Shape tool's auto mode snaps every stroke on lift, no hold needed,
     // and so does the pen with its auto-shape toggle on.
-    const snapOnLift =
-      this.toolState.tool === "shape" ||
-      (this.toolState.penAutoShape === true &&
-        !this.practice &&
-        (this.toolState.tool === "pen" || this.toolState.tool === "highlighter"));
+    const snapOnLift = this.snapOnLift();
     let shape: { kind: ShapeKind; pts: number[] } | null = snap;
     if (!shape && (heldLongEnough || snapOnLift)) {
       // Held, the pen rested where the stroke ends; snapped on lift, it may

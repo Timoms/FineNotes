@@ -59,11 +59,16 @@ describe("production pen plugin", () => {
     const changes: PenChange[] = [];
     let active = false;
     let controls: readonly Control[] = [];
+    let autoShape!: (context: { enabled: boolean; practice: boolean }) => boolean;
     const toolbar = new ToolbarRegistry();
     const host = new PluginHost({
       definitions: [penPlugin()],
       services: {
         pen: penProvider({
+          registerAutoShape: (_view, _current, decide) => {
+            autoShape = decide;
+            return { dispose() {} };
+          },
           read: () => state,
           change: (_view, change) => {
             changes.push(change);
@@ -124,6 +129,9 @@ describe("production pen plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
+    expect(autoShape({ enabled: true, practice: false })).toBe(true);
+    expect(autoShape({ enabled: false, practice: false })).toBe(false);
+    expect(autoShape({ enabled: true, practice: true })).toBe(false);
     const button = toolbar.get("pen/button");
     expect(button?.legacyToolbarId).toBe("pen");
     button?.run("v");
@@ -220,6 +228,7 @@ describe("production pen plugin", () => {
     expect(changes).toContainEqual({ kind: "select-saved", index: 0 });
     expect(button?.isActive?.("v")).toBe(false);
     await host.disable("pen");
+    expect(autoShape({ enabled: true, practice: false })).toBe(false);
     expect(active).toBe(false);
     expect(toolbar.items()).toEqual([]);
     await host.dispose();
@@ -251,7 +260,13 @@ describe("production pen plugin", () => {
           }),
         },
       ],
-      services: { pen: penProvider({ read: () => state, change }) },
+      services: {
+        pen: penProvider({
+          registerAutoShape: () => ({ dispose() {} }),
+          read: () => state,
+          change,
+        }),
+      },
       report: () => {},
     });
     await host.start();
