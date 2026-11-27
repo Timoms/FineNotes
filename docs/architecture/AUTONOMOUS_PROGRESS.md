@@ -837,6 +837,12 @@ full suite passed 6,221 tests with 9 skipped; coverage passed (93.75% statements
 formatting, notebook compatibility within the suite and diff checks passed.
 SDK versioning and stabilization remain open.
 
+The SDK boundary scanner now parses TypeScript imports and exports, including
+side-effect imports, dynamic imports, import types and require calls; nonliteral
+module loading fails the check. The boundary suite passed 3 tests and changed-file
+lint and diff checks passed. This strengthens verification only; SDK versioning,
+lifecycle audit and the remaining migrations are still open.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -855,8 +861,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: strengthen the SDK import-boundary scanner for side-effect imports and
-require calls, then continue the M8.4 audio orchestration audit, including
+Next: continue the M8.4 audio orchestration audit, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent

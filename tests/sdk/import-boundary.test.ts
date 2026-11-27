@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, dirname } from "node:path";
 import { describe, expect, it } from "vitest";
+import ts from "typescript";
 
 const ROOT = resolve(__dirname, "../..");
 const SDK = join(ROOT, "src/sdk");
@@ -14,10 +15,38 @@ function sourceFiles(folder: string): string[] {
   });
 }
 
-/** Every `from "…"` and `import("…")` specifier in a file. */
+/** Collect every static import, re-export, dynamic import and require call. */
+function importsIn(text: string): string[] {
+  const source = ts.createSourceFile("boundary.ts", text, ts.ScriptTarget.Latest, true);
+  const imports: string[] = [];
+  const add = (node: ts.Node | undefined): void => {
+    imports.push(node && ts.isStringLiteralLike(node) ? node.text : "<dynamic import>");
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      if (node.moduleSpecifier) add(node.moduleSpecifier);
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      add(node.moduleReference.expression);
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
+      add(node.arguments[0]);
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      add(node.argument.literal);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return imports;
+}
+
 function importsOf(file: string): string[] {
-  const text = readFileSync(file, "utf8");
-  return [...text.matchAll(/(?:from\s+|import\(\s*)["']([^"']+)["']/g)].map((match) => match[1]!);
+  return importsIn(readFileSync(file, "utf8"));
 }
 
 function resolvedOutside(file: string, specifier: string, allowed: string[]): string | null {
@@ -29,6 +58,26 @@ function resolvedOutside(file: string, specifier: string, allowed: string[]): st
 }
 
 describe("SDK import boundary", () => {
+  it("detects import forms and rejects nonliteral module loading", () => {
+    expect(
+      importsIn(`
+      import "./side-effect";
+      export { x } from "./exported";
+      import("./lazy");
+      require("./commonjs");
+      type Value = import("./types").Value;
+      import(variable);
+    `),
+    ).toEqual([
+      "./side-effect",
+      "./exported",
+      "./lazy",
+      "./commonjs",
+      "./types",
+      "<dynamic import>",
+    ]);
+  });
+
   it("keeps the SDK free of FineNotes internals, Obsidian and packages", () => {
     const leaks = sourceFiles(SDK).flatMap((file) =>
       importsOf(file)
