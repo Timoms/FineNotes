@@ -100,6 +100,8 @@ describe("version ranges", () => {
     ["0.0.9", ">=0.1.0", false],
     ["0.1", "^0.1.0", false],
     ["0.1.0", "~0.1.0", false],
+    ["9007199254740992.0.0", "9007199254740992.0.0", false],
+    ["1.0.0", ">=999999999999999999999999999999999999.0.0", false],
   ])("%s in %s: %s", (version, range, expected) => {
     expect(satisfiesRange(version, range)).toBe(expected);
   });
@@ -132,12 +134,16 @@ describe("catalogue checks", () => {
         manifest({ id: "noname", name: " " }),
         manifest({ id: "badversion", version: "1.0" }),
         manifest({ id: "badrange", api: "latest" }),
+        manifest({ id: "hugeversion", version: "9007199254740992.0.0" }),
+        manifest({ id: "hugerange", api: ">=0.9007199254740992.0" }),
       ]),
     ).toEqual({
       Pen: "InvalidInput",
       noname: "InvalidInput",
       badversion: "InvalidInput",
       badrange: "InvalidInput",
+      hugeversion: "InvalidInput",
+      hugerange: "InvalidInput",
     });
   });
 

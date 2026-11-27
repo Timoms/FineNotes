@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.4 audio sidebar
+## Current batch: M11 manifest validation
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -883,6 +883,11 @@ integration evidence; the Obsidian dialog, real vault storage and device UI
 remain unverified. The task-owned fixture and outputs are retained at the same
 `/private/tmp/finenotes-pdf-render.vQqbBQhc` path.
 
+The manifest version-validation batch rejects version components outside the
+safe integer range, avoiding inaccurate compatibility comparisons. Three focused
+suites passed 54 tests; typecheck, changed-file lint, review lint and an isolated
+build passed. This does not authorize or implement third-party code loading.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -901,7 +906,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the M8.6 export audit and remaining M8.4 audio orchestration, including
+Next: harden malformed manifest diagnostics and lifecycle isolation, then
+continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent

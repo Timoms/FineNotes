@@ -17,7 +17,8 @@ type Version = readonly [major: number, minor: number, patch: number];
 export function parseVersion(text: string): Version | null {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(text);
   if (!match) return null;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
+  const version: Version = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return version.every(Number.isSafeInteger) ? version : null;
 }
 
 function compare(a: Version, b: Version): number {
