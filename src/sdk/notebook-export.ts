@@ -24,8 +24,16 @@ export interface PdfExportShareJob {
   share(): void;
 }
 
+/** Open only the file produced by this dialog after closing it. */
+export interface PdfExportOpenJob {
+  readonly current: boolean;
+  close(): void;
+  open(): void;
+}
+
 export interface PdfExportHandler {
   share(job: PdfExportShareJob): void;
+  open(job: PdfExportOpenJob): void;
   dialog(job: PdfExportDialogJob): Promise<void>;
   run(job: PdfExportJob): Promise<void>;
   progress(done: number, total: number): string;

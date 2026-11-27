@@ -5044,6 +5044,9 @@ export class InkView extends TextFileView {
       share: (job) => {
         if (current()) binding.handler.share(job);
       },
+      openResult: (job) => {
+        if (current()) binding.handler.open(job);
+      },
       runDialog: async (job) => {
         if (current()) await binding.handler.dialog(job);
       },

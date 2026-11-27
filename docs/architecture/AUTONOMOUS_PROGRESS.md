@@ -503,11 +503,17 @@ rolls back its partial file. Three focused suites passed 13 tests; typecheck,
 changed-file lint, review lint and an isolated build passed. This lifecycle
 change has not been checked in the Development UI.
 
-The export plugin now supplies the per-page rendering and saving progress
+Commit `d0d8ea1` moves per-page rendering and saving progress
 messages; the host keeps rendering, status controls and cancellation. Four
 focused suites passed 16 tests; typecheck, changed-file lint, review lint and
 an isolated build passed. This progress UI has not been checked in Development.
 Re-run full gates after this batch.
+
+The PDF export plugin now sequences opening a completed export. The host allows
+only that dialog's saved PDF to open, once after closing, and expires retained
+actions. Four focused suites passed 17 tests; typecheck, changed-file lint,
+review lint and an isolated build passed. The result action has not been checked
+in the Development UI. Re-run full gates after this batch.
 
 ## Pending acceptance
 

@@ -21,7 +21,13 @@
 
 import { type App, Modal, setIcon } from "obsidian";
 import { type ExportScope, formatPageRange } from "../export/page-range";
-import type { PdfExportDialogJob, PdfExportShareJob, PdfSelection, RangeResult } from "../sdk";
+import type {
+  PdfExportDialogJob,
+  PdfExportOpenJob,
+  PdfExportShareJob,
+  PdfSelection,
+  RangeResult,
+} from "../sdk";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { releaseCanvas } from "./image-import";
 import { errorMessage } from "../util/errors";
@@ -43,6 +49,7 @@ export interface ExportPdfHost {
   runDialog: (job: PdfExportDialogJob) => Promise<void>;
   progress: (done: number, total: number) => string;
   share: (job: PdfExportShareJob) => void;
+  openResult: (job: PdfExportOpenJob) => void;
   pages: (selection: PdfSelection) => number[];
   parse: (input: string, total: number) => RangeResult;
   toggle: (
@@ -408,8 +415,29 @@ export class ExportPdfModal extends Modal {
     }
     const open = actions.createEl("button", { text: "Open" });
     open.addEventListener("click", () => {
-      this.close();
-      this.host.open(saved.path);
+      let active = true;
+      let closed = false;
+      let opened = false;
+      const current = (): boolean => active && this.host.current() && (!this.closed || closed);
+      try {
+        this.host.openResult({
+          get current() {
+            return current();
+          },
+          close: () => {
+            if (!current() || closed) return;
+            closed = true;
+            this.close();
+          },
+          open: () => {
+            if (!current() || !closed || opened) return;
+            opened = true;
+            this.host.open(saved.path);
+          },
+        });
+      } finally {
+        active = false;
+      }
     });
     const done = actions.createEl("button", { cls: "mod-cta", text: "Done" });
     done.addEventListener("click", () => this.close());

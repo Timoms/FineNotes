@@ -27,6 +27,11 @@ export async function exportDialog(job: PdfExportDialogJob): Promise<void> {
 
 export const pdfExportHandler: PdfExportHandler = {
   dialog: exportDialog,
+  open: (job) => {
+    if (!job.current) return;
+    job.close();
+    if (job.current) job.open();
+  },
   share: (job) => {
     if (job.current) job.share();
   },
