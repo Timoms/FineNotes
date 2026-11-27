@@ -8,9 +8,11 @@ import type {
   NotebookImportOpenAction,
 } from "../../src/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { xopp } from "../import/xournal-builders";
 
 const state = vi.hoisted(() => ({
   pdfResult: null as ImportResult | null,
+  isPdf: true,
   saveAttachment: vi.fn(),
 }));
 
@@ -24,7 +26,7 @@ vi.mock("obsidian", async () => {
   };
 });
 vi.mock("../../src/import/pdf", () => ({
-  isPdf: () => true,
+  isPdf: () => state.isPdf,
   readPdf: () => state.pdfResult,
 }));
 vi.mock("../../src/view/pdf-reading", () => ({
@@ -36,7 +38,8 @@ vi.mock("../../src/view/image-import", () => ({
 
 const { emptyDocument } = await import("../../src/model/document");
 const { ImportNotebookModal } = await import("../../src/view/import-notebook-modal");
-const { runNotebookImport, selectFiles } = await import("../../src/plugins/notebook-import");
+const { runNotebookImport, selectFiles, selectSingleFormat, selectArchiveFormat, visitBackup } =
+  await import("../../src/plugins/notebook-import");
 const { FakeEl, Modal, Setting, notices } = await import("../fakes/obsidian");
 
 type Subject = {
@@ -96,6 +99,7 @@ beforeEach(() => {
   Setting.created.length = 0;
   notices.length = 0;
   state.pdfResult = null;
+  state.isPdf = true;
   state.saveAttachment.mockReset();
 });
 
@@ -188,6 +192,31 @@ describe("notebook import saving", () => {
     expect((modal.titleEl as unknown as { text: string }).text).toBe("Nothing was imported");
     expect(Setting.created[0]?.nameEl.text).toBe("Lecture");
     expect(Setting.created[0]?.descEl.text).toContain("could not be saved (Read-only vault)");
+  });
+
+  it("reports a converted notebook that the plugin did not save", async () => {
+    state.isPdf = false;
+    const { modal, subject, create } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertNotebook(
+          selectSingleFormat,
+          selectArchiveFormat,
+          visitBackup,
+          async () => {},
+        );
+        expect(job.summary().resultCount).toBe(0);
+        job.present("Nothing was imported", [], { open: () => {}, more: () => {} });
+      },
+    );
+    const bytes = xopp([{}]);
+    await subject.run([
+      { name: "Test.xopp", read: async () => bytes.slice().buffer as ArrayBuffer },
+    ]);
+    expect(create).not.toHaveBeenCalled();
+    expect((modal.titleEl as unknown as { text: string }).text).toBe("Nothing was imported");
+    expect(Setting.created[0]?.descEl.text).toContain("The imported notebook was not saved");
   });
 
   it("shows a stopped state if the plugin does not present its results", async () => {

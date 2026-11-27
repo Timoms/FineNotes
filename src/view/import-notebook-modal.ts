@@ -469,6 +469,8 @@ export class ImportNotebookModal extends Modal {
                           written.push({ result, file: await this.save(result) });
                         },
                       });
+                      if (current() && !saved)
+                        throw new Error("The imported notebook was not saved.");
                     } finally {
                       open = false;
                     }
