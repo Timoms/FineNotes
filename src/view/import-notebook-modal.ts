@@ -158,7 +158,10 @@ export class ImportNotebookModal extends Modal {
     });
   }
 
-  private selectedFiles(files: readonly File[], reportRefused: boolean): File[] {
+  private selectedFiles<T extends { name: string }>(
+    files: readonly T[],
+    reportRefused: boolean,
+  ): T[] {
     if (!this.active()) return [];
     const selection = this.options.selectFiles(
       files.map((file) => ({ name: file.name, supported: isImportFileName(file.name) })),
@@ -259,6 +262,11 @@ export class ImportNotebookModal extends Modal {
       if (!this.active()) return;
       const picker = new VaultImportSuggestModal(
         this.app,
+        () =>
+          this.selectedFiles(
+            this.app.vault.getFiles().filter((file) => isImportFileName(file.name)),
+            false,
+          ),
         (file) => {
           void this.run([{ name: file.name, read: () => this.app.vault.readBinary(file) }]);
         },
@@ -722,6 +730,7 @@ function ownBuffer(bytes: Uint8Array): ArrayBuffer {
 class VaultImportSuggestModal extends FuzzySuggestModal<TFile> {
   constructor(
     app: App,
+    private readonly items: () => TFile[],
     private readonly pick: (file: TFile) => void,
     private readonly onPickerClosed: () => void,
   ) {
@@ -729,7 +738,7 @@ class VaultImportSuggestModal extends FuzzySuggestModal<TFile> {
     this.setPlaceholder("Find a .goodnotes, .note or .zip file in the vault…");
   }
   getItems(): TFile[] {
-    return this.app.vault.getFiles().filter((file) => isImportFileName(file.name));
+    return this.items();
   }
   getItemText(file: TFile): string {
     return file.path;

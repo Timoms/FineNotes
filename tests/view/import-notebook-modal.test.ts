@@ -14,7 +14,15 @@ const state = vi.hoisted(() => ({
   saveAttachment: vi.fn(),
 }));
 
-vi.mock("obsidian", () => import("../fakes/obsidian"));
+vi.mock("obsidian", async () => {
+  const fake = await import("../fakes/obsidian");
+  return {
+    ...fake,
+    FuzzySuggestModal: class extends fake.Modal {
+      setPlaceholder(): void {}
+    },
+  };
+});
 vi.mock("../../src/import/pdf", () => ({
   isPdf: () => true,
   readPdf: () => state.pdfResult,
@@ -29,7 +37,7 @@ vi.mock("../../src/view/image-import", () => ({
 const { emptyDocument } = await import("../../src/model/document");
 const { ImportNotebookModal } = await import("../../src/view/import-notebook-modal");
 const { runNotebookImport, selectFiles } = await import("../../src/plugins/notebook-import");
-const { FakeEl, Setting, notices } = await import("../fakes/obsidian");
+const { FakeEl, Modal, Setting, notices } = await import("../fakes/obsidian");
 
 type Subject = {
   run(files: readonly { name: string; read: () => Promise<ArrayBuffer> }[]): Promise<void>;
@@ -37,6 +45,7 @@ type Subject = {
   pickerDialogs: Set<{ close(): void }>;
   listenForDrops(zone: HTMLElement): void;
   selectedFiles(files: readonly File[], reportRefused: boolean): File[];
+  showPicker(): void;
 };
 
 function result(attachments = 0): ImportResult {
@@ -61,10 +70,12 @@ function setup(
   const trashFile = vi.fn(async () => undefined);
   const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
   const open = vi.fn(async () => undefined);
+  const getFiles = vi.fn((): TFile[] => []);
   const app = {
     vault: {
       getFolderByPath: () => ({ children: [] }),
       getRoot: () => ({ children: [] }),
+      getFiles,
       createFolder: vi.fn(async () => undefined),
       create,
     },
@@ -78,7 +89,7 @@ function setup(
     ownFolder: false,
     open,
   });
-  return { modal, subject: modal as unknown as Subject, trashFile, create, open };
+  return { modal, subject: modal as unknown as Subject, trashFile, create, open, getFiles };
 }
 
 beforeEach(() => {
@@ -298,5 +309,19 @@ describe("notebook import saving", () => {
     active = false;
     expect(subject.selectedFiles([new File(["pdf"], "Lecture.pdf")], false)).toEqual([]);
     expect(select).not.toHaveBeenCalled();
+  });
+
+  it("offers only supported vault candidates to the plugin picker", () => {
+    const select = vi.fn(selectFiles);
+    const { modal, subject, getFiles } = setup(() => true, runNotebookImport, select);
+    const pdf = { name: "Lecture.pdf", path: "Lecture.pdf" } as TFile;
+    getFiles.mockReturnValue([pdf, { name: "private.md", path: "private.md" } as TFile]);
+    subject.showPicker();
+    const content = modal.contentEl as unknown as InstanceType<typeof FakeEl>;
+    content.find("finenotes-x-import-row")!.dispatch("click");
+    const picker = Modal.made.at(-1) as unknown as { getItems(): TFile[] };
+    expect(picker.getItems()).toEqual([pdf]);
+    expect(select).toHaveBeenCalledWith([{ name: "Lecture.pdf", supported: true }]);
+    modal.onClose();
   });
 });

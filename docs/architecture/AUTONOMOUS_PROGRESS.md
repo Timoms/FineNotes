@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.6 PDF export lifecycle
+## Current batch: M8.5 import picker parity
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -528,6 +528,13 @@ thresholds passed (93.8% statements, 87.8% branches, 94.1% functions, 95.57%
 lines). Typecheck, full lint, review lint, formatting, notebook compatibility
 within the suite, diff checks and an isolated build passed.
 
+Vault import picker candidates now pass through the plugin selection policy;
+the host enumerates and filters supported files first, so the plugin receives
+only candidate names and never vault file contents or unrelated filenames. Four
+focused suites passed 37 tests; typecheck, changed-file lint, review lint and
+an isolated build passed. The picker has not been checked in Development since
+this change. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -546,9 +553,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit remaining PDF result/share workflows, including cancellation and
-partial-file rollback, and migrate remaining decisions through view-scoped SDK
-contracts while preserving output parity. Then audit remaining archive/package conversion
+Next: audit remaining archive/package conversion decisions and import formats
+for parity, including cancellation and staged-write rollback. Continue PDF
+result/share migration through view-scoped SDK contracts while preserving output
+parity and partial-file rollback. Then audit remaining archive/package conversion
 decisions and import formats for M8.5 acceptance. Exercise real import outputs in Development when its window
 is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
