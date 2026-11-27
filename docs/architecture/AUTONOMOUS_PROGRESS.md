@@ -907,6 +907,12 @@ passed (93.74% statements, 87.79% branches, 93.93% functions, 95.56% lines).
 Full lint, review lint, formatting, notebook compatibility within the suite and
 diff checks passed.
 
+The local view-decoration example demonstrates a public SDK manifest and a
+screen-only, view-scoped decoration. A host-backed test checks that the example
+is excluded from export and released on view closure and plugin disable. Four
+focused suites passed 6 tests; typecheck, changed-file lint and review lint passed.
+The example is not automatically loaded or distributed.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable

@@ -102,7 +102,9 @@ The [typechecked template and declaration build](../../examples/plugin-template/
 manifest, command and lifecycle cleanup test for a feature compiled into a
 local FineNotes build. The Bundled plugins settings page shows status, version,
 SDK range and capabilities and persists local enable/disable choices. The
-catalogue remains explicit: this does not discover or execute external code.
+catalogue remains explicit: this does not discover or execute external code. A
+[view-decoration example](../../examples/view-decoration/README.md) shows
+screen-only rendering and view/plugin cleanup with a focused lifecycle test.
 
 ## Future developer experience
 
