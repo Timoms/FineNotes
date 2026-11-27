@@ -8,6 +8,7 @@ import type { DocumentService, HandwritingService, PluginDefinition } from "../.
 const readingPorts = {
   background: () => null,
   wordCheck: () => null,
+  registerSelectionReader: () => ({ dispose() {} }),
   watchWordChecking: () => ({ dispose() {} }),
   watchWordCorrections: () => ({ dispose() {} }),
   learn: async (_signal: AbortSignal) => {},

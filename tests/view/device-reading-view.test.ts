@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type Page, type Stroke, blankPage } from "../../src/model/document";
 import { type GuardStore, ReadingGuard } from "../../src/recognition/reading-guard";
 import type { InkView as InkViewClass } from "../../src/view/ink-view";
+import type { Resources, WordCorrection } from "../../src/sdk";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 
@@ -192,6 +193,35 @@ describe("reading pages on the device", () => {
     step.finish();
     expect(setWordFlags).not.toHaveBeenCalled();
     expect(v.checkedWords.size).toBe(0);
+  });
+
+  it("does not record a correction after navigating away", async () => {
+    const { v } = view(async () => reading, new ReadingGuard(storage(), "1"));
+    Object.assign(v.surface, { document: v.doc });
+    const record = vi.fn();
+    Object.assign(v.plugin, { settings: { checkHandwrittenWords: true }, wordCheck: { record } });
+    v.checkedWords.set("p1", { words: [{ text: "word", strokeIds: ["a"] }] });
+    const prepare = v as unknown as {
+      prepareWordCorrection(
+        index: number,
+        ids: string[],
+        at: { x: number; y: number },
+        active: () => boolean,
+        resources: Resources,
+      ): WordCorrection | null;
+    };
+    const target = prepare.prepareWordCorrection(
+      0,
+      ["a"],
+      { x: 0, y: 0 },
+      () => true,
+      {} as Resources,
+    );
+    expect(target?.current).toBe(true);
+    v.surface.currentPage = 1;
+    expect(target?.current).toBe(false);
+    await target?.answer("misread", "other");
+    expect(record).not.toHaveBeenCalled();
   });
 
   it("reads nothing while reading is paused after a crash", async () => {

@@ -1156,3 +1156,26 @@ open UI on view disposal. Focused SDK and view tests cover action ordering,
 correction, stale callbacks and lifecycle cleanup. Desktop correction and model
 training remain unverified. Next: migrate semantic selection and handwritten
 link orchestration, then run the complete M8.2 gates.
+
+### M8.2 handwriting — semantic selection and link batch
+
+The handwriting plugin chooses cached versus fresh selection recognition,
+coordinates spelling suggestion lookup and one retry, records selected-text
+corrections, and drives handwritten-link discovery. The public handwriting SDK
+exposes scoped selection, spelling, correction, and link jobs; Core retains the
+recognition worker, lexicon and correction persistence, page ink snapshots,
+link parsing and native dialogs. Results are guarded against changed page ink,
+document replacement and plugin or view disposal. SDK regression tests cover
+cached and fresh reads, suggestion ordering, correction recording, cancellation
+and stale background link results.
+
+Verification: the full suite passed (6,003 tests; 9 skipped), the six notebook
+compatibility suites passed (96 tests), coverage thresholds and static checks
+passed, and an isolated production build completed. In the Development vault,
+the installed Grape 2 model read two lines from a disposable notebook. The
+original test notebook's SHA-256 remained unchanged and the word-check setting
+was restored. Correction popover, semantic-selection dialogs, learning/training, and touch or
+stylus input were not verified on a device; the synthetic desktop ink did not
+produce a correction popover. Next: use suitable handwritten words in the
+Development vault to verify correction, selection and learning, then verify
+touch and stylus behavior on a device before declaring M8.2 accepted.

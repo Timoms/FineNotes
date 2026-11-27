@@ -8,6 +8,9 @@ import type {
   BackgroundStep,
   WordCheckStep,
   WordCorrection,
+  SemanticSelection,
+  SemanticReading,
+  SemanticEdits,
 } from "../sdk/handwriting";
 import type { Resources, ViewHandle } from "../sdk/types";
 import type { PluginSession } from "./host";
@@ -25,6 +28,12 @@ export interface HandwritingPorts {
     current: () => boolean,
     resources: Resources,
     listener: (word: WordCorrection) => void,
+  ): { dispose(): void };
+  registerSelectionReader(
+    view: ViewHandle,
+    current: () => boolean,
+    reader: (selection: SemanticSelection) => Promise<SemanticReading | undefined>,
+    record: (edits: SemanticEdits) => void,
   ): { dispose(): void };
   learn(signal: AbortSignal): Promise<void>;
   enabled(): boolean;
@@ -75,6 +84,22 @@ export function handwritingProvider(
             view.resources,
             (word) => {
               void guarded(word);
+            },
+          ),
+        );
+      },
+      registerSelectionReader: (view, reader, record) => {
+        if (!session.isCurrent(view))
+          throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+        const guarded = session.guard(reader);
+        const guardedRecord = session.guard(record);
+        return view.resources.add(
+          ports.registerSelectionReader(
+            view.id,
+            () => session.isCurrent(view),
+            async (selection) => guarded(selection),
+            (edits) => {
+              void guardedRecord(edits);
             },
           ),
         );

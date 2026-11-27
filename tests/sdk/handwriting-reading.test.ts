@@ -25,6 +25,7 @@ it("closes the reading dialog and ignores a model result after document replacem
       handwriting: handwritingProvider({
         background: () => null,
         wordCheck: () => null,
+        registerSelectionReader: () => ({ dispose() {} }),
         watchWordChecking: () => ({ dispose() {} }),
         watchWordCorrections: () => ({ dispose() {} }),
         learn: async () => {},
@@ -71,6 +72,7 @@ it("shows recognition results and reports model errors without stopping the plug
       handwriting: handwritingProvider({
         background: () => null,
         wordCheck: () => null,
+        registerSelectionReader: () => ({ dispose() {} }),
         watchWordChecking: () => ({ dispose() {} }),
         watchWordCorrections: () => ({ dispose() {} }),
         learn: async () => {},

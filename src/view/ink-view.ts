@@ -29,6 +29,11 @@ import type {
   WordCheckStep,
   WordCheckJob,
   WordCorrection,
+  HandwrittenLinkJob,
+  SemanticSelection,
+  SemanticReading,
+  SemanticSpelling,
+  SemanticEdits,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -636,6 +641,11 @@ export class InkView extends TextFileView {
   private readonly wordCorrectionListeners = new Set<
     (index: number, ids: string[], at: { x: number; y: number }) => void
   >();
+  private selectionReader: {
+    active: () => boolean;
+    read: (selection: SemanticSelection) => Promise<SemanticReading | undefined>;
+    record: (edits: SemanticEdits) => void;
+  } | null = null;
   private calculationTimer = 0;
   private pendingCalculation: { pageId: string; strokeId: string } | null = null;
   private readonly calculatedLines = new Set<string>();
@@ -3448,9 +3458,11 @@ export class InkView extends TextFileView {
             { page: step.page, text: readingText(reading), hash: step.hash, device: true },
           ]);
         }
-        if (!current()) return;
-        await this.offerHandwrittenLinks(step.page, reading, current);
       },
+      links: () =>
+        current() && !finished && reading
+          ? this.prepareHandwrittenLinks(step.page, reading, current)
+          : null,
       wordCheck: () => {
         if (!current() || finished || !reading) return null;
         if (!this.wordsChecked) this.keepReading(step.page, step.hash, reading);
@@ -3665,11 +3677,13 @@ export class InkView extends TextFileView {
     const asked = { note: file.path, pageId: page.id, word, strokes, suggestion };
     const doc = this.doc;
     const hash = pageContentHash(page);
+    const activePage = surface.currentPage;
     const current = (): boolean =>
       active() &&
       this.file === file &&
       this.doc === doc &&
       this.surface === surface &&
+      surface.currentPage === activePage &&
       this.wordsChecked &&
       surface.document.pages[index] === page &&
       pageContentHash(page) === hash &&
@@ -3733,53 +3747,52 @@ export class InkView extends TextFileView {
     };
   }
 
-  private async offerHandwrittenLinks(
+  private prepareHandwrittenLinks(
     page: Page,
     reading: PageReading,
-    active: () => boolean = () => true,
-  ): Promise<void> {
+    active: () => boolean,
+  ): HandwrittenLinkJob | null {
     const surface = this.surface;
-    if (!surface) return;
+    if (!surface) return null;
     const doc = this.doc;
     const hash = pageContentHash(page);
-    const bracketed = reading.lines.filter(
-      (line) => line.text.includes("[") || line.greedy.includes("["),
-    );
+    const ink = new Map(inkForReading(page.strokes).map((s) => [s.id, s]));
     const found: HandwrittenLink[] = [];
-    if (bracketed.length > 0) {
-      // The worker found the words: finding them again here would block the
-      // main thread for as long as a dense page takes to segment.
-      const ink = new Map(inkForReading(page.strokes).map((s) => [s.id, s]));
-      for (const read of bracketed) {
-        const groups = read.words
-          .map((word) => word.flatMap((id) => ink.get(id) ?? []))
-          .filter((group) => group.length > 0);
-        if (groups.length === 0) continue;
-        try {
-          const words = await this.plugin.handwriting.readGroups(groups);
-          found.push(
-            ...findHandwrittenLinks(
-              words.map((w, i) => ({
-                text: w.text,
-                greedy: w.greedy,
-                strokeIds: groups[i].map((s) => s.id),
-              })),
-            ),
-          );
-        } catch {
-          return;
-        }
-      }
-    }
-    if (
+    const current = (): boolean =>
       active() &&
       this.surface === surface &&
       this.doc === doc &&
       doc.pages.includes(page) &&
-      pageContentHash(page) === hash
-    ) {
-      surface.setLinkSuggestions(page.id, found);
-    }
+      pageContentHash(page) === hash;
+    return {
+      get current() {
+        return current();
+      },
+      lines: reading.lines.map(({ text, greedy }) => ({ text, greedy })),
+      read: async (index) => {
+        if (!current()) return;
+        const line = reading.lines[index];
+        if (!line) return;
+        const groups = line.words
+          .map((word) => word.flatMap((id) => ink.get(id) ?? []))
+          .filter((group) => group.length > 0);
+        if (groups.length === 0) return;
+        const words = await this.plugin.handwriting.readGroups(groups);
+        if (!current()) return;
+        found.push(
+          ...findHandwrittenLinks(
+            words.map((word, i) => ({
+              text: word.text,
+              greedy: word.greedy,
+              strokeIds: groups[i].map((stroke) => stroke.id),
+            })),
+          ),
+        );
+      },
+      apply: () => {
+        if (current()) surface.setLinkSuggestions(page.id, found);
+      },
+    };
   }
 
   /** Schedule cloud transcription only when its configured destination has consent. */
@@ -5373,25 +5386,61 @@ export class InkView extends TextFileView {
    * page's content now), their text is used: read alone, a word loses the
    * line around it. Those words are then checked against the word list.
    */
+  registerSelectionReader(
+    active: () => boolean,
+    read: (selection: SemanticSelection) => Promise<SemanticReading | undefined>,
+    record: (edits: SemanticEdits) => void,
+  ): Disposable {
+    const registration = { active, read, record };
+    this.selectionReader = registration;
+    return {
+      dispose: () => {
+        if (this.selectionReader === registration) this.selectionReader = null;
+      },
+    };
+  }
+
   private async readSelection(page: Page, strokeIds: readonly string[]): Promise<SelectionText> {
     const none: SelectionText = { text: "", fixes: [], words: [] };
-    if (this.settings.handwritingOnDevice === false || strokeIds.length === 0) return none;
-    const entry = this.pageReadings.get(page.id);
-    if (entry && entry.hash === pageContentHash(page)) {
-      const words = selectionWords(entry.words, entry.read, strokeIds);
-      if (words) {
+    const reader = this.selectionReader;
+    const surface = this.surface;
+    const file = this.file;
+    const doc = this.doc;
+    if (!reader || !surface || !file || !doc || !reader.active()) return none;
+    const hash = pageContentHash(page);
+    const activePage = surface.currentPage;
+    const current = (): boolean =>
+      reader.active() &&
+      this.selectionReader === reader &&
+      this.surface === surface &&
+      surface.currentPage === activePage &&
+      this.settings.handwritingOnDevice !== false &&
+      this.file === file &&
+      this.doc === doc &&
+      doc.pages.includes(page) &&
+      pageContentHash(page) === hash;
+    const selection: SemanticSelection = {
+      get current() {
+        return current();
+      },
+      enabled: this.settings.handwritingOnDevice !== false && strokeIds.length > 0,
+      cached: () => {
+        if (!current()) return null;
+        const entry = this.pageReadings.get(page.id);
+        if (!entry || entry.hash !== hash) return null;
+        const words = selectionWords(entry.words, entry.read, strokeIds);
+        if (!words) return null;
         const text = words.map((w) => w.text).join(" ");
-        return { text, fixes: await this.spellingFixes(page, entry, words), words };
-      }
-    }
-    const ids = new Set(strokeIds);
-    const strokes = page.strokes.filter((stroke) => ids.has(stroke.id));
-    if (strokes.length === 0) return none;
-    try {
-      return { text: await this.plugin.handwriting.readInk(strokes), fixes: [], words: [] };
-    } catch {
-      return none;
-    }
+        return { text, words, spelling: this.prepareSemanticSpelling(page, entry, words, current) };
+      },
+      read: async () => {
+        if (!current()) return "";
+        const ids = new Set(strokeIds);
+        const strokes = page.strokes.filter((stroke) => ids.has(stroke.id));
+        return strokes.length ? this.plugin.handwriting.readInk(strokes) : "";
+      },
+    };
+    return (await reader.read(selection)) ?? none;
   }
 
   /**
@@ -5400,69 +5449,59 @@ export class InkView extends TextFileView {
    * only below `SUGGEST_MARGIN`, cased like the word as read. When the
    * worker no longer keeps the page, it is read once more to keep it.
    */
-  private async spellingFixes(
+  private prepareSemanticSpelling(
     page: Page,
     entry: PageWords,
     words: readonly ReadWord[],
-    retried = false,
-  ): Promise<SpellingFix[]> {
+    current: () => boolean,
+  ): SemanticSpelling | null {
     const file = this.file;
     const lexicon = this.plugin.wordCheck.lexicon();
-    if (!file || !lexicon) return [];
-    try {
-      const flagged = (await this.plugin.wordCheck.flags(file.path, page.id, words)).filter(
-        (w) => w.at,
-      );
-      if (flagged.length === 0) return [];
-      // The underlines' own suggestions, when this reading was checked already.
-      const checked = this.checkedWords.get(page.id);
-      const cached = checked?.hash === entry.hash ? checked.suggestions : undefined;
-      const found = new Map<string, LexiconSuggestion | null>();
-      const missing = flagged.filter((w) => {
-        const hit = cached?.get(strokeKey(w.strokeIds));
-        if (hit !== undefined) found.set(strokeKey(w.strokeIds), hit);
-        return hit === undefined;
-      });
-      if (missing.length > 0) {
-        const items = missing.map((w) => {
-          const at = w.at as NonNullable<ReadWord["at"]>;
+    if (!file || !lexicon || !current()) return null;
+    return {
+      get current() {
+        return current();
+      },
+      threshold: SUGGEST_MARGIN,
+      flagged: async () =>
+        (await this.plugin.wordCheck.flags(file.path, page.id, words)).filter((word) => word.at),
+      cached: (word) => {
+        const checked = this.checkedWords.get(page.id);
+        return checked?.hash === entry.hash
+          ? checked.suggestions?.get(strokeKey(word.strokeIds))
+          : undefined;
+      },
+      suggest: async (missing) => {
+        const items = missing.map((word) => {
+          const at = word.at as NonNullable<ReadWord["at"]>;
           return { line: at.line, text: entry.lines[at.line], start: at.start, end: at.end };
         });
-        const results =
-          entry.id === undefined
-            ? null
-            : await this.plugin.handwriting.suggest(entry.id, items, lexicon);
-        if (results === null) {
-          // Not kept (or never was): read the page again, keeping it, once.
-          if (retried || this.deviceBusy) return [];
-          this.deviceBusy = true;
-          let reading: PageReading;
-          try {
-            reading = await this.plugin.handwriting.readPage(page.strokes, true);
-          } finally {
-            this.deviceBusy = false;
-          }
-          if (pageContentHash(page) !== entry.hash) return [];
-          const again = this.keepReading(page, entry.hash, reading);
-          const keys = new Set(words.map((w) => strokeKey(w.strokeIds)));
-          const same = again.words.filter((w) => keys.has(strokeKey(w.strokeIds)));
-          return this.spellingFixes(page, again, same, true);
+        return entry.id === undefined
+          ? null
+          : this.plugin.handwriting.suggest(entry.id, items, lexicon);
+      },
+      retry: async () => {
+        if (!current() || this.deviceBusy) return null;
+        this.deviceBusy = true;
+        let reading: PageReading;
+        try {
+          reading = await this.plugin.handwriting.readPage(page.strokes, true);
+        } finally {
+          this.deviceBusy = false;
         }
-        missing.forEach((w, i) => found.set(strokeKey(w.strokeIds), results[i] ?? null));
-      }
-      const fixes: SpellingFix[] = [];
-      for (const word of flagged) {
-        const hit = found.get(strokeKey(word.strokeIds));
-        if (!hit || hit.margin >= SUGGEST_MARGIN || hit.words.length === 0) continue;
+        if (!current() || pageContentHash(page) !== entry.hash) return null;
+        const again = this.keepReading(page, entry.hash, reading);
+        const keys = new Set(words.map((word) => strokeKey(word.strokeIds)));
+        const same = again.words.filter((word) => keys.has(strokeKey(word.strokeIds)));
+        return this.prepareSemanticSpelling(page, again, same, current);
+      },
+      fix: (word, suggestion) => {
         const { cs, ce } = wordCore({ text: word.text, start: 0, end: word.text.length });
         const core = word.text.slice(cs, ce);
-        const offered = [...new Set(hit.words.map((w) => matchCase(core, w)))];
-        fixes.push({ token: word.text, words: offered.map((w) => replaceCore(word.text, w)) });
-      }
-      return fixes;
-    } catch {
-      return [];
-    }
+        const offered = [...new Set(suggestion.words.map((item) => matchCase(core, item)))];
+        return { token: word.text, words: offered.map((item) => replaceCore(word.text, item)) };
+      },
+    };
   }
 
   /**
@@ -5471,16 +5510,34 @@ export class InkView extends TextFileView {
    */
   private recordEdits(page: Page, words: readonly ReadWord[], final: string): void {
     const file = this.file;
-    if (!file || words.length === 0) return;
-    for (const { word, text } of editedWords(words, final)) {
-      const ids = new Set(word.strokeIds);
-      const strokes = page.strokes.filter((stroke) => ids.has(stroke.id));
-      void this.plugin.wordCheck.record(
-        { note: file.path, pageId: page.id, word, strokes },
-        "misread",
-        text,
-      );
-    }
+    const reader = this.selectionReader;
+    const doc = this.doc;
+    if (!file || !reader || !doc || words.length === 0) return;
+    const edits = editedWords(words, final);
+    const current = (): boolean =>
+      reader.active() &&
+      this.selectionReader === reader &&
+      this.file === file &&
+      this.doc === doc &&
+      doc.pages.includes(page);
+    reader.record({
+      get current() {
+        return current();
+      },
+      count: edits.length,
+      record: (index) => {
+        if (!current()) return;
+        const edit = edits[index];
+        if (!edit) return;
+        const ids = new Set(edit.word.strokeIds);
+        const strokes = page.strokes.filter((stroke) => ids.has(stroke.id));
+        void this.plugin.wordCheck.record(
+          { note: file.path, pageId: page.id, word: edit.word, strokes },
+          "misread",
+          edit.text,
+        );
+      },
+    });
   }
 
   /**

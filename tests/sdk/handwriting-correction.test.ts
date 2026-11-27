@@ -23,6 +23,7 @@ it("offers correction choices and ignores stale actions after disable", async ()
         handwriting: handwritingProvider({
           background: () => null,
           wordCheck: () => null,
+          registerSelectionReader: () => ({ dispose() {} }),
           watchWordChecking: () => ({ dispose() {} }),
           watchWordCorrections: (_view, current, _resources, listener) => {
             active = current;

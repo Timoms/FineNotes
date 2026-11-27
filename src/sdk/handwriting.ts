@@ -51,8 +51,60 @@ export interface BackgroundReading {
   read(): Promise<void>;
   fail(): void;
   commit(): Promise<void>;
+  links(): HandwrittenLinkJob | null;
   wordCheck(): WordCheckStep | null;
   finish(): void;
+}
+
+/** Link discovery over one page reading; the host retains ink and recognition. */
+export interface HandwrittenLinkJob {
+  readonly current: boolean;
+  readonly lines: readonly { text: string; greedy: string }[];
+  read(index: number): Promise<void>;
+  apply(): void;
+}
+
+export interface SemanticWord {
+  text: string;
+  strokeIds: string[];
+  at?: { line: number; start: number; end: number };
+}
+
+export interface SemanticReading {
+  text: string;
+  fixes: { token: string; words: readonly string[] }[];
+  words: SemanticWord[];
+}
+
+export interface SemanticSelection {
+  readonly current: boolean;
+  readonly enabled: boolean;
+  cached(): { text: string; words: SemanticWord[]; spelling: SemanticSpelling | null } | null;
+  read(): Promise<string>;
+}
+
+export interface SemanticSuggestion {
+  words: readonly string[];
+  margin: number;
+}
+
+export interface SemanticSpelling {
+  readonly current: boolean;
+  readonly threshold: number;
+  flagged(): Promise<SemanticWord[]>;
+  cached(word: SemanticWord): SemanticSuggestion | null | undefined;
+  suggest(words: readonly SemanticWord[]): Promise<readonly (SemanticSuggestion | null)[] | null>;
+  retry(): Promise<SemanticSpelling | null>;
+  fix(
+    word: SemanticWord,
+    suggestion: SemanticSuggestion,
+  ): { token: string; words: readonly string[] };
+}
+
+export interface SemanticEdits {
+  readonly current: boolean;
+  readonly count: number;
+  record(index: number): void;
 }
 
 export interface WordCheckJob {
@@ -100,6 +152,11 @@ export interface HandwritingService {
   wordCheck(view: ViewContext): WordCheckStep | null;
   watchWordChecking(view: ViewContext, listener: () => void): Disposable;
   watchWordCorrections(view: ViewContext, listener: (word: WordCorrection) => void): Disposable;
+  registerSelectionReader(
+    view: ViewContext,
+    reader: (selection: SemanticSelection) => Promise<SemanticReading>,
+    record: (edits: SemanticEdits) => void,
+  ): Disposable;
   learn(): Promise<void>;
   enabled(): boolean;
   page(view: ViewContext): HandwritingPageSession | null;

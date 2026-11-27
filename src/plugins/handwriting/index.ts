@@ -5,8 +5,40 @@ import {
   WORD_CHECK_WAIT_MS,
   type WordCheckStep,
   type WordCorrection,
+  type SemanticSpelling,
+  type SemanticWord,
+  type SemanticSuggestion,
   type PluginDefinition,
 } from "../../sdk";
+
+async function spellingFixes(
+  job: SemanticSpelling | null,
+  retried = false,
+): Promise<{ token: string; words: readonly string[] }[]> {
+  if (!job?.current) return [];
+  try {
+    const flagged = await job.flagged();
+    if (!job.current || flagged.length === 0) return [];
+    const suggestions = new Map<SemanticWord, SemanticSuggestion | null>();
+    const missing = flagged.filter((word) => {
+      const cached = job.cached(word);
+      if (cached !== undefined) suggestions.set(word, cached);
+      return cached === undefined;
+    });
+    if (missing.length) {
+      const results = await job.suggest(missing);
+      if (!job.current) return [];
+      if (results === null) return retried ? [] : spellingFixes(await job.retry(), true);
+      missing.forEach((word, i) => suggestions.set(word, results[i] ?? null));
+    }
+    return flagged.flatMap((word) => {
+      const hit = suggestions.get(word);
+      return hit && hit.margin < job.threshold && hit.words.length ? [job.fix(word, hit)] : [];
+    });
+  } catch {
+    return [];
+  }
+}
 
 export function handwritingPlugin(): PluginDefinition {
   return {
@@ -22,6 +54,31 @@ export function handwritingPlugin(): PluginDefinition {
         const handwriting = context.service("handwriting");
         const document = context.service("document");
         context.onView((view) => {
+          handwriting.registerSelectionReader(
+            view,
+            async (selection) => {
+              const none = { text: "", fixes: [], words: [] };
+              if (!selection.current || !selection.enabled) return none;
+              try {
+                const cached = selection.cached();
+                if (!selection.current) return none;
+                if (cached) {
+                  const fixes = await spellingFixes(cached.spelling);
+                  return selection.current
+                    ? { text: cached.text, words: cached.words, fixes }
+                    : none;
+                }
+                const text = await selection.read();
+                return selection.current ? { text, fixes: [], words: [] } : none;
+              } catch {
+                return none;
+              }
+            },
+            (edits) => {
+              for (let index = 0; index < edits.count && edits.current; index++)
+                edits.record(index);
+            },
+          );
           handwriting.watchWordCorrections(view, (word: WordCorrection) => {
             if (!word.current) return;
             const misread =
@@ -133,6 +190,19 @@ export function handwritingPlugin(): PluginDefinition {
                 return;
               }
               await step.commit();
+              const links = step.links();
+              if (links?.current) {
+                try {
+                  for (const [index, line] of links.lines.entries()) {
+                    if (!links.current) break;
+                    if (line.text.includes("[") || line.greedy.includes("["))
+                      await links.read(index);
+                  }
+                  if (links.current) links.apply();
+                } catch {
+                  // Failed link recognition leaves the existing suggestions intact.
+                }
+              }
               if (step.current) await runWords(step.wordCheck());
               schedule(DEVICE_READ_NEXT_MS);
             } finally {

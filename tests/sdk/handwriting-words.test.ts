@@ -40,6 +40,7 @@ it("runs word checking in order and releases its listener on disable", async () 
               calls.push("finish");
             },
           }),
+          registerSelectionReader: () => ({ dispose() {} }),
           watchWordChecking: () => ({ dispose }),
           watchWordCorrections: () => ({ dispose() {} }),
           enabled: () => true,
