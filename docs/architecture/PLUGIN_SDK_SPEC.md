@@ -1001,6 +1001,9 @@ the host retains model and speech execution and may finish saving an already
 started job. Recording and playback remain to be migrated.
 The plugin also chooses the transcription recording; the host owns and scopes
 the picker and rejects a recording removed before selection.
+Replay timing and page-follow decisions run in the audio plugin; the host
+provides a detached stroke timeline and retains player, input and rendering
+control. The binding closes playback and clears rendering hooks on shutdown.
 
 ```ts
 export interface ImportedNotebook {

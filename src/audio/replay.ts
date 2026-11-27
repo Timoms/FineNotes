@@ -11,14 +11,9 @@
 
 import type { Page, Recording } from "../model/document";
 import { strokeTime } from "./recording";
-
-/** One stroke written during a recording: where it is, and how far into the recording. */
-export interface ReplayStroke {
-  pageId: string;
-  id: string;
-  /** Ms into the recording. */
-  at: number;
-}
+import type { ReplayStroke } from "../sdk/audio-replay";
+export type { ReplayStroke } from "../sdk/audio-replay";
+export { writtenCount, fadedAt, writingAt } from "../sdk/audio-replay";
 
 /** The strokes written while `recording` ran, in the order they were written. */
 export function replayTimeline(pages: readonly Page[], recording: Recording): ReplayStroke[] {
@@ -33,41 +28,6 @@ export function replayTimeline(pages: readonly Page[], recording: Recording): Re
     }
   }
   return out.sort((a, b) => a.at - b.at);
-}
-
-/**
- * How many strokes of the timeline are written `ms` into the recording.
- * Playback asks every frame; the pale set changes only when this does.
- */
-export function writtenCount(timeline: readonly ReplayStroke[], ms: number): number {
-  let lo = 0;
-  let hi = timeline.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (timeline[mid].at <= ms) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
-}
-
-/** The ids of the strokes not written yet `ms` into the recording: the ones drawn pale. */
-export function fadedAt(timeline: readonly ReplayStroke[], ms: number): Set<string> {
-  const out = new Set<string>();
-  for (const stroke of timeline) if (stroke.at > ms) out.add(stroke.id);
-  return out;
-}
-
-/**
- * The page being written `ms` into the recording: that of the last stroke
- * written by then, or `null` before the first.
- */
-export function writingAt(timeline: readonly ReplayStroke[], ms: number): string | null {
-  let page: string | null = null;
-  for (const stroke of timeline) {
-    if (stroke.at > ms) break;
-    page = stroke.pageId;
-  }
-  return page;
 }
 
 /** Strokes in one set and not the other, both ways: what a step of playback changed. */

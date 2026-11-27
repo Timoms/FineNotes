@@ -38,6 +38,7 @@ import type {
   AudioCloudJob,
   AudioDeviceJob,
   AudioTranscriptionMenu,
+  AudioReplayHandler,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -2414,6 +2415,10 @@ export class InkView extends TextFileView {
     device: boolean,
   ): AudioTranscriptionMenu | null {
     return this.audio?.transcriptionMenu(current, resources, device) ?? null;
+  }
+
+  registerAudioReplay(current: () => boolean, replay: AudioReplayHandler): Disposable {
+    return this.audio?.registerReplay(current, replay) ?? { dispose() {} };
   }
 
   runPluginAssistance(id: string): void {

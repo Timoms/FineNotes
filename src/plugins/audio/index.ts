@@ -1,4 +1,5 @@
 import type { AudioCloudJob, AudioDeviceJob, PluginDefinition, ViewContext } from "../../sdk";
+import { replayHandler } from "./replay";
 
 export async function transcribeCloud(job: AudioCloudJob): Promise<void> {
   let started = false;
@@ -66,6 +67,7 @@ export function audioPlugin(): PluginDefinition {
         context.onView((view) => {
           audio.registerCloudTranscriber(view, transcribeCloud);
           audio.registerDeviceTranscriber(view, transcribeDevice);
+          audio.registerReplay(view, replayHandler());
         });
       },
     }),

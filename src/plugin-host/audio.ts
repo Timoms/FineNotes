@@ -3,6 +3,8 @@ import type {
   AudioDeviceJob,
   AudioService,
   AudioTranscriptionMenu,
+  AudioReplayHandler,
+  AudioReplayContext,
   Disposable,
   Resources,
   ViewHandle,
@@ -26,6 +28,7 @@ export interface AudioPorts {
     resources: Resources,
     device: boolean,
   ): AudioTranscriptionMenu | null;
+  registerReplay(view: ViewHandle, current: () => boolean, replay: AudioReplayHandler): Disposable;
 }
 
 export function audioProvider(ports: AudioPorts): (session: PluginSession) => AudioService {
@@ -63,6 +66,27 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
         () => session.isCurrent(view),
         view.resources,
         device,
+      );
+    },
+    registerReplay(view, replay) {
+      if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
+      const time = session.guard((ms: number, context: AudioReplayContext) =>
+        replay.time(ms, context),
+      );
+      const touch = session.guard(() => replay.touch());
+      const reset = session.guard((closed: boolean) => replay.reset(closed));
+      return view.resources.add(
+        ports.registerReplay(view.id, () => session.isCurrent(view), {
+          time: (ms, context) => {
+            time(ms, context);
+          },
+          touch: () => {
+            touch();
+          },
+          reset: (closed) => {
+            reset(closed);
+          },
+        }),
       );
     },
   });

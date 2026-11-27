@@ -215,3 +215,23 @@ it("does not transcribe a recording removed after opening the picker", () => {
   menu?.transcribe(0);
   expect(transcribe).not.toHaveBeenCalled();
 });
+
+it("closes playback and clears replay rendering when the plugin stops", () => {
+  const item = setup();
+  const destroy = vi.fn();
+  const fade = vi.fn();
+  const strokeTap = vi.fn();
+  Object.assign(item.firstSurface, {
+    setFadedStrokes: fade,
+    setStrokeTapHandler: strokeTap,
+    surfaceEl: { removeEventListener() {} },
+  });
+  Object.assign(item.controller, { player: { destroy } });
+  const reset = vi.fn();
+  const binding = item.controller.registerReplay(() => true, { time() {}, touch() {}, reset });
+  binding.dispose();
+  expect(destroy).toHaveBeenCalledOnce();
+  expect(fade).toHaveBeenCalledWith(null);
+  expect(strokeTap).toHaveBeenCalledWith(null);
+  expect(reset).toHaveBeenCalledWith(true);
+});

@@ -42,13 +42,7 @@ import {
   transcriptPathFor,
   uploadSizeProblem,
 } from "../audio/recording";
-import {
-  type ReplayStroke,
-  fadedAt,
-  replayTimeline,
-  writingAt,
-  writtenCount,
-} from "../audio/replay";
+import { replayTimeline } from "../audio/replay";
 import { availablePath, parentFolder } from "../canvas/image-raster";
 import { resolveAttachmentFolder } from "../model/attachment-folders";
 import { attachmentDefaults } from "../settings-data";
@@ -64,6 +58,8 @@ import type {
   AudioCloudJob,
   AudioDeviceJob,
   AudioTranscriptionMenu,
+  AudioReplayContext,
+  AudioReplayHandler,
   Disposable,
   Resources,
 } from "../sdk";
@@ -98,9 +94,6 @@ type StopReason = "user" | "hidden" | "closed" | "file-changed" | RecorderInterr
 /** A recording at least this long asks before the pill's bin discards it, ms. */
 const DISCARD_CONFIRM_MS = 30000;
 
-/** Ink replay turns to the page being written only when the page has not been touched for this long, ms. */
-const FOLLOW_IDLE_MS = 3000;
-
 /** How often the recording pill's time is redrawn, ms. */
 const PILL_TICK_MS = 500;
 
@@ -124,17 +117,13 @@ export class NoteAudio {
   private pill: RecordingPill | null = null;
   private tick = 0;
   private player: AudioPlayerBar | null = null;
-  /**
-   * Ink replay (2.5): the strokes written while the recording in the player
-   * ran, keyed on that recording and the notebook's size; how many of them
-   * are written at the moment shown; the page being written; and when the
-   * page was last touched, so following along never pulls it from a hand.
-   */
-  private replay: { key: string; strokes: ReplayStroke[]; shown: number } | null = null;
-  private replayPage: string | null = null;
-  private touchedAt = 0;
+  private replayBinding: {
+    current: () => boolean;
+    handler: AudioReplayHandler;
+    context: AudioReplayContext;
+  } | null = null;
   private readonly onPageTouch = (): void => {
-    this.touchedAt = performance.now();
+    this.replayBinding?.handler.touch();
   };
   private panel: RecordingsPanel | null = null;
   private transcribing = false;
@@ -532,7 +521,7 @@ export class NoteAudio {
       onReplay: (on) => {
         settings.replayInk = on;
         void this.host.plugin.saveSettings();
-        this.replay = null;
+        this.replayBinding?.handler.reset(false);
         if (on) this.replayAt(player.positionMs);
         else this.host.surface()?.setFadedStrokes(null);
       },
@@ -551,39 +540,59 @@ export class NoteAudio {
     surface?.setStrokeTapHandler(null);
     surface?.setFadedStrokes(null);
     surface?.surfaceEl.removeEventListener("pointerdown", this.onPageTouch, { capture: true });
-    this.replay = null;
-    this.replayPage = null;
+    this.replayBinding?.handler.reset(true);
   }
 
-  /**
-   * Show the notebook as it was `ms` into the recording in the player (2.5):
-   * ink not written yet pale, and, while nobody is touching the page, the
-   * page being written in view. Every frame while playing, so it only
-   * repaints when another stroke comes due.
-   */
+  registerReplay(active: () => boolean, handler: AudioReplayHandler): Disposable {
+    const current = (): boolean => active() && this.alive;
+    const hostSettings = () => this.host.plugin.settings;
+    const context: AudioReplayContext = {
+      get current() {
+        return current();
+      },
+      get enabled() {
+        return current() && hostSettings().replayInk !== false;
+      },
+      key: () => {
+        const surface = this.host.surface();
+        const recording = this.player?.recording;
+        if (!current() || !surface || !recording) return null;
+        const doc = surface.document;
+        const count = doc.pages.reduce((n, page) => n + page.strokes.length, 0);
+        return `${recording.id}|${doc.pages.length}|${count}`;
+      },
+      timeline: () => {
+        const surface = this.host.surface();
+        const recording = this.player?.recording;
+        return current() && surface && recording
+          ? replayTimeline(surface.document.pages, recording)
+          : [];
+      },
+      fade: (strokes) => {
+        if (current()) this.host.surface()?.setFadedStrokes(strokes);
+      },
+      follow: (page) => {
+        if (!current()) return;
+        const surface = this.host.surface();
+        if (!surface) return;
+        const index = surface.document.pages.findIndex((candidate) => candidate.id === page);
+        if (index >= 0 && index !== surface.currentPage) surface.goToPage(index, true);
+      },
+    };
+    const binding = { current, handler, context };
+    this.replayBinding = binding;
+    return {
+      dispose: () => {
+        if (this.replayBinding !== binding) return;
+        if (this.player) this.closePlayer();
+        this.replayBinding = null;
+      },
+    };
+  }
+
   private replayAt(ms: number): void {
-    const player = this.player;
-    const surface = this.host.surface();
-    const recording = player?.recording;
-    if (!player || !surface || !recording || this.host.plugin.settings.replayInk === false) return;
-    const doc = surface.document;
-    const count = doc.pages.reduce((n, page) => n + page.strokes.length, 0);
-    const key = `${recording.id}|${doc.pages.length}|${count}`;
-    if (this.replay?.key !== key) {
-      this.replay = { key, strokes: replayTimeline(doc.pages, recording), shown: -1 };
-    }
-    const replay = this.replay;
-    if (replay.strokes.length === 0) return;
-    const written = writtenCount(replay.strokes, ms);
-    if (written === replay.shown) return;
-    replay.shown = written;
-    surface.setFadedStrokes(fadedAt(replay.strokes, ms));
-    const writing = writingAt(replay.strokes, ms);
-    if (writing === null || writing === this.replayPage) return;
-    this.replayPage = writing;
-    if (performance.now() - this.touchedAt < FOLLOW_IDLE_MS) return;
-    const index = doc.pages.findIndex((page) => page.id === writing);
-    if (index >= 0 && index !== surface.currentPage) surface.goToPage(index, true);
+    const binding = this.replayBinding;
+    if (binding?.current()) binding.handler.time(ms, binding.context);
   }
 
   /**

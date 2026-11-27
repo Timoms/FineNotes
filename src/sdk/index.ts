@@ -15,6 +15,8 @@ export type * from "./search";
 export type * from "./handwriting";
 export type * from "./cloud-ai";
 export type * from "./audio";
+export type * from "./audio-replay";
+export { writtenCount, fadedAt, writingAt } from "./audio-replay";
 export type * from "./ask";
 export {
   ASK_MAX_PAGES,

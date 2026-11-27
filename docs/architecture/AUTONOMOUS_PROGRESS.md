@@ -124,11 +124,19 @@ original destination. Focused audio, view and SDK suites passed 243 tests;
 typecheck, changed-file lint and review lint passed. No microphone or external
 service was used. This batch has not been deployed to Development.
 
-The audio plugin now selects the zero-, one- or multiple-recording path for
+Commit `74407ec` moves the zero-, one- or multiple-recording choice for
 both transcription modes. The host owns the picker; it closes with the view
 or plugin and rejects removed recordings. Focused audio, view and SDK suites
 passed 224 tests; typecheck, changed-file lint and review lint passed. This
 picker batch has not been deployed or tested with real recordings.
+
+Replay timing, fade decisions and page-follow timing now belong to the audio
+plugin. The host still extracts the stroke timeline and controls the player,
+input hooks and rendering. The plugin caches the timeline and repaints only
+when the written-stroke count changes, as before. Disabling it closes an open
+player and clears its input and fade hooks. Focused replay, audio, lifecycle
+and SDK suites passed 201 tests; typecheck, changed-file lint and review lint
+passed. Real playback and device performance remain unverified.
 
 ## Pending acceptance
 
@@ -148,8 +156,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.4 with playback/replay workflows in `src/view/note-audio.ts`,
-then migrate recording workflows
+Next: continue M8.4 with playback selection, tap-to-seek and recording
+workflows in `src/view/note-audio.ts`
 through view-scoped SDK services. Keep media engines and storage in the host,
 and preserve the original-document guards and in-flight result handling.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

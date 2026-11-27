@@ -1,4 +1,5 @@
 import type { Disposable, ViewContext } from "./types";
+import type { ReplayStroke } from "./audio-replay";
 
 /** A cloud transcription bound to its originating recording and notebook. */
 export interface AudioCloudJob {
@@ -22,6 +23,22 @@ export interface AudioService {
     run: (job: AudioDeviceJob) => Promise<void>,
   ): Disposable;
   transcriptionMenu(view: ViewContext, device: boolean): AudioTranscriptionMenu | null;
+  registerReplay(view: ViewContext, replay: AudioReplayHandler): Disposable;
+}
+
+export interface AudioReplayContext {
+  readonly current: boolean;
+  readonly enabled: boolean;
+  key(): string | null;
+  timeline(): readonly ReplayStroke[];
+  fade(strokes: ReadonlySet<string>): void;
+  follow(page: string): void;
+}
+
+export interface AudioReplayHandler {
+  time(ms: number, context: AudioReplayContext): void;
+  touch(): void;
+  reset(closed: boolean): void;
 }
 
 export interface AudioTranscriptionMenu {
