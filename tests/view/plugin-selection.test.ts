@@ -4,6 +4,21 @@ vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkView } = await import("../../src/view/ink-view");
 
 describe("SDK selection adapter", () => {
+  it("discards an unfinished selection when its plugin stops", () => {
+    const cancelPluginSelection = vi.fn();
+    const view = Object.assign(Object.create(InkView.prototype), {
+      selectionGesture: null,
+      surface: { cancelPluginSelection },
+    });
+    const registration = view.registerSelectionGesture(
+      () => true,
+      () => {},
+    );
+    registration.dispose();
+    registration.dispose();
+    expect(cancelPluginSelection).toHaveBeenCalledOnce();
+  });
+
   it("does not reactivate disabled tools from the Pencil menu", () => {
     const enabled = new Set(["selection/button", "ruler/button"]);
     const setTool = vi.fn();

@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M9 shape preset gestures
+## Current batch: M9 selection gestures
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -610,6 +610,15 @@ Typecheck, full lint, review lint, formatting, notebook compatibility within
 the suite, diff checks and an isolated build passed. Physical-device and
 Development UI behavior remain unverified.
 
+The selection plugin now sequences lasso pointer down, move, lift and cancel
+through view-scoped SDK jobs. The host retains selection geometry, Smart Clip,
+line insertion, rendering, document mutation and history. Normal pointer
+cancellation keeps its existing finish behavior; plugin shutdown discards an
+unfinished path while preserving a settled selection. Eight focused suites
+passed 252 tests, including line insertion and shutdown; typecheck, changed-file
+lint, review lint and an isolated build passed. Pointer performance, physical
+devices and Development UI behavior remain unverified. Re-run full gates.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -628,8 +637,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M9 by migrating remaining shape gesture and recognition policies
-and then ruler and selection workflows through the SDK. Preserve calibrated
+Next: continue M9 by migrating remaining selection operations, shape
+recognition policies and ruler workflows through the SDK. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;
 measure pointer performance when a suitable device is available.
 Audit remaining archive/package conversion decisions and import formats for

@@ -1,6 +1,13 @@
-import type { PluginDefinition, SelectionMode } from "../../sdk";
+import type { PluginDefinition, SelectionGestureJob, SelectionMode } from "../../sdk";
 
 const MODES: readonly SelectionMode[] = ["rect", "freehand", "lines", "single"];
+
+export function selectionGesture(job: SelectionGestureJob): void {
+  if (!job.current) return;
+  if (job.phase === "down") job.start();
+  else if (job.phase === "move") job.move();
+  else job.finish();
+}
 
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
@@ -16,7 +23,10 @@ export function selectionPlugin(): PluginDefinition {
       activate: (context) => {
         const selection = context.service("selection");
         const tools = context.service("nativeTools");
-        context.onView((view) => tools.own(view, "select"));
+        context.onView((view) => {
+          tools.own(view, "select");
+          selection.registerGesture(view, selectionGesture);
+        });
         context.service("ui").toolbar({
           id: "selection/button",
           legacyToolbarId: "select",

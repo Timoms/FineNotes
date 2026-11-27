@@ -981,7 +981,17 @@ export interface NativeToolService {
 }
 
 /** Persistent options for the host-owned selection tool. */
+/** One selection pointer phase, with host-owned geometry and editing. */
+export interface SelectionGestureJob {
+  readonly current: boolean;
+  readonly phase: "down" | "move" | "up" | "cancel";
+  start(): void;
+  move(): void;
+  finish(): void;
+}
+
 export interface SelectionService {
+  registerGesture(view: ViewContext, run: (job: SelectionGestureJob) => void): Disposable;
   mode(view: ViewContext): SelectionMode;
   setMode(view: ViewContext, mode: SelectionMode): void;
 }

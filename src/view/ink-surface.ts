@@ -5,6 +5,7 @@ import type {
   EraserGestureJob,
   EraserMode,
   ShapePresetJob,
+  SelectionGestureJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -680,6 +681,7 @@ export interface InkSurfaceCallbacks {
   eraserDab: (job: EraserDabJob) => boolean;
   eraserGesture: (job: EraserGestureJob) => void;
   shapePreset: (job: ShapePresetJob) => void;
+  selectionGesture: (job: SelectionGestureJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5846,11 +5848,54 @@ export class InkSurface {
 
   /** A loop, or a rectangle, selects on lift; a cancel is taken as the lift it most likely was. */
   private readonly lassoGesture: PenGesture = {
-    down: (box, at) => this.selectStart(box, at),
-    move: (box, samples) => this.selectMove(samples.map((sample) => this.toPage(box, sample))),
-    up: () => this.selectEnd(),
-    cancel: () => this.selectEnd(),
+    down: (box, at) => this.routeSelectionGesture("down", () => this.selectStart(box, at)),
+    move: (box, samples) =>
+      this.routeSelectionGesture("move", () =>
+        this.selectMove(samples.map((sample) => this.toPage(box, sample))),
+      ),
+    up: () => this.routeSelectionGesture("up", () => this.selectEnd()),
+    cancel: () => this.routeSelectionGesture("cancel", () => this.selectEnd()),
   };
+
+  private routeSelectionGesture(phase: SelectionGestureJob["phase"], action: () => void): void {
+    let active = true;
+    let started = false;
+    const invoke = (expected: SelectionGestureJob["phase"] | "finish"): void => {
+      if (
+        !active ||
+        started ||
+        (expected === "finish" ? phase !== "up" && phase !== "cancel" : phase !== expected)
+      )
+        return;
+      started = true;
+      action();
+    };
+    try {
+      this.callbacks.selectionGesture({
+        get current() {
+          return active;
+        },
+        phase,
+        start: () => invoke("down"),
+        move: () => invoke("move"),
+        finish: () => invoke("finish"),
+      });
+    } finally {
+      active = false;
+    }
+  }
+
+  /** Discard an unfinished selection path when its plugin stops. */
+  cancelPluginSelection(): void {
+    const selecting = this.activePage !== null && this.gestureTool() === "select";
+    if (!this.lasso && !selecting) return;
+    this.lasso = null;
+    this.stopPress();
+    this.drawingLock = false;
+    this.drawingSmartClip = false;
+    if (selecting) this.activePage = null;
+    if (selecting || !this.activePage) this.renderer?.clearWet();
+  }
 
   /** A tap makes a box that fits its text; with "Drag to size" on, a drag draws the box instead. */
   private readonly textGesture: PenGesture = {

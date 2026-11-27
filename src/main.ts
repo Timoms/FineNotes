@@ -930,6 +930,8 @@ export default class GoodObsidianPlugin extends Plugin {
           },
         }),
         selection: selectionProvider({
+          registerGesture: (view, current, run) =>
+            requireView(view).registerSelectionGesture(current, run),
           read: (view) => this.pluginViews.get(view)?.readPluginSelectionMode() ?? null,
           setMode: (view, mode) => {
             const notebook = this.pluginViews.get(view);

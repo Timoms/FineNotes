@@ -25,7 +25,13 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import type { EraserDabJob, EraserGestureJob, ShapePresetJob } from "../../src/sdk";
+import { selectionGesture } from "../../src/plugins/selection";
+import type {
+  EraserDabJob,
+  EraserGestureJob,
+  SelectionGestureJob,
+  ShapePresetJob,
+} from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
   Notice: class {},
@@ -241,6 +247,52 @@ describe("plugin shape preset routing", () => {
     run(surface, "cancelPluginShape");
     expect(surface.shapeDrag).toBeNull();
     expect(surface.activePage).toBeNull();
+    expect(clearWet).toHaveBeenCalledOnce();
+  });
+});
+
+describe("plugin selection gesture routing", () => {
+  it("sequences pointer phases, including cancel, and expires retained actions", () => {
+    const calls: string[] = [];
+    let retained!: SelectionGestureJob;
+    const surface = surfaceWith({
+      callbacks: {
+        selectionGesture: (job: SelectionGestureJob) => {
+          retained = job;
+          selectionGesture(job);
+        },
+      },
+    });
+    for (const phase of ["down", "move", "up", "cancel"] as const)
+      run(surface, "routeSelectionGesture", phase, () => calls.push(phase));
+    expect(calls).toEqual(["down", "move", "up", "cancel"]);
+    expect(retained.current).toBe(false);
+    retained.finish();
+    expect(calls).toHaveLength(4);
+  });
+
+  it("discards only the unfinished selection when its plugin stops", () => {
+    const clearWet = vi.fn();
+    const stopPress = vi.fn();
+    const selection = { pageId: "p1" };
+    const surface = surfaceWith({
+      lasso: {},
+      selection,
+      activePage: {},
+      toolState: { tool: "select" },
+      pressTool: null,
+      drawingLock: true,
+      drawingSmartClip: true,
+      renderer: { clearWet },
+      stopPress,
+    });
+    run(surface, "cancelPluginSelection");
+    expect(surface.lasso).toBeNull();
+    expect(surface.activePage).toBeNull();
+    expect(surface.selection).toBe(selection);
+    expect(surface.drawingLock).toBe(false);
+    expect(surface.drawingSmartClip).toBe(false);
+    expect(stopPress).toHaveBeenCalledOnce();
     expect(clearWet).toHaveBeenCalledOnce();
   });
 });
@@ -1275,6 +1327,7 @@ describe("insert space from the margin", () => {
     const flashes: string[] = [];
     const surface = surfaceWith({
       doc,
+      callbacks: { selectionGesture },
       pressTimer: 0,
       renderer: null,
       activePage: null,
@@ -1296,7 +1349,7 @@ describe("insert space from the margin", () => {
       space: { target: { block: 0, line: 2 }, count: 0, plan: null, text: "" },
     };
     run(surface, "dragSpace", surface.lasso, (surface.lasso as State).space);
-    run(surface, "selectEnd");
+    run(surface, "routeSelectionGesture", "up", () => run(surface, "selectEnd"));
     return { p, applied, flashes };
   }
 

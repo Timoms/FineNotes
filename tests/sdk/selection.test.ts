@@ -11,6 +11,7 @@ import type {
   Control,
   PluginDefinition,
   SelectionMode,
+  SelectionGestureJob,
   SelectionService,
   NativeToolService,
   ViewContext,
@@ -19,6 +20,8 @@ import type {
 describe("production selection plugin", () => {
   it("selects the host tool and supplies all existing lasso modes", async () => {
     let active = false;
+    let gesture!: (job: SelectionGestureJob) => void;
+    const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
     const toolbar = new ToolbarRegistry();
@@ -30,6 +33,10 @@ describe("production selection plugin", () => {
       definitions: [selectionPlugin()],
       services: {
         selection: selectionProvider({
+          registerGesture: (_view, _current, run) => {
+            gesture = run;
+            return { dispose: disposeGesture };
+          },
           read: () => mode,
           setMode: saveMode,
         }),
@@ -55,6 +62,17 @@ describe("production selection plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
+    const finish = vi.fn();
+    const job: SelectionGestureJob = {
+      current: true,
+      phase: "cancel",
+      start: vi.fn(),
+      move: vi.fn(),
+      finish,
+    };
+    const oldGesture = gesture;
+    oldGesture(job);
+    expect(finish).toHaveBeenCalledOnce();
     const button = toolbar.get("selection/button")!;
     expect(button.legacyToolbarId).toBe("select");
     expect(button.hideInPractice).toBe(true);
@@ -76,9 +94,16 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    oldGesture(job);
+    expect(finish).toHaveBeenCalledOnce();
+    gesture(job);
+    expect(finish).toHaveBeenCalledTimes(2);
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    gesture(job);
+    expect(finish).toHaveBeenCalledTimes(2);
+    expect(disposeGesture).toHaveBeenCalledTimes(2);
     expect(toolbar.get("selection/button")).toBeUndefined();
     expect(release).toHaveBeenCalledWith("v", "select");
     expect(active).toBe(false);
@@ -110,6 +135,7 @@ describe("production selection plugin", () => {
       definitions: [plugin],
       services: {
         selection: selectionProvider({
+          registerGesture: () => ({ dispose() {} }),
           read: () => "freehand",
           setMode,
         }),

@@ -79,7 +79,11 @@ describe("production laser plugin", () => {
           select: (_view, tool) => (active = tool),
           release,
         }),
-        selection: selectionProvider({ read: () => "freehand", setMode: () => {} }),
+        selection: selectionProvider({
+          registerGesture: () => ({ dispose() {} }),
+          read: () => "freehand",
+          setMode: () => {},
+        }),
         ui: uiProvider({
           toolbar,
           commands,
