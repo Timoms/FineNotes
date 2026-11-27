@@ -20,13 +20,8 @@
  */
 
 import { type App, Modal, setIcon } from "obsidian";
-import {
-  type ExportScope,
-  allPages,
-  formatPageRange,
-  parsePageRange,
-  toggleSelection,
-} from "../export/page-range";
+import { type ExportScope, formatPageRange, parsePageRange } from "../export/page-range";
+import type { PdfSelection } from "../sdk";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { releaseCanvas } from "./image-import";
 import { errorMessage } from "../util/errors";
@@ -43,6 +38,13 @@ export interface ExportPdfHost {
   /** "notebook" or "page": only the wording changes. */
   noun: string;
   pageCount: number;
+  pages: (selection: PdfSelection) => number[];
+  toggle: (
+    selection: PdfSelection,
+    index: number,
+    anchor: number | null,
+    extend: boolean,
+  ) => number[];
   /** 0-based page being read. */
   currentPage: number;
   /** A page's size in page px, for its preview's shape. */
@@ -114,9 +116,16 @@ export class ExportPdfModal extends Modal {
 
   /** The pages the current choice exports. */
   private pages(): number[] {
-    if (this.pageScope === "all") return allPages(this.host.pageCount);
-    if (this.pageScope === "current") return [this.host.currentPage];
-    return this.chosen;
+    return this.host.pages(this.selection());
+  }
+
+  private selection(): PdfSelection {
+    return {
+      scope: this.pageScope,
+      total: this.host.pageCount,
+      current: this.host.currentPage,
+      chosen: this.chosen,
+    };
   }
 
   // --- Choose pages ----------------------------------------------------------
@@ -182,7 +191,9 @@ export class ExportPdfModal extends Modal {
       sync(false);
     };
 
-    selectAll.addEventListener("click", () => setChosen(allPages(pageCount)));
+    selectAll.addEventListener("click", () =>
+      setChosen(this.host.pages({ ...this.selection(), scope: "all" })),
+    );
     selectNone.addEventListener("click", () => setChosen([]));
     field.addEventListener("input", () => {
       if (!field.value.trim()) {
@@ -206,12 +217,8 @@ export class ExportPdfModal extends Modal {
 
     const onTap = (index: number, extend: boolean): void => {
       if (this.busy) return;
-      if (this.pageScope === "all") {
-        // Unticking a page of "all" is choosing the rest.
-        this.pageScope = "custom";
-        this.chosen = allPages(pageCount);
-      }
-      this.chosen = toggleSelection(this.chosen, index, this.anchor, extend);
+      this.chosen = this.host.toggle(this.selection(), index, this.anchor, extend);
+      if (this.pageScope === "all") this.pageScope = "custom";
       this.anchor = index;
       setChosen(this.chosen);
     };

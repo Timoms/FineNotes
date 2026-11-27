@@ -44,9 +44,9 @@ vi.mock("../../src/view/pdf-export", () => ({
 
 const { InkView } = await import("../../src/view/ink-view");
 const { DEFAULT_SETTINGS } = await import("../../src/settings");
-const { exportPdf } = await import("../../src/plugins/notebook-export");
+const { pdfExportHandler } = await import("../../src/plugins/notebook-export");
 
-function setup(run: (job: PdfExportJob) => Promise<void> = exportPdf) {
+function setup(run: (job: PdfExportJob) => Promise<void> = pdfExportHandler.run) {
   const stored = new Map<string, number[]>();
   const files = new Map<string, TFile>();
   const createBinary = vi.fn(async (path: string, buffer: ArrayBuffer) => {
@@ -92,7 +92,7 @@ function setup(run: (job: PdfExportJob) => Promise<void> = exportPdf) {
   const note = new TFile("Lecture.notebook.md");
   note.parent = { path: "", children: [note] };
   (view as unknown as { file: TFile }).file = note;
-  const registration = view.registerPdfExporter(() => true, run);
+  const registration = view.registerPdfExporter(() => true, { ...pdfExportHandler, run });
   view.exportPdf();
   const host = state.hosts.at(-1);
   if (!host) throw new Error("Export dialog did not open");

@@ -7,7 +7,11 @@
 
 import { sanitizeFileName, stripInkSuffix } from "../model/new-notebook";
 
-export type ExportScope = "all" | "current" | "custom";
+export type { ExportScope } from "../sdk/export-selection";
+export {
+  allExportPages as allPages,
+  toggleExportSelection as toggleSelection,
+} from "../sdk/export-selection";
 
 export type RangeResult = { ok: true; pages: number[] } | { ok: false; error: string };
 
@@ -50,36 +54,6 @@ export function parsePageRange(input: string, total: number): RangeResult {
   }
   if (picked.size === 0) return { ok: false, error: "Type the pages to export, e.g. 1-3, 5" };
   return { ok: true, pages: [...picked] };
-}
-
-/** Every page of a notebook of `total`, 0-based. */
-export function allPages(total: number): number[] {
-  return Array.from({ length: Math.max(0, total) }, (_, i) => i);
-}
-
-/**
- * A tap on page `index` in the page grid: tick it (it goes last), or untick
- * it (the others keep their order). The selection's order is the PDF's page
- * order. With `extend` (shift-click on a desktop) every page from `anchor`
- * to `index` not yet ticked is added, in the direction of the click.
- * Returns a new selection; the one given is not changed.
- */
-export function toggleSelection(
-  selected: readonly number[],
-  index: number,
-  anchor: number | null,
-  extend: boolean,
-): number[] {
-  const out = new Set(selected);
-  if (extend && anchor !== null) {
-    const step = anchor <= index ? 1 : -1;
-    for (let i = anchor; i !== index + step; i += step) out.add(i);
-  } else if (out.has(index)) {
-    out.delete(index);
-  } else {
-    out.add(index);
-  }
-  return [...out];
 }
 
 /**

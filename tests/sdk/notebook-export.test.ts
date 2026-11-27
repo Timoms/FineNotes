@@ -2,18 +2,18 @@ import { expect, it, vi } from "vitest";
 import { PluginHost } from "../../src/plugin-host/host";
 import { notebookExportProvider } from "../../src/plugin-host/notebook-export";
 import { notebookExportPlugin } from "../../src/plugins/notebook-export";
-import type { PdfExportJob } from "../../src/sdk";
+import type { PdfExportHandler, PdfExportJob } from "../../src/sdk";
 
 it("selects the composer for PDF backdrops and refuses work after disable", async () => {
   let current!: () => boolean;
-  let run!: (job: PdfExportJob) => Promise<void>;
+  let handler!: PdfExportHandler;
   const dispose = vi.fn();
   const host = new PluginHost({
     definitions: [notebookExportPlugin()],
     services: {
       notebookExport: notebookExportProvider((_view, active, callback) => {
         current = active;
-        run = callback;
+        handler = callback;
         return { dispose };
       }),
     },
@@ -31,12 +31,27 @@ it("selects the composer for PDF backdrops and refuses work after disable", asyn
     stream: vi.fn(async () => {}),
     compose: vi.fn(async () => {}),
   };
-  await run(job);
+  await handler.run(job);
   expect(job.compose).toHaveBeenCalledOnce();
   expect(job.stream).not.toHaveBeenCalled();
+  host.closeView("view");
+  expect(handler.pages({ scope: "all", total: 2, current: 0, chosen: [] })).toEqual([]);
+  await handler.run(job);
+  expect(job.compose).toHaveBeenCalledOnce();
   await host.disable("notebook-export");
-  await run(job);
+  expect(handler.pages({ scope: "all", total: 2, current: 0, chosen: [] })).toEqual([]);
+  await handler.run(job);
   expect(job.compose).toHaveBeenCalledOnce();
   expect(dispose).toHaveBeenCalledOnce();
   await host.dispose();
+});
+
+it("preserves page order, deselection and shift selection", async () => {
+  const { pdfExportHandler } = await import("../../src/plugins/notebook-export");
+  const selection = { scope: "all" as const, total: 4, current: 1, chosen: [] };
+  expect(pdfExportHandler.pages(selection)).toEqual([0, 1, 2, 3]);
+  expect(pdfExportHandler.toggle(selection, 1, null, false)).toEqual([0, 2, 3]);
+  const custom = { ...selection, scope: "custom" as const, chosen: [3] };
+  expect(pdfExportHandler.pages(custom)).toEqual([3]);
+  expect(pdfExportHandler.toggle(custom, 0, 2, true)).toEqual([3, 2, 1, 0]);
 });

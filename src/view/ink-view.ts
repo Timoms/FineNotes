@@ -41,7 +41,7 @@ import type {
   AudioReplayHandler,
   AudioPlaybackHandler,
   AudioRecordingHandler,
-  PdfExportJob,
+  PdfExportHandler,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -642,7 +642,7 @@ export class InkView extends TextFileView {
   pluginView: string | null = null;
   private pdfExporter: {
     current: () => boolean;
-    run: (job: PdfExportJob) => Promise<void>;
+    handler: PdfExportHandler;
   } | null = null;
   /** Paints SDK plugins' overlays and decorations; null until the view opens. */
   private pluginLayer: PluginLayer | null = null;
@@ -4964,11 +4964,8 @@ export class InkView extends TextFileView {
 
   // --- Export as PDF -----------------------------------------------------------
 
-  registerPdfExporter(
-    current: () => boolean,
-    run: (job: PdfExportJob) => Promise<void>,
-  ): Disposable {
-    const binding = { current, run };
+  registerPdfExporter(current: () => boolean, handler: PdfExportHandler): Disposable {
+    const binding = { current, handler };
     this.pdfExporter = binding;
     return {
       dispose: () => {
@@ -5010,6 +5007,9 @@ export class InkView extends TextFileView {
     new ExportPdfModal(this.app, {
       noun: this.isSinglePage ? "page" : "notebook",
       pageCount: total,
+      pages: (selection) => (current() ? binding.handler.pages(selection) : []),
+      toggle: (selection, index, anchor, extend) =>
+        current() ? binding.handler.toggle(selection, index, anchor, extend) : [],
       currentPage: Math.max(0, Math.min(total - 1, this.surface?.currentPage ?? 0)),
       pageSize: (i) => doc.pages[i]?.geometry ?? { width: 0, height: 0 },
       folder: exports ?? null,
@@ -5130,7 +5130,7 @@ export class InkView extends TextFileView {
           return { path, name, bytes: buffer };
         };
         try {
-          await binding.run({
+          await binding.handler.run({
             get current() {
               return !stopped();
             },

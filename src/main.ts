@@ -675,8 +675,8 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
-        notebookExport: notebookExportProvider((view, current, run) =>
-          requireView(view).registerPdfExporter(current, run),
+        notebookExport: notebookExportProvider((view, current, handler) =>
+          requireView(view).registerPdfExporter(current, handler),
         ),
         notebookImport: notebookImportProvider((current, run) => {
           const binding = { current, run };

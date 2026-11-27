@@ -1,10 +1,33 @@
-import type { PdfExportJob, PluginDefinition } from "../../sdk";
+import {
+  allExportPages,
+  toggleExportSelection,
+  type PdfExportHandler,
+  type PdfExportJob,
+  type PluginDefinition,
+} from "../../sdk";
 
 export async function exportPdf(job: PdfExportJob): Promise<void> {
   if (!job.current) return;
   if (job.hasPdfBackdrop) await job.compose();
   else await job.stream();
 }
+
+export const pdfExportHandler: PdfExportHandler = {
+  run: exportPdf,
+  pages: (selection) =>
+    selection.scope === "all"
+      ? allExportPages(selection.total)
+      : selection.scope === "current"
+        ? [selection.current]
+        : [...selection.chosen],
+  toggle: (selection, index, anchor, extend) =>
+    toggleExportSelection(
+      selection.scope === "all" ? allExportPages(selection.total) : selection.chosen,
+      index,
+      anchor,
+      extend,
+    ),
+};
 
 export function notebookExportPlugin(): PluginDefinition {
   return {
@@ -19,7 +42,7 @@ export function notebookExportPlugin(): PluginDefinition {
       activate(context) {
         const service = context.service("notebookExport");
         context.onView((view) => {
-          service.registerPdf(view, exportPdf);
+          service.registerPdf(view, pdfExportHandler);
         });
       },
     }),

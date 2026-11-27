@@ -1,25 +1,34 @@
-import type { Disposable, NotebookExportService, PdfExportJob, ViewHandle } from "../sdk";
+import type {
+  Disposable,
+  NotebookExportService,
+  PdfExportHandler,
+  PdfExportJob,
+  PdfSelection,
+  ViewHandle,
+} from "../sdk";
 import type { PluginSession } from "./host";
 
 export function notebookExportProvider(
-  register: (
-    view: ViewHandle,
-    current: () => boolean,
-    run: (job: PdfExportJob) => Promise<void>,
-  ) => Disposable,
+  register: (view: ViewHandle, current: () => boolean, handler: PdfExportHandler) => Disposable,
 ): (session: PluginSession) => NotebookExportService {
   return (session) => ({
-    registerPdf(view, run) {
+    registerPdf(view, handler) {
       if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
-      const guarded = session.guard(run);
+      const run = session.guard((job: PdfExportJob) => handler.run(job));
+      const pages = session.guard((selection: PdfSelection) => handler.pages(selection));
+      const toggle = session.guard(
+        (selection: PdfSelection, index: number, anchor: number | null, extend: boolean) =>
+          handler.toggle(selection, index, anchor, extend),
+      );
       return view.resources.add(
-        register(
-          view.id,
-          () => session.isCurrent(view),
-          async (job) => {
-            await guarded(job);
+        register(view.id, () => session.isCurrent(view), {
+          run: async (job) => {
+            if (session.isCurrent(view)) await run(job);
           },
-        ),
+          pages: (selection) => (session.isCurrent(view) ? (pages(selection) ?? []) : []),
+          toggle: (selection, index, anchor, extend) =>
+            session.isCurrent(view) ? (toggle(selection, index, anchor, extend) ?? []) : [],
+        }),
       );
     },
   });
