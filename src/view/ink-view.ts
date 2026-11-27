@@ -5008,6 +5008,9 @@ export class InkView extends TextFileView {
       noun: this.isSinglePage ? "page" : "notebook",
       pageCount: total,
       current,
+      share: (job) => {
+        if (current()) binding.handler.share(job);
+      },
       runDialog: async (job) => {
         if (current()) await binding.handler.dialog(job);
       },

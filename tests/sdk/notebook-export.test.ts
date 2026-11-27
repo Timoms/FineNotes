@@ -95,3 +95,12 @@ it("reports a failed dialog export and suppresses completion after cancellation"
   });
   expect(failure).toHaveBeenCalledWith(error);
 });
+
+it("starts sharing synchronously only for a current view", async () => {
+  const { pdfExportHandler } = await import("../../src/plugins/notebook-export");
+  const share = vi.fn();
+  pdfExportHandler.share({ current: true, share });
+  expect(share).toHaveBeenCalledOnce();
+  pdfExportHandler.share({ current: false, share });
+  expect(share).toHaveBeenCalledOnce();
+});

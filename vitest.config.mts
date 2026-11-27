@@ -138,6 +138,7 @@ export default defineConfig({
         "src/export/pdf-composer.ts",
         "src/export/annotation-layers.ts",
         "src/export/page-range.ts",
+        "src/sdk/export-selection.ts",
         "src/search/notebook-search.ts",
         "src/search/hit-strokes.ts",
         "src/search/link-choices.ts",

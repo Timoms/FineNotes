@@ -4,6 +4,7 @@ import type {
   PdfExportDialogJob,
   PdfExportHandler,
   PdfExportJob,
+  PdfExportShareJob,
   PdfSelection,
   ViewHandle,
 } from "../sdk";
@@ -15,6 +16,7 @@ export function notebookExportProvider(
   return (session) => ({
     registerPdf(view, handler) {
       if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
+      const share = session.guard((job: PdfExportShareJob) => handler.share(job));
       const dialog = session.guard((job: PdfExportDialogJob) => handler.dialog(job));
       const run = session.guard((job: PdfExportJob) => handler.run(job));
       const parse = session.guard((input: string, total: number) => handler.parse(input, total));
@@ -25,6 +27,9 @@ export function notebookExportProvider(
       );
       return view.resources.add(
         register(view.id, () => session.isCurrent(view), {
+          share: (job) => {
+            if (session.isCurrent(view)) share(job);
+          },
           dialog: async (job) => {
             if (session.isCurrent(view)) await dialog(job);
           },

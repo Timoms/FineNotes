@@ -18,7 +18,14 @@ export interface PdfExportDialogJob {
   failure(error: unknown): void;
 }
 
+/** A share sheet must be opened synchronously from the user's gesture. */
+export interface PdfExportShareJob {
+  readonly current: boolean;
+  share(): void;
+}
+
 export interface PdfExportHandler {
+  share(job: PdfExportShareJob): void;
   dialog(job: PdfExportDialogJob): Promise<void>;
   run(job: PdfExportJob): Promise<void>;
   pages(selection: PdfSelection): number[];

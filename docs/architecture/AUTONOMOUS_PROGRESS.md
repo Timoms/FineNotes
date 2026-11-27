@@ -282,6 +282,18 @@ isolated build passed. The verified build was deployed to Development. Its
 multi-page dialog exported all three disposable pages; `pdf-lib` confirmed the
 saved PDF contains all three expected page sizes in order.
 
+The export plugin now initiates sharing through a synchronous, view-scoped
+job so the native share sheet remains tied to the user's tap. Fake-share tests
+cover synchronous invocation and stale jobs; no real share was initiated.
+Eleven focused suites passed 224 tests; typecheck, changed-file lint, review
+lint and an isolated build passed.
+
+Before this share batch, the full suite passed 6,065 tests with 9 skipped;
+coverage thresholds passed (93.84% statements, 87.84% branches, 94.18%
+functions, 95.58% lines), including the relocated SDK page-selection helper.
+Typecheck, full lint, review lint, formatting and an isolated build passed.
+Re-run the full gates after the share batch.
+
 The verified export build was deployed and reloaded only in Development after
 checking its destination and matching the isolated build hash. A disposable
 one-page notebook was exported to PDF, opened in Obsidian and visually checked:
@@ -312,7 +324,7 @@ including archive detection, warnings, PDF page ranges, cancellation and
 staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
 decompression, format parsers and vault writes host-owned.
-Continue M8.6 by auditing progress, cancellation and sharing
+Continue M8.6 by auditing progress, cancellation and remaining sharing
 workflow decisions from `InkView.exportPdf` and `ExportPdfModal` through the
 view-scoped SDK plugin. Preserve streamed raster and vector PDF paths, output
 order, watermark decorations, rollback and original-document guards; inspect

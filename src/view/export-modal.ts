@@ -21,7 +21,7 @@
 
 import { type App, Modal, setIcon } from "obsidian";
 import { type ExportScope, formatPageRange } from "../export/page-range";
-import type { PdfExportDialogJob, PdfSelection, RangeResult } from "../sdk";
+import type { PdfExportDialogJob, PdfExportShareJob, PdfSelection, RangeResult } from "../sdk";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { releaseCanvas } from "./image-import";
 import { errorMessage } from "../util/errors";
@@ -40,6 +40,7 @@ export interface ExportPdfHost {
   pageCount: number;
   current: () => boolean;
   runDialog: (job: PdfExportDialogJob) => Promise<void>;
+  share: (job: PdfExportShareJob) => void;
   pages: (selection: PdfSelection) => number[];
   parse: (input: string, total: number) => RangeResult;
   toggle: (
@@ -381,12 +382,28 @@ export class ExportPdfModal extends Modal {
       // own tap has long since spent.
       const share = actions.createEl("button", { text: "Share…" });
       share.addEventListener("click", () => {
-        navigator.share({ files: [file], title: saved.name }).catch((error: unknown) => {
-          // Dismissing the sheet rejects with AbortError; that is not a failure.
-          if (error instanceof DOMException && error.name === "AbortError") return;
-          status.addClass("is-error");
-          status.setText(errorMessage(error));
-        });
+        let active = true;
+        const current = (): boolean => active && !this.closed && this.host.current();
+        try {
+          this.host.share({
+            get current() {
+              return current();
+            },
+            share: () => {
+              if (!current()) return;
+              active = false;
+              navigator.share({ files: [file], title: saved.name }).catch((error: unknown) => {
+                // Dismissing the sheet rejects with AbortError; that is not a failure.
+                if (error instanceof DOMException && error.name === "AbortError") return;
+                if (this.closed || !this.host.current()) return;
+                status.addClass("is-error");
+                status.setText(errorMessage(error));
+              });
+            },
+          });
+        } finally {
+          active = false;
+        }
       });
     }
     const open = actions.createEl("button", { text: "Open" });
