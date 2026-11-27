@@ -669,13 +669,17 @@ thresholds passed (93.78% statements, 87.8% branches, 94.06% functions,
 95.56% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
-The selection plugin now decides which enabled object categories to collect.
+Commit `9c5b769` moves enabled selection-category decisions into the plugin.
 The host performs all hit tests, excludes locked pictures, retains notebook
 objects, requires every enabled category before committing, and expires jobs
 after return. Nine focused suites passed 324 tests, including line and region
 geometry, filters, locked pictures and retained jobs; typecheck, changed-file
 lint, review lint and an isolated build passed. This behavior has not been
-checked in Development or on physical pointer hardware. Re-run full gates.
+checked in Development or on physical pointer hardware. At `9c5b769`, the full
+suite passed 6,179 tests with 9 skipped; coverage thresholds passed (93.78%
+statements, 87.8% branches, 94.06% functions, 95.56% lines). Typecheck, full
+lint, review lint, formatting, notebook compatibility within the suite, diff
+checks and an isolated build passed.
 
 ## Pending acceptance
 
