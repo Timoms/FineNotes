@@ -5047,6 +5047,7 @@ export class InkView extends TextFileView {
       runDialog: async (job) => {
         if (current()) await binding.handler.dialog(job);
       },
+      progress: (done, total) => (current() ? binding.handler.progress(done, total) : ""),
       pages: (selection) => (current() ? binding.handler.pages(selection) : []),
       parse: (input, total) =>
         current()

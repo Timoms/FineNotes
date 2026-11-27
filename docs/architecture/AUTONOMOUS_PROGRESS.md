@@ -497,12 +497,17 @@ full lint, review lint, formatting, notebook compatibility within the suite,
 diff checks and an isolated build passed. Format and desktop acceptance remain
 open.
 
-Stopping the view-scoped PDF export plugin now closes its open export dialogs;
+Commit `c3492ea` makes the view-scoped PDF export plugin close its open dialogs;
 dismissed dialogs unregister themselves and running export cancellation still
 rolls back its partial file. Three focused suites passed 13 tests; typecheck,
 changed-file lint, review lint and an isolated build passed. This lifecycle
-change has not been checked in the Development UI. Re-run full gates after this
-batch.
+change has not been checked in the Development UI.
+
+The export plugin now supplies the per-page rendering and saving progress
+messages; the host keeps rendering, status controls and cancellation. Four
+focused suites passed 16 tests; typecheck, changed-file lint, review lint and
+an isolated build passed. This progress UI has not been checked in Development.
+Re-run full gates after this batch.
 
 ## Pending acceptance
 

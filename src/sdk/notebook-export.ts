@@ -28,6 +28,7 @@ export interface PdfExportHandler {
   share(job: PdfExportShareJob): void;
   dialog(job: PdfExportDialogJob): Promise<void>;
   run(job: PdfExportJob): Promise<void>;
+  progress(done: number, total: number): string;
   pages(selection: PdfSelection): number[];
   parse(input: string, total: number): RangeResult;
   toggle(selection: PdfSelection, index: number, anchor: number | null, extend: boolean): number[];

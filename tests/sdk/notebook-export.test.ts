@@ -34,7 +34,10 @@ it("selects the composer for PDF backdrops and refuses work after disable", asyn
   await handler.run(job);
   expect(job.compose).toHaveBeenCalledOnce();
   expect(job.stream).not.toHaveBeenCalled();
+  expect(handler.progress(1, 3)).toBe("Rendering page 2 of 3…");
+  expect(handler.progress(3, 3)).toBe("Saving…");
   host.closeView("view");
+  expect(handler.progress(1, 3)).toBe("");
   expect(handler.pages({ scope: "all", total: 2, current: 0, chosen: [] })).toEqual([]);
   await handler.run(job);
   expect(job.compose).toHaveBeenCalledOnce();

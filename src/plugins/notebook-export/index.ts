@@ -31,6 +31,7 @@ export const pdfExportHandler: PdfExportHandler = {
     if (job.current) job.share();
   },
   run: exportPdf,
+  progress: (done, total) => (done < total ? `Rendering page ${done + 1} of ${total}…` : "Saving…"),
   parse: parsePageRange,
   pages: (selection) =>
     selection.scope === "all"

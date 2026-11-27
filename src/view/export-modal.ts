@@ -41,6 +41,7 @@ export interface ExportPdfHost {
   current: () => boolean;
   onClosed?: () => void;
   runDialog: (job: PdfExportDialogJob) => Promise<void>;
+  progress: (done: number, total: number) => string;
   share: (job: PdfExportShareJob) => void;
   pages: (selection: PdfSelection) => number[];
   parse: (input: string, total: number) => RangeResult;
@@ -309,10 +310,7 @@ export class ExportPdfModal extends Modal {
             saved = await this.host.export(
               pages,
               (done, total) => {
-                if (current())
-                  status.setText(
-                    done < total ? `Rendering page ${done + 1} of ${total}…` : "Saving…",
-                  );
+                if (current()) status.setText(this.host.progress(done, total));
               },
               () => this.cancelled || !current(),
             );

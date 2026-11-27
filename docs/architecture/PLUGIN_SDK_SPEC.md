@@ -1026,7 +1026,7 @@ controls dialog lifetime and owns attachment writes and history.
 
 The draft `notebookExport` capability binds a PDF export handler to a view.
 The plugin selects streaming or vector-preserving composition and owns page
-scope, ordering, tap selection, typed page-range parsing, dialog run sequencing and synchronous share
+scope, ordering, tap selection, typed page-range parsing, dialog run sequencing, progress messages and synchronous share
 initiation. The host owns rendering, decorations and
 storage. Jobs expire with the handler, view or plugin. Progress and presentation workflows remain to be migrated.
 

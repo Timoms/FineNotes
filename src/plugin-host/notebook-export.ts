@@ -19,6 +19,9 @@ export function notebookExportProvider(
       const share = session.guard((job: PdfExportShareJob) => handler.share(job));
       const dialog = session.guard((job: PdfExportDialogJob) => handler.dialog(job));
       const run = session.guard((job: PdfExportJob) => handler.run(job));
+      const progress = session.guard((done: number, total: number) =>
+        handler.progress(done, total),
+      );
       const parse = session.guard((input: string, total: number) => handler.parse(input, total));
       const pages = session.guard((selection: PdfSelection) => handler.pages(selection));
       const toggle = session.guard(
@@ -36,6 +39,8 @@ export function notebookExportProvider(
           run: async (job) => {
             if (session.isCurrent(view)) await run(job);
           },
+          progress: (done, total) =>
+            (session.isCurrent(view) ? progress(done, total) : undefined) ?? "",
           parse: (input, total) =>
             (session.isCurrent(view) ? parse(input, total) : undefined) ?? {
               ok: false,
