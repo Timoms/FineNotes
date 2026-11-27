@@ -34,6 +34,7 @@ import type {
   SemanticReading,
   SemanticSpelling,
   SemanticEdits,
+  ImageGeneration,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -3335,31 +3336,69 @@ export class InkView extends TextFileView {
 
   /** Open "Generate image" (the AI menu and the image menu both lead here). */
   openGenerateImage(): void {
-    if (this.isProtected()) return;
+    this.plugin.runPluginCommand("cloud-ai/generate-image", this.pluginView);
+  }
+
+  prepareImageGeneration(active: () => boolean, resources: Resources): ImageGeneration | null {
+    if (this.isProtected()) return null;
     const config = this.plugin.imageAiConfig();
     if (!config) {
       new Notice("FineNotes: choose an image service in settings first.");
-      return;
+      return null;
     }
     const target = { vendor: config.vendor, baseUrl: "" };
-    new GenerateImageModal(this.app, {
-      target: targetLabel(target),
-      pageNumber: (this.surface?.currentPage ?? 0) + 1,
-      aspect: this.settings.imageAspect,
-      generate: async (prompt, aspect) => {
+    let closed = false;
+    let authorized = false;
+    const current = (): boolean => active() && !closed;
+    return {
+      get current() {
+        return current();
+      },
+      show: (generate) => {
+        if (!current()) return;
+        let owned: Disposable | null = null;
+        const modal = new GenerateImageModal(
+          this.app,
+          {
+            target: targetLabel(target),
+            pageNumber: (this.surface?.currentPage ?? 0) + 1,
+            aspect: this.settings.imageAspect,
+            generate,
+          },
+          () => {
+            closed = true;
+            owned?.dispose();
+          },
+        );
+        owned = resources.add({
+          dispose: () => {
+            if (!closed) modal.close();
+          },
+        });
+        modal.open();
+      },
+      configure: (aspect) => {
+        if (!current()) return;
         this.settings.imageAspect = aspect;
         void this.plugin.saveSettings();
-        const confirmed = await this.plugin.confirmAiSend(
-          target,
-          "Generating an image",
-          "the description you typed",
-        );
-        if (!confirmed) return false;
-        const picture = await generateImage(config, prompt, aspect);
-        await this.placeGeneratedImage(picture, prompt);
-        return true;
       },
-    }).open();
+      confirm: async () => {
+        authorized = false;
+        if (current())
+          authorized = await this.plugin.confirmAiSend(
+            target,
+            "Generating an image",
+            "the description you typed",
+          );
+        return authorized && current();
+      },
+      generate: (prompt, aspect) => {
+        if (!current() || !authorized) throw new Error("Image generation is not authorized.");
+        authorized = false;
+        return generateImage(config, prompt, aspect);
+      },
+      place: (picture, prompt) => this.placeGeneratedImage(picture, prompt, current),
+    };
   }
 
   /**
@@ -3368,11 +3407,21 @@ export class InkView extends TextFileView {
    * needs to be, saved as an attachment, one undoable `InsertImage`,
    * selected).
    */
-  private async placeGeneratedImage(picture: GeneratedPicture, prompt: string): Promise<void> {
+  private async placeGeneratedImage(
+    picture: GeneratedPicture,
+    prompt: string,
+    current: () => boolean,
+  ): Promise<void> {
     const { bytes } = picture;
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     const name = generatedImageName(prompt, new Date(), picture.mimeType);
-    const placed = await this.insertImageBytes(buffer as ArrayBuffer, picture.mimeType, name);
+    const placed = await this.insertImageBytes(
+      buffer as ArrayBuffer,
+      picture.mimeType,
+      name,
+      {},
+      current,
+    );
     if (placed) new Notice(`FineNotes: picture saved to ${placed.path}.`);
   }
 

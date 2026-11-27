@@ -19,13 +19,24 @@ command reported that at least 10 copied or corrected examples are needed and
 that this vault had none. No training was started. Suitable handwriting for
 the correction and semantic-selection journey is still needed.
 
-The cloud AI plugin now owns automatic transcription's 30-second idle timer
+Commit `251dd8d` moves automatic transcription's 30-second idle timer
 and its view lifetime. The host retains provider selection, destination consent,
 credentials and transcription execution. Consent and the setting are checked
 again before starting; view replacement or plugin shutdown prevents late sends
 and writes. Focused cloud, lifecycle and view suites passed 191 tests;
 typecheck, changed-file lint, review lint and diff checks passed. No external
 request was made. This is a scheduling batch, not completion of cloud AI.
+
+The following image-generation batch moves the confirmation, request and
+placement sequence to the cloud AI plugin. Both existing menu entries route to
+its command. The host retains the dialog, provider configuration, credentials,
+consent enforcement, attachment storage and undoable insertion. Closing the
+dialog, replacing the view or disabling the plugin prevents late placement;
+the host also rejects a request without consent. Four focused suites passed
+193 tests; typecheck, changed-file lint and review lint passed. An isolated
+production build was deployed and reloaded only in Development. The command
+appeared in its palette and reported that an image service must first be
+configured. No external request or generated output was tested.
 
 ## Pending acceptance
 
@@ -45,7 +56,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.3 cloud AI. The
+Next: continue M8.3 cloud AI by migrating the transcription workflow. The
 `recognize-handwriting` command and `runRecognition` in `src/main.ts`, and
 `recognize`, `transcribe` and `scheduleAutoTranscription` in
 `src/view/ink-view.ts`, are the starting points for the transcription workflow.

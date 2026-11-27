@@ -696,6 +696,8 @@ export default class GoodObsidianPlugin extends Plugin {
               true,
             );
           },
+          image: (view, current, resources) =>
+            requireView(view).prepareImageGeneration(current, resources),
         }),
         handwriting: handwritingProvider({
           background: (view, current) => requireView(view).prepareBackgroundReading(current),

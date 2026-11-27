@@ -332,6 +332,25 @@ describe("transcription lifetime", () => {
   });
 });
 
+it("does not allow an image job to send without consent or after its view expires", async () => {
+  const view = openView();
+  view.setViewData(notebookFile(), true);
+  const confirmAiSend = vi.fn(async () => true);
+  Object.assign(plugin, {
+    imageAiConfig: () => ({ vendor: "openai", model: "test", apiKey: "unused" }),
+    confirmAiSend,
+  });
+  let live = true;
+  const job = view.prepareImageGeneration(() => live, {} as never);
+  expect(job).not.toBeNull();
+  expect(() => job!.generate("test", "square")).toThrow("not authorized");
+  expect(await job!.confirm()).toBe(true);
+  live = false;
+  expect(() => job!.generate("test", "square")).toThrow("not authorized");
+  expect(await job!.confirm()).toBe(false);
+  expect(confirmAiSend).toHaveBeenCalledOnce();
+});
+
 describe("clearing a page", () => {
   function twoPageNote(): string {
     const doc = emptyDocument(1024);

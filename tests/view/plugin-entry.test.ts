@@ -487,6 +487,7 @@ describe("registration", () => {
     await load();
     expect(registered.commands.map((c) => c.id).sort()).toEqual(
       [
+        "cloud-ai/generate-image",
         "convert-to-notebook",
         "copy-highlighted-text",
         "copy-page-link",
@@ -528,6 +529,7 @@ describe("registration", () => {
   it("keeps every command's palette name", async () => {
     await load();
     expect(Object.fromEntries(registered.commands.map((c) => [c.id, c.name]))).toEqual({
+      "cloud-ai/generate-image": "Generate an image with AI",
       "create-handwriting-note": "New notebook or page…",
       "create-notebook-with-last-settings": "Create notebook with last settings",
       "show-welcome": "Show the welcome",

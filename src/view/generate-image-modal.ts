@@ -34,6 +34,7 @@ export class GenerateImageModal extends Modal {
   constructor(
     app: App,
     private readonly host: GenerateImageHost,
+    private readonly closedCallback: () => void = () => {},
   ) {
     super(app);
     this.aspect = host.aspect;
@@ -116,6 +117,7 @@ export class GenerateImageModal extends Modal {
   override onClose(): void {
     this.closed = true;
     this.contentEl.empty();
+    this.closedCallback();
   }
 
   private syncAspect(): void {
