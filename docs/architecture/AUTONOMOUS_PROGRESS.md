@@ -323,6 +323,12 @@ coverage thresholds passed (93.83% statements, 87.84% branches, 94.14%
 functions, 95.57% lines). Typecheck, full lint, review lint, formatting, diff
 checks, notebook compatibility within the suite and an isolated build passed.
 
+Highlighter line-straightening eligibility now uses the pen plugin's same
+view-scoped gesture policy. Geometry is unchanged and the callback runs on
+stroke completion. Six focused suites passed 282 tests, including highlighter
+geometry and pointer-controller tests; typecheck, changed-file lint, review
+lint and an isolated build passed. This batch has not been deployed.
+
 The verified build was deployed only to Development. Computer use returned
 `cgWindowNotFound` three times, including after the Development CLI reopened
 the disposable notebook. The assumption that its window is accessible to

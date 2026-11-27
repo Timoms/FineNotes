@@ -6365,7 +6365,13 @@ export class InkSurface {
    */
   private highlightLine(tool: Tool, pts: readonly number[]): number[] | null {
     if (tool !== "highlighter") return null;
-    if (this.callbacks.straightenHighlighter?.() === false) return null;
+    if (
+      !this.allowPenGesture(
+        "highlighter-straighten",
+        this.callbacks.straightenHighlighter?.() !== false,
+      )
+    )
+      return null;
     return lineOfHighlight(pts, this.atFitZoom(HIGHLIGHT_LINE_MIN_PX));
   }
 

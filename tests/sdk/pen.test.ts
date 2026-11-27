@@ -60,7 +60,7 @@ describe("production pen plugin", () => {
     let active = false;
     let controls: readonly Control[] = [];
     let gesturePolicy!: (context: {
-      kind: "auto-shape" | "scribble" | "circle" | "straighten";
+      kind: "auto-shape" | "scribble" | "circle" | "straighten" | "highlighter-straighten";
       enabled: boolean;
       practice: boolean;
     }) => boolean;
@@ -139,6 +139,9 @@ describe("production pen plugin", () => {
     expect(gesturePolicy({ kind: "circle", enabled: true, practice: true })).toBe(false);
     expect(gesturePolicy({ kind: "scribble", enabled: true, practice: true })).toBe(true);
     expect(gesturePolicy({ kind: "straighten", enabled: true, practice: false })).toBe(true);
+    expect(gesturePolicy({ kind: "highlighter-straighten", enabled: true, practice: true })).toBe(
+      true,
+    );
     const button = toolbar.get("pen/button");
     expect(button?.legacyToolbarId).toBe("pen");
     button?.run("v");

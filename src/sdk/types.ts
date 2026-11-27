@@ -1065,7 +1065,8 @@ export type PenChange =
   | { kind: "select-saved"; index: number }
   | { kind: "edit-saved" };
 
-export type PenGestureKind = "auto-shape" | "scribble" | "circle" | "straighten";
+export type PenGestureKind =
+  "auto-shape" | "scribble" | "circle" | "straighten" | "highlighter-straighten";
 
 export interface PenGestureContext {
   readonly kind: PenGestureKind;

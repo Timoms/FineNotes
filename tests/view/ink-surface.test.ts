@@ -2174,7 +2174,7 @@ describe("fit current page", () => {
   );
 });
 
-describe("pen auto-shape policy", () => {
+describe("pen gesture policy", () => {
   it("asks the pen plugin on lift and keeps the shape tool independent", () => {
     const decide = vi.fn(() => false);
     const state = { tool: "pen", penAutoShape: true };
@@ -2192,5 +2192,20 @@ describe("pen auto-shape policy", () => {
     expect(decide).toHaveBeenCalledOnce();
     expect(run(surface, "allowPenGesture", "circle", true)).toBe(false);
     expect(decide).toHaveBeenLastCalledWith({ kind: "circle", enabled: true, practice: false });
+  });
+
+  it("lets the plugin decline highlighter straightening", () => {
+    const decide = vi.fn(() => false);
+    const surface = surfaceWith({
+      practice: null,
+      callbacks: { penGesturePolicy: decide, straightenHighlighter: () => true },
+      atFitZoom: (value: number) => value,
+    });
+    expect(run(surface, "highlightLine", "highlighter", [0, 0, 0.5, 100, 0, 0.5])).toBeNull();
+    expect(decide).toHaveBeenCalledWith({
+      kind: "highlighter-straighten",
+      enabled: true,
+      practice: false,
+    });
   });
 });
