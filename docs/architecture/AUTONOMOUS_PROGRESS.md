@@ -288,11 +288,16 @@ cover synchronous invocation and stale jobs; no real share was initiated.
 Eleven focused suites passed 224 tests; typecheck, changed-file lint, review
 lint and an isolated build passed.
 
-Before this share batch, the full suite passed 6,065 tests with 9 skipped;
+Before the share batch, the full suite passed 6,065 tests with 9 skipped;
 coverage thresholds passed (93.84% statements, 87.84% branches, 94.18%
 functions, 95.58% lines), including the relocated SDK page-selection helper.
 Typecheck, full lint, review lint, formatting and an isolated build passed.
-Re-run the full gates after the share batch.
+After commit `2281c63`, the full suite passed 6,066 tests with 9 skipped;
+coverage thresholds passed (93.83% statements, 87.83% branches, 94.15%
+functions, 95.58% lines). Typecheck, full lint, review lint, formatting,
+notebook compatibility within the suite, diff checks and an isolated build
+passed. Device, real share, PDF-backdrop and watermark output acceptance remain
+open.
 
 The verified export build was deployed and reloaded only in Development after
 checking its destination and matching the isolated build hash. A disposable

@@ -6,8 +6,9 @@ The initial architecture pass was documentation-only. M0–M6 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
 The M7 document/event/edit API foundation and feature workflows are implemented.
 The M7 software parity and desktop gates are complete; physical-device checks
-remain manual acceptance items. M8 is approved; M9–M11 require separate approval.
-A remote-code loader is out of scope.
+remain manual acceptance items. M8–M10 and the non-distributive M11
+foundation are approved for implementation. A remote-code loader, installation,
+marketplace and public distribution remain out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
 custom and page-thumbnail actions use their invoking control. The thumbnail
@@ -999,8 +1000,8 @@ The current SDK provider interfaces in `PLUGIN_SDK_SPEC.md` are sketches, not
 implemented contracts. M8 must add consumer-backed public contracts, validate
 provider output, scope resources and cancel work on disable or document change.
 Each batch requires regression and lifecycle tests and verified fallback before
-removing its original orchestration. M9 remains unauthorized and blocked on
-M8 acceptance.
+removing its original orchestration. M9 is authorized; device acceptance gaps
+do not block independent implementation, but must remain documented.
 
 ### M8 search — started, migration incomplete
 
