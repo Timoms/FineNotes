@@ -58,6 +58,9 @@ typecheck, changed-file lint and review lint passed. The subsequent full suite
 passed 6,004 tests, with 9 skipped. This fixes a safety issue; Ask orchestration
 still needs migration to the plugin.
 
+The draft cloud SDK contract and the verified M8.3 batches are also described
+in `PLUGIN_SDK_SPEC.md` and `MIGRATION_ROADMAP.md`.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable

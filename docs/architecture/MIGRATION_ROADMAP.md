@@ -1179,3 +1179,22 @@ stylus input were not verified on a device; the synthetic desktop ink did not
 produce a correction popover. Next: use suitable handwritten words in the
 Development vault to verify correction, selection and learning, then verify
 touch and stylus behavior on a device before declaring M8.2 accepted.
+
+### M8.3 cloud AI — transcription and image batches
+
+The `cloud-ai` plugin owns automatic transcription scheduling, the existing
+transcription command and page sequence, and image generation's consent,
+request and placement sequence. The host retains provider configuration,
+credentials, consent enforcement, rendering, transcript storage, image
+attachments and undoable document edits. View and plugin lifetime guards reject
+late work. The image menu and AI menu route through the plugin command.
+
+The focused transcription, provider, view and plugin suites passed 220 tests;
+the full suite subsequently passed 6,004 tests with 9 skipped. Typecheck,
+changed-file lint and review lint passed. Isolated production builds were
+deployed and reloaded only in the verified Development vault. The image command
+reported that no image service was configured; the transcription command
+opened the text layer in manual mode. No cloud request or generated image was
+tested. Ask AI's stale-session safety was improved, but its orchestration and
+other cloud workflows remain to migrate. M8.3 and its milestone gates remain
+open; see `AUTONOMOUS_PROGRESS.md` for the next action.

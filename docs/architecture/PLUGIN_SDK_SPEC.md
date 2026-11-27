@@ -969,6 +969,17 @@ become stale after a revision, document or plugin lifetime change. Dialogs are
 disposed with the document, while `viewLifetime` supports query history until
 the view closes. The bundled search plugin owns the command and workflow.
 
+The draft `cloudAi` capability in `src/sdk/cloud-ai.ts` supplies view-scoped
+transcription and image-generation jobs. The bundled cloud AI plugin owns the
+idle timer, transcription page sequence, and image confirmation/request/placement
+sequence. The host selects providers, enforces destination consent, keeps
+credentials, renders pages and dialogs, and owns transcript and image writes.
+Jobs refuse late work after their view or plugin lifetime ends. Image generation
+also requires the host's successful consent check before its request can run.
+The original transcription command ID is retained. This capability is still
+under development: Ask AI and other cloud workflows have not yet migrated,
+and this contract does not authorize loading external executable plugins.
+
 ```ts
 export interface ImportedNotebook {
   readonly data: JsonValue;
