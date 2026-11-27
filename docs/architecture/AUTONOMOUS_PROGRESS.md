@@ -594,14 +594,21 @@ statements, 87.78% branches, 94.07% functions, 95.56% lines). Typecheck, full
 lint, review lint, formatting, notebook compatibility within the suite, diff
 checks and an isolated build passed.
 
-Shape-preset and table pointer phases now run through a view-scoped plugin
+Commit `e6d6be0` moves shape-preset and table pointer phases through a view-scoped plugin
 job; the host retains coordinates, geometry, preview, document mutation and
 history. Normal pointer cancellation still finishes the preset; plugin shutdown
 discards an uncommitted preview. Retained operations expire after each event.
 Seven focused suites passed 239 tests, including real rectangle and table
 creation, undo, redo and cancellation; typecheck, changed-file lint, review
-lint and an isolated build passed. Shape pointer performance, physical devices
-and Development UI behavior remain unverified. Re-run full gates after this batch.
+lint and an isolated build passed. A synthetic 500,000-event benchmark of
+guarded shape move routing with a no-op geometry action measured a 96.02 ms
+median versus 0.45 ms direct. It includes job allocation and excludes geometry,
+rendering and pointer hardware; it is not a device latency result. At
+`e6d6be0`, the full suite passed 6,127 tests with 9 skipped; coverage thresholds
+passed (93.78% statements, 87.78% branches, 94.06% functions, 95.56% lines).
+Typecheck, full lint, review lint, formatting, notebook compatibility within
+the suite, diff checks and an isolated build passed. Physical-device and
+Development UI behavior remain unverified.
 
 ## Pending acceptance
 
