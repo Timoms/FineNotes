@@ -26,7 +26,12 @@
  */
 
 import { unzipSync } from "fflate";
-import type { SelectSingleNotebookFormat, SingleNotebookFormat } from "../sdk";
+import type {
+  ArchiveNotebookFormat,
+  SelectArchiveNotebookFormat,
+  SelectSingleNotebookFormat,
+  SingleNotebookFormat,
+} from "../sdk";
 import { isFreenotes, readFreenotes } from "./freenotes";
 import { isGoodnotes, readGoodnotes } from "./goodnotes";
 import { plural, type ImportResult } from "./import-types";
@@ -132,6 +137,8 @@ export interface ImportBatch {
 export interface ImportOptions {
   /** Choose the first matching single-file format without receiving its bytes. */
   selectSingle?: SelectSingleNotebookFormat;
+  /** Choose the archive reader without receiving its entries. */
+  selectArchive?: SelectArchiveNotebookFormat;
   /**
    * The page sizes of a PDF (pdf.js, in the plugin). Without it, or when it
    * fails, a Notability note's PDF pages are taken for Letter.
@@ -336,15 +343,36 @@ async function convert(
   const title = baseName(fileName);
   let result: ImportResult;
   try {
-    if (isTemplatePackage(files)) {
+    const tests: Record<ArchiveNotebookFormat, () => boolean> = {
+      template: () => isTemplatePackage(files),
+      goodnotes: () => isGoodnotes(files),
+      freenotes: () => isFreenotes(files),
+      saber: () => isSaberArchive(files),
+      remarkable: () => safely(() => isRemarkableDocument(files)),
+      notability: () => isNotability(files),
+    };
+    const order: readonly ArchiveNotebookFormat[] = [
+      "template",
+      "goodnotes",
+      "freenotes",
+      "saber",
+      "remarkable",
+      "notability",
+    ];
+    const matches = (format: ArchiveNotebookFormat): boolean => tests[format]?.() === true;
+    const selected = options.selectArchive
+      ? options.selectArchive(matches)
+      : (order.find(matches) ?? null);
+    if (!selected || !matches(selected)) throw new Error("Invalid import archive selection");
+    if (selected === "template") {
       result = readTemplatePackage(files, title || "Template");
-    } else if (isGoodnotes(files)) {
+    } else if (selected === "goodnotes") {
       result = readGoodnotes(files, title);
-    } else if (isFreenotes(files)) {
+    } else if (selected === "freenotes") {
       result = readFreenotes(files, title || "Imported notebook");
-    } else if (isSaberArchive(files)) {
+    } else if (selected === "saber") {
       result = readSaberArchive(files, title || "Imported notebook");
-    } else if (safely(() => isRemarkableDocument(files))) {
+    } else if (selected === "remarkable") {
       result = readRemarkableDocument(files, title || "Imported notebook");
     } else {
       const sizes = new Map<string, readonly PdfPageSize[]>();

@@ -6,6 +6,13 @@ export type SelectSingleNotebookFormat = (
   matches: (format: SingleNotebookFormat) => boolean,
 ) => SingleNotebookFormat | null;
 
+/** Archive formats, identified by host-owned entry inspection. */
+export type ArchiveNotebookFormat =
+  "template" | "goodnotes" | "freenotes" | "saber" | "remarkable" | "notability";
+export type SelectArchiveNotebookFormat = (
+  matches: (format: ArchiveNotebookFormat) => boolean,
+) => ArchiveNotebookFormat | null;
+
 /** One converted notebook, with host-owned content and storage. */
 export interface NotebookImportResult {
   save(): Promise<void>;
@@ -18,6 +25,7 @@ export interface NotebookImportFile {
   savePdf(index: number): Promise<void>;
   convertNotebook(
     select: SelectSingleNotebookFormat,
+    selectArchive: SelectArchiveNotebookFormat,
     save: (result: NotebookImportResult) => Promise<void>,
   ): Promise<void>;
 }

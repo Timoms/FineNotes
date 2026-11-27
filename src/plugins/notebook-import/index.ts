@@ -1,4 +1,9 @@
-import type { NotebookImportJob, PluginDefinition, SingleNotebookFormat } from "../../sdk";
+import type {
+  ArchiveNotebookFormat,
+  NotebookImportJob,
+  PluginDefinition,
+  SingleNotebookFormat,
+} from "../../sdk";
 
 const SINGLE_FORMATS: readonly SingleNotebookFormat[] = [
   "noteful",
@@ -6,6 +11,15 @@ const SINGLE_FORMATS: readonly SingleNotebookFormat[] = [
   "supernote",
   "remarkable",
   "saber",
+];
+
+const ARCHIVE_FORMATS: readonly ArchiveNotebookFormat[] = [
+  "template",
+  "goodnotes",
+  "freenotes",
+  "saber",
+  "remarkable",
+  "notability",
 ];
 
 export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
@@ -21,6 +35,7 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
       } else {
         await file.convertNotebook(
           (matches) => SINGLE_FORMATS.find(matches) ?? null,
+          (matches) => ARCHIVE_FORMATS.find(matches) ?? null,
           async (result) => {
             if (job.current) await result.save();
           },

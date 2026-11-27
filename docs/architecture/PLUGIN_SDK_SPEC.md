@@ -1013,8 +1013,8 @@ the handler is interrupted. Interrupted discard preserves the saved file.
 
 The draft `notebookImport` capability registers a lifecycle-scoped batch
 handler. The built-in plugin sequences picked files, routes PDF and notebook
-conversion, chooses single-file sniff precedence, and decides when each
-converted result is saved. The host owns the
+conversion, chooses single-file and archive sniff precedence, and decides when
+each converted result is saved. The host owns the
 dialog, parsers, staged writes and rollback. Closing the dialog or stopping the
 plugin prevents the next operation from starting; retained file jobs cannot
 write after the handler ends.

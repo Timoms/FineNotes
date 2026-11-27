@@ -211,12 +211,17 @@ created test notebook is `UI Test/FineNotes Disposable Import/` in Development.
 The fixture remains at `/private/tmp/finenotes-import-ui.jQJk8Ec1/`.
 Other formats, PDF output and mobile behavior were not verified in the UI.
 
-The built-in import plugin now chooses the single-file format sniff order using
+Commit `6ee9557` makes the built-in import plugin choose the single-file format sniff order using
 host-provided predicates; bytes stay in the host and invalid selections are
 rejected. The original Noteful, Xournal, Supernote, reMarkable and Saber order
 is preserved. Six focused suites passed 135 tests; typecheck, changed-file lint
-and review lint passed. Archive sniffing and nested-backup traversal remain in
-the host.
+and review lint passed.
+
+The plugin now also chooses archive reader precedence through host-owned entry
+predicates, and the host rejects a nonmatching choice. Eighteen focused suites
+passed 342 tests, including every import format fixture, precedence and invalid
+choice tests; typecheck, changed-file lint, review lint and an isolated build
+passed. Nested-backup traversal remains in the host.
 
 ## Pending acceptance
 
@@ -236,8 +241,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.5 by migrating archive sniff precedence and nested-backup
-traversal from `src/import/import-notebook.ts` to the built-in import plugin
+Next: continue M8.5 by migrating nested-backup traversal from `src/import/import-notebook.ts` to the built-in import plugin
 through bounded SDK jobs. Keep decompression, format parsers and vault writes
 host-owned; preserve sniff order, progressive delivery, rollback and
 cancellation. Test supported formats and lifecycle boundaries, then rerun
