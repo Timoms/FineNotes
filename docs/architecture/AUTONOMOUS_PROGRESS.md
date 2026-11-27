@@ -931,6 +931,11 @@ the full suite passed 6,233 tests with 9 skipped; coverage passed (93.74%
 statements, 87.79% branches, 93.93% functions, 95.56% lines). Full lint, review
 lint, formatting, notebook compatibility within the suite and diff checks passed.
 
+The SDK declaration check now compiles an independent in-memory consumer against
+the emitted declarations, including calculator, sticker and audio contracts.
+Three focused suites passed 5 tests; typecheck, changed-file lint and diff checks
+passed. This verifies declaration usability, not SDK stability or distribution.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
