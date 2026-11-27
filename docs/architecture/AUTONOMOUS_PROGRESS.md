@@ -826,13 +826,16 @@ and an isolated production build passed. At `23e31f8`, the full suite passed
 93.94% functions, 95.56% lines). Full lint, review lint, formatting, notebook
 compatibility within the suite and diff checks passed.
 
-The calculator SDK boundary batch moves the four shared pure calculator modules
+Commit `84355b5` moves the four shared pure calculator modules
 into the SDK and exports the operations the built-in calculator uses. Host graph,
 ink-math and settings callers use the same modules; algorithms and persisted data
 are unchanged. The plugin import-boundary test now permits only the SDK and each
 plugin's own folder, with no private-Core allow-list. Eight focused suites passed
-367 tests; typecheck, review lint and an isolated production build passed. Run
-full gates after this batch; SDK versioning and stabilization remain open.
+367 tests; typecheck, review lint and an isolated production build passed. The
+full suite passed 6,221 tests with 9 skipped; coverage passed (93.75% statements,
+87.78% branches, 93.94% functions, 95.56% lines). Full lint, review lint,
+formatting, notebook compatibility within the suite and diff checks passed.
+SDK versioning and stabilization remain open.
 
 ## Pending acceptance
 
@@ -852,7 +855,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then continue the M8.4 audio orchestration audit, including
+Next: strengthen the SDK import-boundary scanner for side-effect imports and
+require calls, then continue the M8.4 audio orchestration audit, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
