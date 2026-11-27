@@ -29,8 +29,31 @@ export function manifestProblem(
 ): PluginHostError | null {
   const id = manifest.id;
   const invalid = (message: string) => new PluginHostError("InvalidInput", id, message);
-  if (!isPluginId(id)) return invalid(`Plugin id "${id}" must be lowercase words joined by "-"`);
-  if (manifest.name.trim() === "") return invalid("The plugin needs a name");
+  if (typeof id !== "string" || !isPluginId(id))
+    return invalid(`Plugin id "${id}" must be lowercase words joined by "-"`);
+  if (typeof manifest.name !== "string" || manifest.name.trim() === "")
+    return invalid("The plugin needs a name");
+  const capabilities: unknown = manifest.capabilities;
+  if (
+    !Array.isArray(capabilities) ||
+    (capabilities as unknown[]).some((value) => typeof value !== "string")
+  )
+    return invalid("Capabilities must be a list of names");
+  const dependencies: unknown = manifest.dependencies;
+  if (dependencies !== undefined) {
+    if (!Array.isArray(dependencies)) return invalid("Dependencies must be a list");
+    const malformed = (dependencies as unknown[]).some((dependency) => {
+      if (!dependency || typeof dependency !== "object") return true;
+      const value = dependency as Record<string, unknown>;
+      return (
+        typeof value.id !== "string" ||
+        !isPluginId(value.id) ||
+        typeof value.version !== "string" ||
+        (value.optional !== undefined && typeof value.optional !== "boolean")
+      );
+    });
+    if (malformed) return invalid("Dependencies must have valid ids, versions and optional flags");
+  }
   if (!parseVersion(manifest.version)) {
     return invalid(`Version "${manifest.version}" is not major.minor.patch`);
   }
@@ -72,7 +95,9 @@ export function blockedPlugins(
     const problem = manifestProblem(manifest, rules) ?? missingDependency(manifest, byId);
     if (problem) blocked.set(manifest.id, problem);
   }
-  for (const id of requiredCycleMembers(manifests)) {
+  for (const id of requiredCycleMembers(
+    manifests.filter((manifest) => !blocked.has(manifest.id)),
+  )) {
     if (!blocked.has(id)) {
       blocked.set(
         id,

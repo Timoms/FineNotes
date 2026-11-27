@@ -15,6 +15,7 @@ type Version = readonly [major: number, minor: number, patch: number];
 
 /** `major.minor.patch` as numbers, or `null` when `text` is not one. */
 export function parseVersion(text: string): Version | null {
+  if (typeof text !== "string") return null;
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(text);
   if (!match) return null;
   const version: Version = [Number(match[1]), Number(match[2]), Number(match[3])];
@@ -30,11 +31,12 @@ function compare(a: Version, b: Version): number {
 
 /** Whether `range` is written in one of the supported forms. */
 export function isVersionRange(range: string): boolean {
-  return parseVersion(range.replace(/^(\^|>=)/, "")) !== null;
+  return typeof range === "string" && parseVersion(range.replace(/^(\^|>=)/, "")) !== null;
 }
 
 /** Whether `version` lies in `range`. Malformed input never satisfies. */
 export function satisfiesRange(version: string, range: string): boolean {
+  if (typeof range !== "string") return false;
   const actual = parseVersion(version);
   if (!actual) return false;
   if (range.startsWith(">=")) {

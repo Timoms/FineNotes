@@ -205,6 +205,24 @@ export class PluginHost {
   constructor(private readonly options: PluginHostOptions) {
     const unique: PluginDefinition[] = [];
     for (const definition of options.definitions) {
+      const manifest: unknown = definition?.manifest;
+      if (
+        !manifest ||
+        typeof manifest !== "object" ||
+        !("id" in manifest) ||
+        typeof manifest.id !== "string"
+      ) {
+        options.report({
+          pluginId: "<invalid>",
+          phase: "catalogue",
+          error: new PluginHostError(
+            "InvalidInput",
+            "<invalid>",
+            "The plugin manifest needs an id",
+          ),
+        });
+        continue;
+      }
       const id = definition.manifest.id;
       if (unique.some((other) => other.manifest.id === id)) {
         options.report({
@@ -377,13 +395,17 @@ export class PluginHost {
   // ------------------------------------------------------------ internals
 
   private statusOf(record: PluginRecord): PluginStatus {
+    const manifest = record.definition.manifest;
+    const capabilities = Array.isArray(manifest.capabilities)
+      ? manifest.capabilities.filter((value): value is Capability => typeof value === "string")
+      : [];
     return {
-      id: record.definition.manifest.id,
-      name: record.definition.manifest.name,
+      id: manifest.id,
+      name: typeof manifest.name === "string" ? manifest.name : manifest.id,
       state: record.state,
-      version: record.definition.manifest.version,
-      api: record.definition.manifest.api,
-      capabilities: [...record.definition.manifest.capabilities],
+      version: typeof manifest.version === "string" ? manifest.version : "",
+      api: typeof manifest.api === "string" ? manifest.api : "",
+      capabilities,
       ...(record.error === undefined ? {} : { error: record.error }),
     };
   }

@@ -176,6 +176,36 @@ describe("activation", () => {
     expect(state(host, "future")).toBe("blocked");
   });
 
+  it("reports malformed manifests without preventing healthy plugins from starting", async () => {
+    const activate = vi.fn();
+    const invalidId = {
+      manifest: null,
+      create: () => ({ activate }),
+    } as unknown as PluginDefinition;
+    const invalidName = definition({ id: "bad-name" }, () => ({ activate }));
+    (invalidName.manifest as unknown as { name: unknown }).name = null;
+    const invalidCapabilities = definition({ id: "bad-capabilities" }, () => ({ activate }));
+    (invalidCapabilities.manifest as unknown as { capabilities: unknown }).capabilities = null;
+    const { host, problems } = setUp([
+      invalidId,
+      invalidName,
+      invalidCapabilities,
+      definition({ id: "healthy" }, () => ({ activate })),
+    ]);
+    await host.start();
+    expect(state(host, "healthy")).toBe("active");
+    expect(state(host, "bad-name")).toBe("blocked");
+    expect(host.status("bad-name")?.name).toBe("bad-name");
+    expect(host.status("bad-capabilities")?.capabilities).toEqual([]);
+    expect(host.statuses()).toHaveLength(3);
+    expect(activate).toHaveBeenCalledOnce();
+    expect(problems.map((problem) => [problem.pluginId, problem.phase])).toEqual([
+      ["<invalid>", "catalogue"],
+      ["bad-name", "catalogue"],
+      ["bad-capabilities", "catalogue"],
+    ]);
+  });
+
   it("ignores a second catalogue entry with the same id", async () => {
     const second = vi.fn();
     const { host, problems } = setUp([

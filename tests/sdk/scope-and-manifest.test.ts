@@ -147,6 +147,30 @@ describe("catalogue checks", () => {
     });
   });
 
+  it("isolates malformed runtime fields and their dependents", () => {
+    const malformed = [
+      { id: "bad-name", name: null },
+      { id: "bad-version-type", version: null },
+      { id: "bad-api-type", api: null },
+      { id: "bad-capabilities", capabilities: null },
+      { id: "bad-dependencies", dependencies: [null] },
+      { id: "bad-optional", dependencies: [{ id: "base", version: "1.0.0", optional: "yes" }] },
+    ].map((value) => manifest(value as unknown as Partial<PluginManifest> & { id: string }));
+    const dependent = manifest({
+      id: "dependent",
+      dependencies: [{ id: "bad-version-type", version: "^1.0.0" }],
+    });
+    expect(codes([...malformed, dependent, manifest({ id: "base" })])).toEqual({
+      "bad-name": "InvalidInput",
+      "bad-version-type": "InvalidInput",
+      "bad-api-type": "InvalidInput",
+      "bad-capabilities": "InvalidInput",
+      "bad-dependencies": "InvalidInput",
+      "bad-optional": "InvalidInput",
+      dependent: "DependencyUnavailable",
+    });
+  });
+
   it("blocks an incompatible API and unknown or withheld capabilities", () => {
     const unknown = manifest({ id: "unknown" });
     (unknown.capabilities as string[]).push("vault");
