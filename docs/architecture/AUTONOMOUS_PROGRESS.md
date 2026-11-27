@@ -518,12 +518,15 @@ in the Development UI. At `e0c4436`, the full suite passed 6,105 tests with
 94.11% functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
 notebook compatibility within the suite, diff checks and an isolated build passed.
 
-PDF page-range formatting is now a public SDK helper, and the export plugin
+Commit `17c7313` makes PDF page-range formatting a public SDK helper; the export plugin
 chooses the selection summary, error display and export availability. The host
 retains output naming, dialog controls and rendering. Five focused suites passed
 36 tests; typecheck, changed-file lint, review lint and an isolated build
 passed. The updated summary has not been checked in the Development UI.
-Re-run full gates after this batch.
+At `17c7313`, the full suite passed 6,106 tests with 9 skipped; coverage
+thresholds passed (93.8% statements, 87.8% branches, 94.1% functions, 95.57%
+lines). Typecheck, full lint, review lint, formatting, notebook compatibility
+within the suite, diff checks and an isolated build passed.
 
 ## Pending acceptance
 
