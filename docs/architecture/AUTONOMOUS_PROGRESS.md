@@ -151,12 +151,21 @@ not attached to the replacement notebook. Focused fake-recorder, audio, view
 and SDK suites passed 147 tests; typecheck, changed-file lint and review lint
 passed. No microphone was activated.
 
-Recording stop and discard decisions now run in the audio plugin through scoped
+Commit `e7ff946` moves recording stop and discard decisions into the audio plugin through scoped
 jobs. The host independently flushes an active recorder if the handler stops or
 returns early. If discard is interrupted after stopping, the saved file is kept
 and the user is notified. Nine focused suites passed 154 tests with fake
 recorders and fake trash; typecheck, changed-file lint and review lint passed.
 Actual recording and deletion were not exercised.
+
+The audio sidebar now disconnects its visibility observer when replaced or when
+the view closes. Three focused suites passed 19 tests, including observer
+cleanup; typecheck and changed-file lint passed. Before this small cleanup,
+the full suite passed 6,042 tests with 9 skipped and coverage thresholds passed
+(93.86% statements, 87.89% branches, 94.23% functions, 95.58% lines).
+Typecheck, full lint, review lint, formatting, diff checks and an isolated
+production build also passed at `e7ff946`. Re-run milestone gates after the
+cleanup before claiming a final M8.4 gate.
 
 ## Pending acceptance
 

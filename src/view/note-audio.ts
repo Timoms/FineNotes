@@ -139,6 +139,7 @@ export class NoteAudio {
     this.replayBinding?.handler.touch();
   };
   private panel: RecordingsPanel | null = null;
+  private panelObserver: MutationObserver | null = null;
   private transcribing = false;
   private deviceTranscriber: {
     current: () => boolean;
@@ -591,6 +592,9 @@ export class NoteAudio {
   destroy(): void {
     this.alive = false;
     this.unsubscribeSpeech();
+    this.panelObserver?.disconnect();
+    this.panelObserver = null;
+    this.panel = null;
     if (this.recorder) void this.stopRecording("closed");
     this.hidePill();
     this.closePlayer();
@@ -600,6 +604,7 @@ export class NoteAudio {
 
   /** Build the recordings list into `container` (the page sidebar's Audio tab). */
   attachPanel(container: HTMLElement): void {
+    this.panelObserver?.disconnect();
     this.panel = new RecordingsPanel(container, {
       play: (recording) => this.play(recording),
       transcribe: (recording) => void this.transcribe(recording),
@@ -619,6 +624,7 @@ export class NoteAudio {
         this.panel?.render(this.entries(), this.transcribeState());
     };
     const watch = new MutationObserver(refresh);
+    this.panelObserver = watch;
     watch.observe(container, { attributes: true, attributeFilter: ["class"] });
     if (container.parentElement) {
       watch.observe(container.parentElement, { attributes: true, attributeFilter: ["class"] });
