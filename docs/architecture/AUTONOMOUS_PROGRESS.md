@@ -357,11 +357,17 @@ SDK suites passed 45 tests; typecheck, changed-file lint, review lint and an
 isolated build passed. It is never loaded automatically. Additional developer
 examples, diagnostics and SDK stabilization remain open.
 
-A declaration-only TypeScript configuration now emits the public SDK without
+Commit `f3ca4cb` adds a declaration-only TypeScript configuration that emits the public SDK without
 private Core imports. An in-memory regression test checks emission and import
 boundaries; an independently generated declaration set compiled a consumer
 example. Three focused suites passed 5 tests; typecheck, changed-file lint,
 review lint and an isolated build passed. This is draft SDK 0.1.0, not a published or stabilized package.
+
+Re-enabling a bundled plugin now retries enabled dependents that stopped only
+because that dependency was unavailable, including transitive dependents.
+Manually disabled plugins remain disabled. Five focused lifecycle and settings
+suites passed 220 tests with 4 skipped; typecheck, changed-file lint, review
+lint and an isolated build passed.
 
 ## Pending acceptance
 

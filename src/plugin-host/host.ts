@@ -18,7 +18,7 @@
  * Pure: no DOM, no Obsidian.
  */
 
-import { PluginHostError } from "../sdk/errors";
+import { isPluginHostError, PluginHostError } from "../sdk/errors";
 import type {
   Capability,
   Disposable,
@@ -271,7 +271,22 @@ export class PluginHost {
       const record = this.records.get(id);
       if (!record || record.state === "blocked") return;
       record.enabled = true;
-      await this.activate(record);
+      if (!(await this.activate(record))) return;
+      const restored: PluginId[] = [id];
+      while (restored.length > 0) {
+        const dependency = restored.shift()!;
+        for (const candidate of this.records.values()) {
+          if (
+            candidate.enabled &&
+            candidate.state === "failed" &&
+            isPluginHostError(candidate.error, "DependencyUnavailable") &&
+            requiredDependencies(candidate.definition.manifest).includes(dependency) &&
+            (await this.activate(candidate))
+          ) {
+            restored.push(candidate.definition.manifest.id);
+          }
+        }
+      }
     });
   }
 

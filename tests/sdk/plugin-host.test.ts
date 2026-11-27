@@ -406,6 +406,26 @@ describe("dependencies", () => {
       () => ({ activate: () => undefined }),
     );
 
+  it("restores enabled dependents when their dependency is re-enabled", async () => {
+    const leaf = definition(
+      { id: "leaf", dependencies: [{ id: "addon", version: "^1.0.0" }] },
+      () => ({ activate: () => undefined }),
+    );
+    const { host } = setUp([leaf, addon(), base]);
+    await host.start();
+    await host.disable("base");
+    expect(state(host, "addon")).toBe("failed");
+    expect(state(host, "leaf")).toBe("failed");
+    await host.enable("base");
+    expect(state(host, "addon")).toBe("active");
+    expect(state(host, "leaf")).toBe("active");
+    await host.disable("leaf");
+    await host.disable("base");
+    await host.enable("base");
+    expect(state(host, "addon")).toBe("active");
+    expect(state(host, "leaf")).toBe("disabled");
+  });
+
   it("activates required dependencies first, even when listed later", async () => {
     const order: string[] = [];
     const track = (id: string, deps: PluginManifest["dependencies"] = []) =>
@@ -420,6 +440,8 @@ describe("dependencies", () => {
     await host.start();
     expect(state(host, "addon")).toBe("failed");
     expect(isPluginHostError(host.status("addon")?.error, "DependencyUnavailable")).toBe(true);
+    await host.enable("base");
+    expect(state(host, "addon")).toBe("active");
   });
 
   it("starts with an optional dependency missing", async () => {
