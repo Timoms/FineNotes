@@ -1079,6 +1079,18 @@ export interface SelectionEditJob {
   taken(): void;
 }
 
+/** Move a selected group using host-owned geometry and preview operations. */
+export interface SelectionTransformJob {
+  readonly current: boolean;
+  readonly kind: "rotate" | "scale" | "translate";
+  readonly lifted: boolean;
+  rotate(): void;
+  scale(): void;
+  translate(): void;
+  lift(): void;
+  paint(): void;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
@@ -1087,6 +1099,7 @@ export interface SelectionGestureHandler {
   tap(job: SelectionTapJob): void;
   collect(job: SelectionCollectJob): void;
   edit(job: SelectionEditJob): void;
+  transform(job: SelectionTransformJob): void;
 }
 
 export interface SelectionService {

@@ -3,6 +3,7 @@ import type {
   SelectionFinishJob,
   SelectionCollectJob,
   SelectionEditJob,
+  SelectionTransformJob,
   SelectionGestureJob,
   SelectionMode,
   SelectionMoveJob,
@@ -78,6 +79,16 @@ export function editSelection(job: SelectionEditJob): void {
   if (job.current && job.remove() && job.current) job.taken();
 }
 
+export function transformSelection(job: SelectionTransformJob): void {
+  if (!job.current) return;
+  if (job.kind === "rotate") job.rotate();
+  else if (job.kind === "scale") job.scale();
+  else job.translate();
+  if (!job.current) return;
+  if (!job.lifted) job.lift();
+  if (job.current) job.paint();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -102,6 +113,7 @@ export function selectionPlugin(): PluginDefinition {
             tap: tapSelection,
             collect: collectSelection,
             edit: editSelection,
+            transform: transformSelection,
           });
         });
         context.service("ui").toolbar({

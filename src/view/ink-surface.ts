@@ -13,6 +13,7 @@ import type {
   SelectionTapJob,
   SelectionCollectJob,
   SelectionEditJob,
+  SelectionTransformJob,
   SelectionItemKind,
   RulerPointerContext,
   RulerPointerRoute,
@@ -701,6 +702,7 @@ export interface InkSurfaceCallbacks {
   selectionTap: (job: SelectionTapJob) => void;
   selectionCollect: (job: SelectionCollectJob) => void;
   selectionEdit: (job: SelectionEditJob) => void;
+  selectionTransform: (job: SelectionTransformJob) => void;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
   rulerFinish: (job: RulerFinishJob) => void;
@@ -6029,6 +6031,7 @@ export class InkSurface {
 
   /** Discard an unfinished selection path when its plugin stops. */
   cancelPluginSelection(): void {
+    if (this.groupDrag) this.cancelGroupDrag();
     const selecting = this.activePage !== null && this.gestureTool() === "select";
     if (!this.lasso && !selecting) return;
     this.lasso = null;
@@ -11321,22 +11324,57 @@ export class InkSurface {
 
   /** Carry a selection being dragged to page point `p`, from where the drag began. */
   private moveGroupDrag(drag: GroupDrag, box: PageBox, p: Pt): void {
-    const scale = drag.scale;
-    const turn = drag.turn;
-    if (turn) {
-      turn.angle = sweptTurn(turn.centre, turn.from, p);
-    } else if (scale) {
-      const pointer = { x: p.x + scale.grab.x, y: p.y + scale.grab.y };
-      scale.k = cornerScale(drag.bounds, scale.corner, pointer, scale.min, scale.max);
-    } else {
-      const d = clampGroupDelta(drag.bounds, p.x - drag.from.x, p.y - drag.from.y, box);
-      drag.dx = d.dx;
-      drag.dy = d.dy;
+    const document = this.doc;
+    const kind = drag.turn ? "rotate" : drag.scale ? "scale" : "translate";
+    let active = true;
+    let updated = false;
+    let painted = false;
+    const current = () => active && this.doc === document && this.groupDrag === drag;
+    const update = (expected: SelectionTransformJob["kind"], apply: () => void): void => {
+      if (!current() || updated || kind !== expected) return;
+      updated = true;
+      apply();
+    };
+    const job: SelectionTransformJob = {
+      get current() {
+        return current();
+      },
+      kind,
+      lifted: drag.lifted,
+      rotate: () =>
+        update("rotate", () => {
+          const turn = drag.turn;
+          if (turn) turn.angle = sweptTurn(turn.centre, turn.from, p);
+        }),
+      scale: () =>
+        update("scale", () => {
+          const scale = drag.scale;
+          if (!scale) return;
+          const pointer = { x: p.x + scale.grab.x, y: p.y + scale.grab.y };
+          scale.k = cornerScale(drag.bounds, scale.corner, pointer, scale.min, scale.max);
+        }),
+      translate: () =>
+        update("translate", () => {
+          const delta = clampGroupDelta(drag.bounds, p.x - drag.from.x, p.y - drag.from.y, box);
+          drag.dx = delta.dx;
+          drag.dy = delta.dy;
+        }),
+      lift: () => {
+        if (current() && updated && !drag.lifted) this.liftSelection(drag, box);
+      },
+      paint: () => {
+        if (!current() || !updated || !drag.lifted || painted) return;
+        painted = true;
+        this.renderGroupDraft();
+        this.placeDraggedTextBoxes(drag, box);
+        this.syncSelectionOverlay();
+      },
+    };
+    try {
+      this.callbacks.selectionTransform(job);
+    } finally {
+      active = false;
     }
-    if (!drag.lifted) this.liftSelection(drag, box);
-    this.renderGroupDraft();
-    this.placeDraggedTextBoxes(drag, box);
-    this.syncSelectionOverlay();
   }
 
   /**

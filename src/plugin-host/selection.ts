@@ -4,6 +4,7 @@ import type {
   SelectionFinishJob,
   SelectionCollectJob,
   SelectionEditJob,
+  SelectionTransformJob,
   SelectionGestureHandler,
   SelectionGestureJob,
   SelectionStartContext,
@@ -54,6 +55,7 @@ export function selectionProvider(
         const tap = session.guard((job: SelectionTapJob) => handler.tap(job));
         const collect = session.guard((job: SelectionCollectJob) => handler.collect(job));
         const edit = session.guard((job: SelectionEditJob) => handler.edit(job));
+        const transform = session.guard((job: SelectionTransformJob) => handler.transform(job));
         return view.resources.add(
           ports.registerGesture(view.id, () => session.isCurrent(view), {
             gesture: (job) => {
@@ -74,6 +76,9 @@ export function selectionProvider(
             },
             edit: (job) => {
               if (session.isCurrent(view)) edit(job);
+            },
+            transform: (job) => {
+              if (session.isCurrent(view)) transform(job);
             },
           }),
         );

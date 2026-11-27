@@ -10,6 +10,7 @@ import {
   finishSelection,
   collectSelection,
   editSelection,
+  transformSelection,
   moveSelection,
   selectionPlugin,
   startSelection,
@@ -27,10 +28,27 @@ import type {
   SelectionTapJob,
   SelectionCollectJob,
   SelectionEditJob,
+  SelectionTransformJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it.each(["rotate", "scale", "translate"] as const)("sequences a %s preview once", (kind) => {
+  const calls: string[] = [];
+  const job: SelectionTransformJob = {
+    current: true,
+    kind,
+    lifted: false,
+    rotate: () => calls.push("rotate"),
+    scale: () => calls.push("scale"),
+    translate: () => calls.push("translate"),
+    lift: () => calls.push("lift"),
+    paint: () => calls.push("paint"),
+  };
+  transformSelection(job);
+  expect(calls).toEqual([kind, "lift", "paint"]);
+});
 
 it("copies before a cut and stops if copying fails or the view expires", () => {
   const calls: string[] = [];
@@ -231,6 +249,7 @@ describe("production selection plugin", () => {
     let tapHandler!: (job: SelectionTapJob) => void;
     let collectHandler!: (job: SelectionCollectJob) => void;
     let editHandler!: (job: SelectionEditJob) => void;
+    let transformHandler!: (job: SelectionTransformJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -251,6 +270,7 @@ describe("production selection plugin", () => {
             tapHandler = handler.tap;
             collectHandler = handler.collect;
             editHandler = handler.edit;
+            transformHandler = handler.transform;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -293,6 +313,7 @@ describe("production selection plugin", () => {
     const oldTap = tapHandler;
     const oldCollect = collectHandler;
     const oldEdit = editHandler;
+    const oldTransform = transformHandler;
     const copied = vi.fn(() => true);
     const removed = vi.fn(() => true);
     const taken = vi.fn();
@@ -434,6 +455,18 @@ describe("production selection plugin", () => {
     expect(copied).toHaveBeenCalledOnce();
     expect(removed).toHaveBeenCalledOnce();
     expect(taken).toHaveBeenCalledOnce();
+    const translate = vi.fn();
+    oldTransform({
+      current: true,
+      kind: "translate",
+      lifted: true,
+      rotate: vi.fn(),
+      scale: vi.fn(),
+      translate,
+      lift: vi.fn(),
+      paint: vi.fn(),
+    });
+    expect(translate).not.toHaveBeenCalled();
     collectHandler(collectJob);
     expect(collected).toHaveBeenCalledTimes(2);
     tapHandler(tapJob);

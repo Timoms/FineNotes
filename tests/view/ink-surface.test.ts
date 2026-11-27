@@ -36,6 +36,7 @@ import {
   finishSelection,
   collectSelection,
   editSelection,
+  transformSelection,
   moveSelection,
   selectionGesture,
   startSelection,
@@ -50,6 +51,7 @@ import type {
   SelectionTapJob,
   SelectionCollectJob,
   SelectionEditJob,
+  SelectionTransformJob,
   ShapePresetJob,
   RulerMoveJob,
   RulerFinishJob,
@@ -83,6 +85,82 @@ function run<T = unknown>(surface: State, method: string, ...args: unknown[]): T
 afterEach(() => {
   clearStoredSmartClip();
   vi.unstubAllGlobals();
+});
+
+describe("plugin selection transforms", () => {
+  it("moves and lifts the real group preview once and expires retained jobs", () => {
+    const calls: string[] = [];
+    let retained!: SelectionTransformJob;
+    const drag = {
+      turn: null,
+      scale: null,
+      lifted: false,
+      bounds: { minX: 10, minY: 10, maxX: 30, maxY: 30 },
+      from: { x: 10, y: 10 },
+      dx: 0,
+      dy: 0,
+    };
+    const surface = surfaceWith({
+      doc: {},
+      groupDrag: drag,
+      callbacks: {
+        selectionTransform: (job: SelectionTransformJob) => {
+          retained = job;
+          transformSelection(job);
+        },
+      },
+      liftSelection: () => {
+        drag.lifted = true;
+        calls.push("lift");
+      },
+      renderGroupDraft: () => calls.push("render"),
+      placeDraggedTextBoxes: () => calls.push("text"),
+      syncSelectionOverlay: () => calls.push("overlay"),
+    });
+    run(surface, "moveGroupDrag", drag, { width: 200, height: 200 }, { x: 20, y: 30 });
+    expect([drag.dx, drag.dy]).toEqual([10, 20]);
+    expect(calls).toEqual(["lift", "render", "text", "overlay"]);
+    expect(retained.current).toBe(false);
+    retained.translate();
+    retained.lift();
+    retained.paint();
+    expect(calls).toHaveLength(4);
+  });
+
+  it("retains the real rotation and corner scaling geometry", () => {
+    const turn = { centre: { x: 20, y: 20 }, from: { x: 30, y: 20 }, angle: 0 };
+    const scale = { corner: "se", grab: { x: 0, y: 0 }, k: 1, min: 0.1, max: 4 };
+    const drag = {
+      turn,
+      scale: null as typeof scale | null,
+      lifted: true,
+      bounds: { minX: 10, minY: 10, maxX: 30, maxY: 30 },
+      from: { x: 10, y: 10 },
+      dx: 0,
+      dy: 0,
+    };
+    const surface = surfaceWith({
+      doc: {},
+      groupDrag: drag,
+      callbacks: { selectionTransform: transformSelection },
+      renderGroupDraft: vi.fn(),
+      placeDraggedTextBoxes: vi.fn(),
+      syncSelectionOverlay: vi.fn(),
+    });
+    run(surface, "moveGroupDrag", drag, { width: 200, height: 200 }, { x: 20, y: 30 });
+    expect(turn.angle).toBeCloseTo(Math.PI / 2);
+    drag.turn = null as unknown as typeof turn;
+    drag.scale = scale;
+    run(surface, "moveGroupDrag", drag, { width: 200, height: 200 }, { x: 50, y: 50 });
+    expect(scale.k).toBeCloseTo(2);
+  });
+
+  it("discards an unfinished group draft when its plugin stops", () => {
+    const cancelGroupDrag = vi.fn();
+    const surface = surfaceWith({ groupDrag: {}, cancelGroupDrag, activePage: null, lasso: null });
+    run(surface, "cancelPluginSelection");
+    expect(cancelGroupDrag).toHaveBeenCalledOnce();
+  });
 });
 
 describe("plugin selection editing", () => {
