@@ -583,13 +583,16 @@ benchmark or a device latency result. At `f5eaea3`, the full suite passed
 lint, formatting, notebook compatibility within the suite, diff checks and an
 isolated build passed.
 
-The now-unused host fallback for eraser dab and gesture orchestration has been
-removed. The only production surface supplies view-scoped plugin callbacks,
+Commit `3966942` removes the unused host fallback for eraser dab and gesture
+orchestration. The only production surface supplies view-scoped plugin callbacks,
 and a disabled plugin cannot fall back to legacy erasing. Seven focused suites
 passed 194 tests; typecheck, changed-file lint, review lint and an isolated
 build passed. The earlier synthetic fallback timing was recorded before this
-removal. Pointer and physical-device acceptance remain open. Re-run full gates
-after this batch.
+removal. Pointer and physical-device acceptance remain open. At `3966942`, the full
+suite passed 6,119 tests with 9 skipped; coverage thresholds passed (93.78%
+statements, 87.78% branches, 94.07% functions, 95.56% lines). Typecheck, full
+lint, review lint, formatting, notebook compatibility within the suite, diff
+checks and an isolated build passed.
 
 ## Pending acceptance
 
