@@ -459,21 +459,46 @@ export class ImportNotebookModal extends Modal {
                   onResult: async (result) => {
                     let saved = false;
                     let open = true;
+                    let dispatchFailed = false;
+                    let dispatchError: unknown;
+                    const state: { pending: Promise<void> | null } = { pending: null };
                     try {
                       await save({
-                        save: async () => {
-                          if (!current()) return;
-                          if (saved || !open)
-                            throw new Error("The imported notebook is unavailable.");
+                        save: () => {
+                          if (!current()) return Promise.resolve();
+                          if (saved || !open) {
+                            const rejected = Promise.reject(
+                              new Error("The imported notebook is unavailable."),
+                            );
+                            void rejected.catch(() => {});
+                            return rejected;
+                          }
                           saved = true;
-                          written.push({ result, file: await this.save(result) });
+                          const pending = this.save(result).then((file) => {
+                            written.push({ result, file });
+                          });
+                          // Keep a detached plugin call from becoming an unhandled rejection.
+                          void pending.catch(() => {});
+                          state.pending = pending;
+                          return pending;
                         },
                       });
-                      if (current() && !saved)
-                        throw new Error("The imported notebook was not saved.");
+                    } catch (error) {
+                      dispatchFailed = true;
+                      dispatchError = error;
                     } finally {
                       open = false;
                     }
+                    if (state.pending) await state.pending;
+                    if (dispatchFailed) {
+                      if (!saved) throw dispatchError;
+                      batch.failures.push({
+                        name: result.title,
+                        reason: `The import handler failed after saving (${errorMessage(dispatchError)}).`,
+                      });
+                    }
+                    if (current() && !saved)
+                      throw new Error("The imported notebook was not saved.");
                   },
                   cancelled: () => !current(),
                 });

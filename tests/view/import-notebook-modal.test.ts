@@ -219,6 +219,129 @@ describe("notebook import saving", () => {
     expect(Setting.created[0]?.descEl.text).toContain("The imported notebook was not saved");
   });
 
+  it("waits for a detached save before reporting the converted notebook", async () => {
+    state.isPdf = false;
+    const { subject } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertNotebook(
+          selectSingleFormat,
+          selectArchiveFormat,
+          visitBackup,
+          async (result) => {
+            void result.save();
+          },
+        );
+        expect(job.summary().resultCount).toBe(1);
+        job.present("Imported", ["Xournal"], { open: () => {}, more: () => {} });
+      },
+    );
+    let resolveSave!: (file: TFile) => void;
+    const pending = new Promise<TFile>((resolve) => {
+      resolveSave = resolve;
+    });
+    const save = vi.spyOn(subject, "save").mockReturnValue(pending);
+    const bytes = xopp([{}]);
+    let finished = false;
+    const task = subject
+      .run([{ name: "Test.xopp", read: async () => bytes.slice().buffer as ArrayBuffer }])
+      .then(() => {
+        finished = true;
+      });
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(finished).toBe(false);
+    resolveSave({ path: "Notes/Test.notebook.md" } as TFile);
+    await task;
+    expect(finished).toBe(true);
+  });
+
+  it("does not repeat a detached save when a handler calls it twice", async () => {
+    state.isPdf = false;
+    const { subject } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertNotebook(
+          selectSingleFormat,
+          selectArchiveFormat,
+          visitBackup,
+          async (result) => {
+            void result.save();
+            void result.save();
+          },
+        );
+        expect(job.summary().resultCount).toBe(1);
+        job.present("Imported", ["Xournal"], { open: () => {}, more: () => {} });
+      },
+    );
+    const save = vi
+      .spyOn(subject, "save")
+      .mockResolvedValue({ path: "Notes/Test.notebook.md" } as TFile);
+    const bytes = xopp([{}]);
+    await subject.run([
+      { name: "Test.xopp", read: async () => bytes.slice().buffer as ArrayBuffer },
+    ]);
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("reports a detached save failure without counting a notebook", async () => {
+    state.isPdf = false;
+    const { subject } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertNotebook(
+          selectSingleFormat,
+          selectArchiveFormat,
+          visitBackup,
+          async (result) => {
+            void result.save();
+          },
+        );
+        expect(job.summary().resultCount).toBe(0);
+        job.present("Nothing was imported", [], { open: () => {}, more: () => {} });
+      },
+    );
+    vi.spyOn(subject, "save").mockRejectedValue(new Error("Disk full"));
+    const bytes = xopp([{}]);
+    await subject.run([
+      { name: "Test.xopp", read: async () => bytes.slice().buffer as ArrayBuffer },
+    ]);
+    expect(
+      Setting.created.some((row) => row.descEl.text.includes("could not be saved (Disk full)")),
+    ).toBe(true);
+  });
+
+  it("reports a handler error without hiding a notebook already saved", async () => {
+    state.isPdf = false;
+    const { subject } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertNotebook(
+          selectSingleFormat,
+          selectArchiveFormat,
+          visitBackup,
+          async (result) => {
+            void result.save();
+            throw new Error("Handler failed");
+          },
+        );
+        expect(job.summary().resultCount).toBe(1);
+        job.present("Imported", ["Xournal"], { open: () => {}, more: () => {} });
+      },
+    );
+    vi.spyOn(subject, "save").mockResolvedValue({ path: "Notes/Test.notebook.md" } as TFile);
+    const bytes = xopp([{}]);
+    await subject.run([
+      { name: "Test.xopp", read: async () => bytes.slice().buffer as ArrayBuffer },
+    ]);
+    expect(
+      Setting.created.some((row) => row.descEl.text.includes("handler failed after saving")),
+    ).toBe(true);
+  });
+
   it("shows a stopped state if the plugin does not present its results", async () => {
     const { modal, subject } = setup(
       () => true,
