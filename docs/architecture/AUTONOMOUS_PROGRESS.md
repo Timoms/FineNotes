@@ -267,11 +267,12 @@ closure. Ten focused suites passed 221 tests; typecheck, changed-file lint,
 review lint and an isolated build passed.
 
 A Development multi-page UI test exposed an Obsidian `Modal.selection`
-property collision with the dialog's `selection()` method. The method was
-renamed and a regression test reproduces the collision. Eleven focused suites
+property collision with the dialog's `selection()` method. Commit `b8b36a6` renamed the method and added a regression test. Eleven focused suites
 passed 222 tests; typecheck, changed-file lint, review lint and an isolated
-build passed. Re-deploy the fixed build and retry the multi-page export before
-claiming desktop selection acceptance.
+build passed. The fixed build was deployed only to Development. A disposable
+three-page Xournal notebook was exported with range `3, 1`; the dialog showed
+that order, and `pdf-lib` inspection confirmed the saved PDF contains two pages
+with dimensions 499.94 × 599.93 and 299.96 × 399.95 points, respectively.
 
 The verified export build was deployed and reloaded only in Development after
 checking its destination and matching the isolated build hash. A disposable
