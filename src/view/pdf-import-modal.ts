@@ -7,6 +7,7 @@ export class VaultPdfSuggestModal extends FuzzySuggestModal<TFile> {
   constructor(
     app: App,
     private readonly pick: (file: TFile) => void,
+    private readonly onPickerClosed: () => void = () => {},
   ) {
     super(app);
     this.setPlaceholder("Find a PDF in the vault…");
@@ -19,6 +20,10 @@ export class VaultPdfSuggestModal extends FuzzySuggestModal<TFile> {
   }
   onChooseItem(file: TFile): void {
     this.pick(file);
+  }
+  override onClose(): void {
+    super.onClose();
+    this.onPickerClosed();
   }
 }
 

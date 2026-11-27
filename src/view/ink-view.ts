@@ -649,7 +649,7 @@ export class InkView extends TextFileView {
   private pdfImporter: {
     current: () => boolean;
     handler: PdfImportHandler;
-    dialogs: Set<PdfImportModal>;
+    dialogs: Set<{ close(): void }>;
   } | null = null;
   private pdfExporter: {
     current: () => boolean;
@@ -6916,7 +6916,7 @@ export class InkView extends TextFileView {
   }
 
   registerPdfImporter(current: () => boolean, handler: PdfImportHandler): Disposable {
-    const binding = { current, handler, dialogs: new Set<PdfImportModal>() };
+    const binding = { current, handler, dialogs: new Set<{ close(): void }>() };
     this.pdfImporter = binding;
     return {
       dispose: () => {
@@ -6948,9 +6948,15 @@ export class InkView extends TextFileView {
       surface.document === document &&
       !this.isProtected();
     if (fromVault) {
-      new VaultPdfSuggestModal(this.app, (file) => {
-        if (current()) void this.importVaultPdf(file.path);
-      }).open();
+      const picker = new VaultPdfSuggestModal(
+        this.app,
+        (file) => {
+          if (current()) void this.importVaultPdf(file.path);
+        },
+        () => binding.dialogs.delete(picker),
+      );
+      binding.dialogs.add(picker);
+      picker.open();
     } else {
       void pickImageFile(this.contentEl, false, "application/pdf,.pdf").then((file) => {
         if (file && current()) void this.importPdfFile(file);

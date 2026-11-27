@@ -44,10 +44,18 @@ vi.mock("../../src/view/pdf-import-modal", () => ({
     }
   },
   VaultPdfSuggestModal: class {
-    constructor(_app: unknown, pick: (file: { path: string }) => void) {
+    constructor(
+      _app: unknown,
+      pick: (file: { path: string }) => void,
+      private readonly onClose: () => void,
+    ) {
       state.pickVault = pick;
     }
     open(): void {}
+    close(): void {
+      state.closed();
+      this.onClose();
+    }
   },
 }));
 const { InkView } = await import("../../src/view/ink-view");
@@ -157,6 +165,16 @@ it("does not use a vault PDF selected after its notebook reloads", () => {
   const importVault = vi.spyOn(view, "importVaultPdf").mockResolvedValue();
   view.importPdf(true);
   surface.document = {};
+  state.pickVault?.({ path: "test.pdf" });
+  expect(importVault).not.toHaveBeenCalled();
+});
+
+it("closes the vault PDF picker and rejects its choice when the plugin stops", () => {
+  const { view, registration } = setup();
+  const importVault = vi.spyOn(view, "importVaultPdf").mockResolvedValue();
+  view.importPdf(true);
+  registration.dispose();
+  expect(state.closed).toHaveBeenCalledOnce();
   state.pickVault?.({ path: "test.pdf" });
   expect(importVault).not.toHaveBeenCalled();
 });

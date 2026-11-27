@@ -400,11 +400,16 @@ the plugin sequences reading, measurement and dialog opening. The host retains
 PDF bytes, measurement, attachment saving and document history. Stopping the
 plugin closes its PDF dialogs and blocks pending or retained actions. Six
 focused suites passed 146 tests; typecheck, changed-file lint, review lint and
-an isolated build passed. PDF insertion dialog range parsing and sequencing now also run in the plugin.
+an isolated build passed. Commit `68abc19` moves PDF insertion dialog range parsing and sequencing into the plugin.
 The host validates page indices, retains attachment writes and history, and expires
 retained jobs when the dialog, view or plugin closes. Six focused suites passed
 149 tests; typecheck, changed-file lint, review lint and an isolated build passed.
 These PDF insertion changes have not been verified in the Development UI.
+
+The vault PDF picker is now also closed when its view-scoped import plugin
+stops, and a retained picker selection cannot start an import. Four focused
+suites passed 47 tests; typecheck, changed-file lint, review lint and an isolated
+build passed. The picker has not been checked in the Development UI.
 
 ## Pending acceptance
 
