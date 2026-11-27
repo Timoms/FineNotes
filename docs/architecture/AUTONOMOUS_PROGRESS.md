@@ -946,6 +946,11 @@ with 9 skipped; coverage passed (93.74% statements, 87.79% branches, 93.93%
 functions, 95.56% lines). Full lint, review lint, formatting, notebook
 compatibility within the suite and diff checks passed.
 
+A further import regression closes the dialog during a detached in-flight save
+and verifies that the completed notebook is reported in the stopped notice.
+Three focused suites passed 54 tests; changed-file lint and diff checks passed.
+The test uses a fake vault and does not modify a notebook.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable

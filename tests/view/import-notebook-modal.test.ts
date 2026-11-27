@@ -256,6 +256,38 @@ describe("notebook import saving", () => {
     expect(finished).toBe(true);
   });
 
+  it("reports a saved notebook if the dialog closes during a detached save", async () => {
+    state.isPdf = false;
+    const { modal, subject } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertNotebook(
+          selectSingleFormat,
+          selectArchiveFormat,
+          visitBackup,
+          async (result) => {
+            void result.save();
+          },
+        );
+      },
+    );
+    let resolveSave!: (file: TFile) => void;
+    const pending = new Promise<TFile>((resolve) => {
+      resolveSave = resolve;
+    });
+    const save = vi.spyOn(subject, "save").mockReturnValue(pending);
+    const bytes = xopp([{}]);
+    const task = subject.run([
+      { name: "Test.xopp", read: async () => bytes.slice().buffer as ArrayBuffer },
+    ]);
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    modal.onClose();
+    resolveSave({ path: "Notes/Test.notebook.md" } as TFile);
+    await task;
+    expect(notices).toContain("Import stopped. 1 notebook was imported.");
+  });
+
   it("does not repeat a detached save when a handler calls it twice", async () => {
     state.isPdf = false;
     const { subject } = setup(
