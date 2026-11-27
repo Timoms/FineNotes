@@ -343,7 +343,7 @@ run overlapped an isolated build. This benchmark does not measure pen callback
 latency, frames or stylus behavior; those hardware gates remain open. Results
 are in `/private/tmp/finenotes-m9-bench.QREXlG2I/`.
 
-M11 foundation has started independently: Tools & plugins now lists the
+Commit `00e5abe` starts the M11 foundation independently: Tools & plugins lists the
 compiled-in plugins with state, version, SDK range, capabilities and errors,
 and lets users persistently enable or disable each built-in feature. Reference
 examples remain controlled by their existing preview switch. Startup restores
@@ -351,8 +351,11 @@ disabled choices; a settings-write failure leaves the running plugin unchanged.
 No external code is discovered or loaded. Four focused suites passed 258 tests
 with 4 skipped; typecheck, changed-file lint, review lint and an isolated build
 passed. The settings page has not been checked in the desktop UI because the
-Development window is currently inaccessible to computer use. Developer
-templates, examples and remaining diagnostics still need work.
+Development window is currently inaccessible to computer use. The typechecked local plugin template in `examples/plugin-template/` shows a
+manifest, command, capability declaration and lifecycle cleanup. Three focused
+SDK suites passed 45 tests; typecheck, changed-file lint, review lint and an
+isolated build passed. It is never loaded automatically. Additional developer
+examples, diagnostics and SDK stabilization remain open.
 
 ## Pending acceptance
 

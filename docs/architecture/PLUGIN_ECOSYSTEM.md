@@ -96,6 +96,14 @@ A real sandbox would require different execution and transport boundaries,
 especially for DOM and low-latency ink. It is not a prerequisite to the bundled
 migration and is not promised by this design.
 
+## Local development foundation
+
+The [typechecked template](../../examples/plugin-template/README.md) shows a
+manifest, command and lifecycle cleanup test for a feature compiled into a
+local FineNotes build. The Bundled plugins settings page shows status, version,
+SDK range and capabilities and persists local enable/disable choices. The
+catalogue remains explicit: this does not discover or execute external code.
+
 ## Future developer experience
 
 After reference contracts pass and the SDK surface is frozen:
