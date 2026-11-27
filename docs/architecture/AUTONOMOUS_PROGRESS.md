@@ -964,6 +964,17 @@ full suite passed 6,243 tests with 9 skipped; coverage passed (93.74% statements
 87.79% branches, 93.92% functions, 95.56% lines). Full lint, review lint,
 formatting, notebook compatibility within the suite and diff checks passed.
 
+The pen lifecycle batch finishes an in-progress pen or highlighter gesture when
+its active plugin binding is disposed, guarded by the original surface and
+document. On unloading the same file, it finishes and saves the gesture before
+the normal unload. In-memory regression tests cover rejoined stroke undo/redo,
+replacement bindings and documents, and unload ordering; no live notebook was
+modified. Five focused suites passed 271 tests; typecheck, changed-file lint,
+review lint, formatting, diff checks and an isolated production build passed.
+Document replacement while a stroke is in progress still needs investigation:
+the original-document guard prevents finishing it into the replacement, but the
+surface replacement path must also prevent a stale gesture from continuing there.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -982,7 +993,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify pen disable/rejoin safety and continue the
+Next: investigate `InkView.loadViewData` and `InkSurface.setDocument` with
+in-memory documents and an in-progress rejoined stroke. Ensure replacement cannot
+commit the old gesture into the new document or lose the old committed stroke;
+preserve guarded saving and do not test against a production notebook. Then continue the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared

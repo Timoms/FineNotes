@@ -1076,10 +1076,21 @@ export class InkView extends TextFileView {
 
   registerPenStart(current: () => boolean, run: (job: PenStartJob) => void): Disposable {
     const binding = { current, run };
+    const surface = this.surface;
+    const document = this.doc;
     this.penStart = binding;
     return {
       dispose: () => {
-        if (this.penStart === binding) this.penStart = null;
+        if (this.penStart !== binding) return;
+        this.penStart = null;
+        if (
+          surface &&
+          this.surface === surface &&
+          this.doc === document &&
+          surface.document === document
+        ) {
+          surface.finishPluginPen();
+        }
       },
     };
   }
@@ -2045,7 +2056,10 @@ export class InkView extends TextFileView {
     this.askModal?.close();
     this.askSession?.dispose();
     this.askSession = null;
-    if (await this.audio?.finishForUnload()) {
+    const penFinished =
+      this.file === file && this.surface?.document === this.doc && this.surface.finishPluginPen();
+    const audioFinished = await this.audio?.finishForUnload();
+    if (penFinished || audioFinished) {
       this.encoder.touchAll();
       await this.saveNow(false, true);
     }

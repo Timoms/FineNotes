@@ -6075,6 +6075,15 @@ export class InkSurface {
     cancel: (box) => this.inkCancel(box),
   };
 
+  /** Keep an in-progress pen or highlighter stroke when its plugin stops. */
+  finishPluginPen(): boolean {
+    const tool = this.gestureTool();
+    if (!this.activePage || (tool !== "pen" && tool !== "highlighter")) return false;
+    if (!this.builder && !this.textMark && !this.circleDrag) return false;
+    this.cancelPointer();
+    return true;
+  }
+
   private inkDown(box: PageBox, at: Pt, sample: PointerSample): void {
     if (this.toolState.tool === "shape") {
       const mode = shapeModeFor(this.toolState);

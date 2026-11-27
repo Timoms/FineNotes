@@ -472,6 +472,40 @@ describe("plugin pen start", () => {
     expect(resumeLifted).not.toHaveBeenCalled();
   });
 
+  it.each(["pen", "highlighter"] as const)(
+    "finishes an active %s stroke when its plugin stops",
+    (tool) => {
+      const cancelPointer = vi.fn();
+      const surface = surfaceWith({
+        activePage: {},
+        toolState: { tool },
+        pressTool: null,
+        builder: {},
+        textMark: null,
+        circleDrag: false,
+        cancelPointer,
+      });
+      run(surface, "finishPluginPen");
+      expect(cancelPointer).toHaveBeenCalledOnce();
+      surface.builder = null;
+      run(surface, "finishPluginPen");
+      expect(cancelPointer).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("does not cancel a different tool when the pen plugin stops", () => {
+    const cancelPointer = vi.fn();
+    const surface = surfaceWith({
+      activePage: {},
+      toolState: { tool: "shape" },
+      pressTool: null,
+      builder: {},
+      cancelPointer,
+    });
+    run(surface, "finishPluginPen");
+    expect(cancelPointer).not.toHaveBeenCalled();
+  });
+
   it("keeps a highlighter text mark instead of starting ink", () => {
     const box = { index: 0 };
     const resumeLifted = vi.fn();
@@ -2811,6 +2845,50 @@ describe("resumeLifted", () => {
     expect(ids(w.doc.pages[0])).toEqual(["s1"]);
     expect(w.history.canRedo()).toBe(false);
     expect(drawWet).toHaveBeenCalledOnce();
+  });
+
+  it("commits rejoined ink safely when the pen plugin stops", () => {
+    const { w } = lifted();
+    const box = boxOf(w.doc, 0);
+    Object.assign(w.surface, {
+      activePage: box,
+      toolState: { tool: "pen" },
+      pressTool: null,
+      callbacks: { ...(w.surface.callbacks as object), penStart: startPen },
+      startTextMark: () => false,
+      restartHold: vi.fn(),
+      watchCircleHold: vi.fn(),
+      drawWet: vi.fn(),
+      rulerPointerDrag: null,
+      rulerInkBlocked: false,
+      markDrawing: vi.fn(),
+      endZoomDrag: () => false,
+      finishCellTap: () => false,
+      finishTextDismiss: () => false,
+      circlePress: null,
+      circleDrag: false,
+      cancelCircleHold: vi.fn(),
+      holdAnchor: null,
+      stopHold: vi.fn(),
+      wetFrame: 0,
+      scribbleErase: () => false,
+      snapOnLift: () => false,
+      recordDiagnostic: vi.fn(),
+      highlightLine: () => null,
+      notePracticeInput: vi.fn(),
+      noteCircleLoop: vi.fn(),
+      noteOffPage: vi.fn(),
+      gestureOf: () => ({ cancel: (pageBox: unknown) => run(w.surface, "inkCancel", pageBox) }),
+    });
+    run(w.surface, "inkDown", box, { x: 41, y: 11 }, { pressure: 0, pointerType: "pen" });
+    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+    run(w.surface, "finishPluginPen");
+    expect(w.doc.pages[0].strokes).toHaveLength(2);
+    expect(w.doc.pages[0].strokes[1].pts[0]).toBe(10);
+    w.history.undo(w.doc);
+    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+    w.history.redo(w.doc);
+    expect(w.doc.pages[0].strokes).toHaveLength(2);
   });
 
   it("leaves a stroke alone when the pen was off the glass for longer", () => {
