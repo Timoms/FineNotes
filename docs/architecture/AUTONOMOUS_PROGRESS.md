@@ -411,10 +411,16 @@ stops, and a retained picker selection cannot start an import. Four focused
 suites passed 47 tests; typecheck, changed-file lint, review lint and an isolated
 build passed. The picker has not been checked in the Development UI.
 
-PDF source menu choices now reflect whether the import plugin is active, and
+Commit `ec4e2c8` makes PDF source menu choices reflect whether the import plugin is active, and
 retained menu actions cannot start after it stops. Image choices are unchanged.
 Four focused suites passed 25 tests; typecheck, changed-file lint, review lint
 and an isolated build passed. The menu state has not been checked in the UI.
+
+At `ec4e2c8`, the full suite passed 6,089 tests with 9 skipped; coverage
+thresholds passed (93.81% statements, 87.81% branches, 94.12% functions,
+95.57% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
+This does not complete the M8.5 acceptance criteria.
 
 ## Pending acceptance
 
@@ -434,8 +440,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit PDF insertion picker choices and remaining import entry points for
-workflow decisions to migrate through view-scoped jobs. Preserve picker gesture timing, cancellation,
+Next: migrate import results presentation and remaining picker workflow decisions
+from `ImportNotebookModal` into the built-in import plugin through scoped SDK jobs. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
