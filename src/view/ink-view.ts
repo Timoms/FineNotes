@@ -35,6 +35,7 @@ import type {
   SemanticSpelling,
   SemanticEdits,
   ImageGeneration,
+  TranscriptionJob,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -2194,152 +2195,126 @@ export class InkView extends TextFileView {
     );
   }
 
-  /**
-   * `RecognitionTarget`, for the transcribe command and for automatic
-   * transcription. The command does the whole notebook; an automatic run
-   * only the page in view, so that a background pass can never send a
-   * request for every page of a long notebook.
-   */
-  async recognize(
-    engine: RecognitionProvider,
-    background = false,
-    current: () => boolean = () => true,
-  ): Promise<void> {
-    await this.transcribe(engine, background ? "page" : "notebook", background, current);
-  }
-
-  /**
-   * Transcribe pages into the text layer, one request per page, in order.
-   *
-   * Each page's text goes under its own `### Page N` heading inside the
-   * managed `<!--goodobsidian-text-->` section and nowhere else, so user prose
-   * is never touched (page-transcripts.ts). A page whose content hash matches
-   * the one recorded with its transcription is skipped — a repeat costs no
-   * request and cannot churn text the user corrected. A page that is now
-   * empty loses its entry. Every finished page is written straight away, so
-   * stopping (tap the progress notice) or a failure keeps what was done.
-   * `auto` mutes everything but failures.
-   */
-  async transcribe(
+  /** Prepare scoped page operations; the cloud AI plugin sequences the job. */
+  prepareTranscription(
     provider: RecognitionProvider,
-    scope: "page" | "notebook",
     auto = false,
     current: () => boolean = () => true,
-  ): Promise<void> {
-    if (!current()) return;
+  ): TranscriptionJob | null {
+    if (!current()) return null;
     if (this.guard.locked) {
       if (!auto) new Notice(READ_ONLY_NOTICE);
-      return;
+      return null;
     }
     if (this.transcription) {
       if (!auto) new Notice("FineNotes: a transcription is already running.");
-      return;
+      return null;
     }
     if (provider.id === MANUAL_PROVIDER_ID) {
       if (!auto) {
         if (!this.textPanelOpen) this.toggleTextPanel();
         new Notice("FineNotes: manual transcription — type it in the text-layer panel.");
       }
-      return;
+      return null;
     }
-
     const doc = this.doc;
     const currentPage = doc.pages[this.surface?.currentPage ?? 0];
-    const pages = scope === "page" ? (currentPage ? [currentPage] : []) : [...doc.pages];
+    const pages = auto ? (currentPage ? [currentPage] : []) : [...doc.pages];
     const keys = pageKeys(doc.pages);
     const recorded = transcriptHashes(readTextSection(this.noteBody));
-    const cleared: TranscriptUpdate[] = [];
-    const work: Page[] = [];
-    let unchanged = 0;
-    for (const page of pages) {
-      const key = keys[doc.pages.indexOf(page)];
-      if (!hasTranscribableContent(page)) {
-        if (recorded.has(key)) cleared.push({ key, text: "", hash: "" });
-        continue;
-      }
-      // Only a network provider is worth skipping: on-device runs are free.
-      if (provider.requiresNetwork && recorded.get(key) === pageContentHash(page)) unchanged++;
-      else work.push(page);
-    }
-    if (cleared.length > 0) this.writeTranscripts(cleared);
-    if (work.length === 0) {
-      if (!auto) {
-        new Notice(
-          cleared.length > 0
-            ? `FineNotes: cleared the transcription of ${
-                cleared.length === 1
-                  ? "a page that no longer has any writing"
-                  : `${cleared.length} pages that no longer have any writing`
-              }.`
-            : unchanged > 0
-              ? "FineNotes: the transcription is already up to date."
-              : "FineNotes: nothing to transcribe yet.",
-        );
-      }
-      return;
-    }
-
+    const pageKeysAtStart = pages.map((page) => keys[doc.pages.indexOf(page)]);
     const run = { cancelled: false };
-    this.transcription = run;
-    const progress = auto ? null : new Notice("FineNotes: transcribing…", 0);
-    progress?.messageEl.addEventListener("click", () => {
-      run.cancelled = true;
-    });
-    let done = 0;
-    let failure: { page: number; message: string } | null = null;
-    try {
-      for (const page of work) {
-        if (run.cancelled || !current()) break;
-        const index = this.doc.pages.indexOf(page);
-        if (index < 0) continue; // deleted while the others were transcribed
-        const count = work.length > 1 ? ` (${done + 1} of ${work.length})` : "";
-        progress?.setMessage(`FineNotes: transcribing page ${index + 1}${count}… Tap to stop.`);
-        const hash = pageContentHash(page);
-        try {
-          const image = provider.requiresNetwork ? await this.renderForAi(page) : null;
-          if (!current()) break;
-          const result = await provider.recognize({
-            strokes: page.strokes,
-            pageImage: image ?? undefined,
-            onProgress: (message) => progress?.setMessage(`FineNotes: ${message}`),
-          });
-          // The note was closed meanwhile: there is no body left to write into.
-          if (!this.mounted || !current()) break;
-          // A result that arrives after "stop" is kept: it is already paid for.
-          this.writeTranscripts([{ page, text: result.text, hash }]);
-          done++;
-        } catch (error) {
-          failure = {
-            page: index + 1,
-            message: errorMessage(error),
-          };
-          break;
+    let progress: Notice | null = null;
+    return {
+      get current() {
+        return current();
+      },
+      get cancelled() {
+        return run.cancelled;
+      },
+      pages: pages.map((page, index) => ({
+        empty: !hasTranscribableContent(page),
+        recorded: recorded.has(pageKeysAtStart[index]),
+        unchanged:
+          provider.requiresNetwork &&
+          recorded.get(pageKeysAtStart[index]) === pageContentHash(page),
+      })),
+      clear: (indexes) => {
+        if (current() && !this.transcription)
+          this.writeTranscripts(
+            indexes.map((index) => ({ key: pageKeysAtStart[index], text: "", hash: "" })),
+          );
+      },
+      empty: (cleared, unchanged) => {
+        if (!auto && current())
+          new Notice(
+            cleared > 0
+              ? `FineNotes: cleared the transcription of ${cleared === 1 ? "a page that no longer has any writing" : `${cleared} pages that no longer have any writing`}.`
+              : unchanged > 0
+                ? "FineNotes: the transcription is already up to date."
+                : "FineNotes: nothing to transcribe yet.",
+          );
+      },
+      begin: () => {
+        if (!current()) return false;
+        if (this.transcription) {
+          if (!auto) new Notice("FineNotes: a transcription is already running.");
+          return false;
         }
-      }
-    } finally {
-      progress?.hide();
-      this.transcription = null;
-    }
-
-    if (!current()) return;
-    if (failure) {
-      new Notice(
-        `FineNotes: transcription failed on page ${failure.page}: ${failure.message}` +
-          (done > 0 ? ` (the ${done} page${done === 1 ? "" : "s"} before it were saved)` : ""),
-        10000,
-      );
-      return;
-    }
-    if (auto) return;
-    if (done > 0 && !this.textPanelOpen) this.toggleTextPanel();
-    const skipped =
-      unchanged > 0 ? ` ${unchanged} unchanged page${unchanged === 1 ? "" : "s"} skipped.` : "";
-    new Notice(
-      run.cancelled && done < work.length
-        ? `FineNotes: stopped — transcribed ${done} of ${work.length} pages.${skipped}`
-        : `FineNotes: transcribed ${done === 1 ? "the page" : `${done} pages`} into the ` +
-            `text layer — review and edit it.${skipped}`,
-    );
+        this.transcription = run;
+        progress = auto ? null : new Notice("FineNotes: transcribing…", 0);
+        progress?.messageEl.addEventListener("click", () => {
+          run.cancelled = true;
+        });
+        return true;
+      },
+      pageNumber: (index) => {
+        const position = this.doc.pages.indexOf(pages[index]);
+        return position < 0 ? null : position + 1;
+      },
+      progress: (page, done, total) => {
+        const count = total > 1 ? ` (${done + 1} of ${total})` : "";
+        progress?.setMessage(`FineNotes: transcribing page ${page}${count}… Tap to stop.`);
+      },
+      read: async (index) => {
+        const page = pages[index];
+        if (!page || !current()) return false;
+        const hash = pageContentHash(page);
+        const image = provider.requiresNetwork ? await this.renderForAi(page) : null;
+        if (!current()) return false;
+        const result = await provider.recognize({
+          strokes: page.strokes,
+          pageImage: image ?? undefined,
+          onProgress: (message) => progress?.setMessage(`FineNotes: ${message}`),
+        });
+        if (!this.mounted || !current()) return false;
+        this.writeTranscripts([{ page, text: result.text, hash }]);
+        return true;
+      },
+      finish: () => {
+        progress?.hide();
+        if (this.transcription === run) this.transcription = null;
+      },
+      failure: (page, error, done) => {
+        if (current())
+          new Notice(
+            `FineNotes: transcription failed on page ${page}: ${errorMessage(error)}` +
+              (done > 0 ? ` (the ${done} page${done === 1 ? "" : "s"} before it were saved)` : ""),
+            10000,
+          );
+      },
+      success: (done, total, unchanged) => {
+        if (auto || !current()) return;
+        if (done > 0 && !this.textPanelOpen) this.toggleTextPanel();
+        const skipped =
+          unchanged > 0 ? ` ${unchanged} unchanged page${unchanged === 1 ? "" : "s"} skipped.` : "";
+        new Notice(
+          run.cancelled && done < total
+            ? `FineNotes: stopped — transcribed ${done} of ${total} pages.${skipped}`
+            : `FineNotes: transcribed ${done === 1 ? "the page" : `${done} pages`} into the text layer — review and edit it.${skipped}`,
+        );
+      },
+    };
   }
 
   /**

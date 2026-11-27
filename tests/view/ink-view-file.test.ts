@@ -240,9 +240,9 @@ describe("a load that cannot be trusted", () => {
     view.setViewData("", true);
     const provider = { id: "llm-byok", requiresNetwork: true, recognize: vi.fn() };
     const before = notices.length;
-    await view.transcribe(provider as never, "notebook", true);
+    view.prepareTranscription(provider as never, true);
     expect(notices).toHaveLength(before);
-    await view.transcribe(provider as never, "notebook");
+    view.prepareTranscription(provider as never);
     expect(notices).toHaveLength(before + 1);
     expect(provider.recognize).not.toHaveBeenCalled();
   });
@@ -308,10 +308,13 @@ describe("transcription lifetime", () => {
     const save = vi.fn();
     Object.assign(view, { mounted: true, renderForAi: () => render, writeTranscripts: save });
     const provider = { id: "llm-byok", requiresNetwork: true, recognize: vi.fn() };
-    const pending = view.transcribe(provider as never, "page", true, () => live);
+    const job = view.prepareTranscription(provider as never, true, () => live)!;
+    job.begin();
+    const pending = job.read(0);
     live = false;
     finish(null);
     await pending;
+    job.finish();
     expect(provider.recognize).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
 
@@ -322,12 +325,15 @@ describe("transcription lifetime", () => {
     });
     Object.assign(view, { renderForAi: async () => null });
     provider.recognize.mockReturnValue(response);
-    const reading = view.transcribe(provider as never, "page", true, () => live);
+    const second = view.prepareTranscription(provider as never, true, () => live)!;
+    second.begin();
+    const reading = second.read(0);
     await Promise.resolve();
     expect(provider.recognize).toHaveBeenCalledOnce();
     live = false;
     reply({ text: "late" });
     await reading;
+    second.finish();
     expect(save).not.toHaveBeenCalled();
   });
 });

@@ -1,18 +1,28 @@
-import type { CloudAiService, ImageGeneration, Resources, ViewHandle } from "../sdk";
+import type {
+  CloudAiService,
+  ImageGeneration,
+  Resources,
+  TranscriptionJob,
+  ViewHandle,
+} from "../sdk";
 import type { PluginSession } from "./host";
 
 export interface CloudAiPorts {
   automaticEnabled(): boolean;
-  transcribeAutomatically(view: ViewHandle, current: () => boolean): Promise<void>;
+  transcription(
+    view: ViewHandle,
+    automatic: boolean,
+    current: () => boolean,
+  ): Promise<TranscriptionJob | null>;
   image(view: ViewHandle, current: () => boolean, resources: Resources): ImageGeneration | null;
 }
 
 export function cloudAiProvider(ports: CloudAiPorts): (session: PluginSession) => CloudAiService {
   return (session) => ({
     automaticEnabled: () => !session.resources.signal.aborted && ports.automaticEnabled(),
-    transcribeAutomatically: async (view) => {
-      if (!session.isCurrent(view) || !ports.automaticEnabled()) return;
-      await ports.transcribeAutomatically(view.id, () => session.isCurrent(view));
+    transcription: async (view, automatic) => {
+      if (!session.isCurrent(view) || (automatic && !ports.automaticEnabled())) return null;
+      return ports.transcription(view.id, automatic, () => session.isCurrent(view));
     },
     image: (view) =>
       session.isCurrent(view)

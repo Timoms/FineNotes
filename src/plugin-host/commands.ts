@@ -26,6 +26,7 @@ import type { PluginSession } from "./host";
 
 /** Old Obsidian command id -> the only contribution allowed to keep it. */
 export const RESERVED_COMMAND_ALIASES: Readonly<Record<string, ContributionId>> = {
+  "recognize-handwriting": "cloud-ai/transcribe",
   "write-handwriting-practice": "handwriting/practice",
   "write-handwriting-symbol-practice": "handwriting/symbol-practice",
   "read-handwriting-on-device": "handwriting/read-page",

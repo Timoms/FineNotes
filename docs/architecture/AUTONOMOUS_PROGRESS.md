@@ -27,7 +27,7 @@ and writes. Focused cloud, lifecycle and view suites passed 191 tests;
 typecheck, changed-file lint, review lint and diff checks passed. No external
 request was made. This is a scheduling batch, not completion of cloud AI.
 
-The following image-generation batch moves the confirmation, request and
+Commit `8df8b4a` moves the image-generation confirmation, request and
 placement sequence to the cloud AI plugin. Both existing menu entries route to
 its command. The host retains the dialog, provider configuration, credentials,
 consent enforcement, attachment storage and undoable insertion. Closing the
@@ -37,6 +37,16 @@ the host also rejects a request without consent. Four focused suites passed
 production build was deployed and reloaded only in Development. The command
 appeared in its palette and reported that an image service must first be
 configured. No external request or generated output was tested.
+
+The transcription batch moves the existing command and per-page orchestration
+to the cloud AI plugin. The host retains provider selection, destination
+consent, rendering, progress notices and transcript storage. The original
+command ID is preserved. Focused plugin, consent, request and view suites
+passed 220 tests; typecheck, changed-file lint and review lint passed. An
+isolated production build was deployed and reloaded only in Development, where
+the manual provider command opened the text layer and showed its manual-mode
+notice. No cloud request was made. Ask AI and the remaining cloud workflows are
+not yet migrated, so M8.3 remains open.
 
 ## Pending acceptance
 
@@ -56,11 +66,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.3 cloud AI by migrating the transcription workflow. The
-`recognize-handwriting` command and `runRecognition` in `src/main.ts`, and
-`recognize`, `transcribe` and `scheduleAutoTranscription` in
-`src/view/ink-view.ts`, are the starting points for the transcription workflow.
-Inventory the AI menu and its other callers, consent, request and result
-lifetimes before migrating that complete workflow through a public SDK contract.
+Next: continue M8.3 with Ask AI. Inventory `openAsk`, `askHost`, `AskSession`,
+tool calls, attachment handling, consent, cancellation and document rebind
+guards before moving its orchestration through public SDK contracts. Check
+the image menu registration and remaining AI settings integrations as well.
 Keep credentials and unrestricted vault access in the host. Do not mark desktop,
 device or external-service checks as passed without performing them.

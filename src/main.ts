@@ -208,7 +208,7 @@ import { DocumentStorageManager } from "./plugin-host/document-storage";
 import { ToolRegistry, type ToolPorts } from "./plugin-host/tools";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
-import type { ViewHandle } from "./sdk";
+import type { TranscriptionJob, ViewHandle } from "./sdk";
 import changelogMd from "../CHANGELOG.md";
 import { type PenInks } from "./model/pen-inks";
 import { type PenStabilization, penStabilizationOf } from "./model/pen-stabilization";
@@ -685,16 +685,18 @@ export default class GoodObsidianPlugin extends Plugin {
             this.settings.autoRecognize &&
             this.activeProvider().requiresNetwork &&
             this.consentedTo(this.settings.llmVendor),
-          transcribeAutomatically: async (view, current) => {
+          transcription: async (view, automatic, current) => {
             const target = requireView(view);
+            let job: TranscriptionJob | null = null;
             await this.runRecognition(
               {
                 recognize: async (engine, background) => {
-                  if (current()) await target.recognize(engine, background, current);
+                  if (current()) job = target.prepareTranscription(engine, background, current);
                 },
               },
-              true,
+              automatic,
             );
+            return current() ? job : null;
           },
           image: (view, current, resources) =>
             requireView(view).prepareImageGeneration(current, resources),
@@ -1165,11 +1167,6 @@ export default class GoodObsidianPlugin extends Plugin {
 
     this.notebookCommand("toggle-text-layer", "Show or hide the text layer", (view) =>
       view.toggleTextPanel(),
-    );
-    this.notebookCommand(
-      "recognize-handwriting",
-      "Transcribe this notebook's handwriting",
-      (view) => this.runRecognition(view),
     );
     this.notebookCommand("show-keyboard-shortcuts", "Show keyboard shortcuts", (view) =>
       view.toggleShortcuts(),

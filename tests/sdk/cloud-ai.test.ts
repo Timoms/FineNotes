@@ -3,7 +3,7 @@ import { cloudAiProvider } from "../../src/plugin-host/cloud-ai";
 import { PluginHost } from "../../src/plugin-host/host";
 import { CommandRegistry } from "../../src/plugin-host/commands";
 import { cloudAiPlugin } from "../../src/plugins/cloud-ai";
-import type { DocumentEvent, DocumentService, ImageAspect } from "../../src/sdk";
+import type { DocumentEvent, DocumentService, ImageAspect, TranscriptionJob } from "../../src/sdk";
 
 it("debounces edits, checks consent again, and cancels on disable", async () => {
   vi.useFakeTimers();
@@ -11,7 +11,7 @@ it("debounces edits, checks consent again, and cancels on disable", async () => 
   try {
     let listener!: (event: DocumentEvent) => void;
     let enabled = true;
-    const run = vi.fn(async () => {});
+    const run = vi.fn(async () => null);
     const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
     const host = new PluginHost({
       definitions: [cloudAiPlugin()],
@@ -26,7 +26,7 @@ it("debounces edits, checks consent again, and cancels on disable", async () => 
           }) as DocumentService,
         cloudAi: cloudAiProvider({
           automaticEnabled: () => enabled,
-          transcribeAutomatically: run,
+          transcription: run,
           image: () => null,
         }),
       },
@@ -85,7 +85,11 @@ it("revokes a running job when the view changes documents", async () => {
         create: () => ({
           activate(context) {
             context.onView((view) => {
-              invoke = () => context.service("cloudAi").transcribeAutomatically(view);
+              invoke = () =>
+                context
+                  .service("cloudAi")
+                  .transcription(view, true)
+                  .then(() => {});
             });
           },
         }),
@@ -94,8 +98,9 @@ it("revokes a running job when the view changes documents", async () => {
     services: {
       cloudAi: cloudAiProvider({
         automaticEnabled: () => true,
-        transcribeAutomatically: async (_view, live) => {
+        transcription: async (_view, _automatic, live) => {
           current = live;
+          return null;
         },
         image: () => null,
       }),
@@ -132,7 +137,7 @@ it("generates only after consent and discards results after disable", async () =
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       cloudAi: cloudAiProvider({
         automaticEnabled: () => false,
-        transcribeAutomatically: async () => {},
+        transcription: async () => null,
         image: (_view, current) => ({
           get current() {
             return current();
@@ -168,5 +173,60 @@ it("generates only after consent and discards results after disable", async () =
   expect(await result).toBe(false);
   expect(place).toHaveBeenCalledOnce();
   expect(configure).toHaveBeenCalledTimes(3);
+  await host.dispose();
+});
+
+it("clears empty transcripts, skips unchanged pages and preserves completed pages on failure", async () => {
+  const failure = new Error("offline");
+  const clear = vi.fn();
+  const finish = vi.fn();
+  const failed = vi.fn();
+  const read = vi.fn(async (index: number) => {
+    if (index === 3) throw failure;
+    return true;
+  });
+  const job: TranscriptionJob = {
+    current: true,
+    cancelled: false,
+    pages: [
+      { empty: true, recorded: true, unchanged: false },
+      { empty: false, recorded: true, unchanged: true },
+      { empty: false, recorded: false, unchanged: false },
+      { empty: false, recorded: false, unchanged: false },
+    ],
+    clear,
+    empty() {},
+    begin: () => true,
+    pageNumber: (index) => index + 1,
+    progress() {},
+    read,
+    failure: failed,
+    success() {},
+    finish,
+  };
+  const commands = new CommandRegistry({ add() {}, remove() {} }, () => "view");
+  const host = new PluginHost({
+    definitions: [cloudAiPlugin()],
+    services: {
+      commands: commands.provider,
+      document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
+      cloudAi: cloudAiProvider({
+        automaticEnabled: () => false,
+        transcription: async () => job,
+        image: () => null,
+      }),
+    },
+    report: (problem) => {
+      throw problem.error;
+    },
+  });
+  host.openView("view", "doc");
+  await host.start();
+  commands.execute("cloud-ai/transcribe", "view");
+  await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+  expect(clear).toHaveBeenCalledExactlyOnceWith([0]);
+  expect(read.mock.calls).toEqual([[2], [3]]);
+  expect(failed).toHaveBeenCalledWith(4, failure, 1);
+  expect(finish).toHaveBeenCalledOnce();
   await host.dispose();
 });

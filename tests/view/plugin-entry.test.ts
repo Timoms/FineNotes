@@ -749,13 +749,18 @@ describe("notebook commands", () => {
 
   it("recognize-handwriting runs the selected provider on the notebook", async () => {
     await load();
-    const recognize = vi.fn(() => Promise.resolve());
-    app.workspace.active = inkView({ recognize });
+    const prepareTranscription = vi.fn(() => null);
+    const view = inkView({ prepareTranscription });
+    view.pluginView = plugin.openPluginView(view);
+    app.workspace.active = view;
     expect(offered("recognize-handwriting")).toBe(true);
     run("recognize-handwriting");
     await flush();
-    expect(recognize).toHaveBeenCalledTimes(1);
-    const [provider, auto] = recognize.mock.calls[0] as unknown as [{ id: string }, boolean];
+    expect(prepareTranscription).toHaveBeenCalledTimes(1);
+    const [provider, auto] = prepareTranscription.mock.calls[0] as unknown as [
+      { id: string },
+      boolean,
+    ];
     expect(provider.id).toBe("manual");
     expect(auto).toBe(false);
   });

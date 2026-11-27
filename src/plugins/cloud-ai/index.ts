@@ -1,4 +1,4 @@
-import { AUTO_TRANSCRIPTION_IDLE_MS, type PluginDefinition } from "../../sdk";
+import { AUTO_TRANSCRIPTION_IDLE_MS, type PluginDefinition, type ViewContext } from "../../sdk";
 
 export function cloudAiPlugin(): PluginDefinition {
   return {
@@ -13,6 +13,53 @@ export function cloudAiPlugin(): PluginDefinition {
       activate(context) {
         const cloud = context.service("cloudAi");
         const document = context.service("document");
+        const transcribe = async (view: ViewContext, automatic: boolean): Promise<void> => {
+          const job = await cloud.transcription(view, automatic);
+          if (!job?.current) return;
+          const cleared: number[] = [];
+          const work: number[] = [];
+          let unchanged = 0;
+          job.pages.forEach((page, index) => {
+            if (page.empty) {
+              if (page.recorded) cleared.push(index);
+            } else if (page.unchanged) unchanged++;
+            else work.push(index);
+          });
+          if (cleared.length) job.clear(cleared);
+          if (!work.length) {
+            job.empty(cleared.length, unchanged);
+            return;
+          }
+          if (!job.begin()) return;
+          let done = 0;
+          let failure: { page: number; error: unknown } | null = null;
+          try {
+            for (const index of work) {
+              if (job.cancelled || !job.current) break;
+              const page = job.pageNumber(index);
+              if (page === null) continue;
+              job.progress(page, done, work.length);
+              try {
+                if (await job.read(index)) done++;
+              } catch (error) {
+                failure = { page, error };
+                break;
+              }
+            }
+          } finally {
+            job.finish();
+          }
+          if (!job.current) return;
+          if (failure) job.failure(failure.page, failure.error, done);
+          else job.success(done, work.length, unchanged);
+        };
+        context.service("commands").register({
+          id: "cloud-ai/transcribe",
+          legacyObsidianId: "recognize-handwriting",
+          label: "Transcribe this notebook's handwriting",
+          available: (view) => view !== null,
+          run: (view) => (view ? transcribe(view, false) : undefined),
+        });
         context.service("commands").register({
           id: "cloud-ai/generate-image",
           label: "Generate an image with AI",
@@ -41,7 +88,7 @@ export function cloudAiPlugin(): PluginDefinition {
             if (cloud.automaticEnabled()) {
               timer = window.setTimeout(() => {
                 timer = undefined;
-                void cloud.transcribeAutomatically(view);
+                void transcribe(view, true);
               }, AUTO_TRANSCRIPTION_IDLE_MS);
             }
           });
