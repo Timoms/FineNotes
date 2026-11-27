@@ -681,12 +681,15 @@ statements, 87.8% branches, 94.06% functions, 95.56% lines). Typecheck, full
 lint, review lint, formatting, notebook compatibility within the suite, diff
 checks and an isolated build passed.
 
-The ruler pointer-routing batch after `8f0a2c3` moves pen-down routing into the
+Commit `e11dbce` moves ruler pen-down routing into the
 view-scoped ruler plugin. Host hit testing and calibrated guides remain in place;
 disabling the plugin safely discards an unfinished drag. Six focused suites
 passed 238 tests, including disposal and interrupted-drag regression checks.
 Typecheck, changed-file lint, review lint, diff checks and an isolated production
 build passed. Development UI and physical pointer behavior were not verified.
+The subsequent full suite and coverage thresholds passed (93.78% statements,
+87.8% branches, 94.05% functions, 95.56% lines). Full lint, review lint,
+formatting and diff checks also passed; notebook compatibility is in the suite.
 
 ## Pending acceptance
 
