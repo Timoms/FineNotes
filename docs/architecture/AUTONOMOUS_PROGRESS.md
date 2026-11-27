@@ -951,7 +951,7 @@ and verifies that the completed notebook is reported in the stopped notice.
 Three focused suites passed 54 tests; changed-file lint and diff checks passed.
 The test uses a fake vault and does not modify a notebook.
 
-The pen-start batch moves the choice between highlighter text marks and ink
+Commit `f930d28` moves the choice between highlighter text marks and ink
 startup into the view-scoped pen plugin. The host retains calibrated samples,
 stroke builders and rejoin/history operations; jobs expire on return and reject
 out-of-order or stale actions. Four focused suites passed 228 tests, including a
@@ -959,8 +959,10 @@ real in-memory stroke rejoin, text-mark routing and disabled callbacks; typechec
 changed-file lint, review lint and an isolated build passed. A synthetic 500,000
 start benchmark measured 73.19 ms for plugin job sequencing versus 0.83 ms for
 a direct increment; it excludes host guards, geometry, rendering and real input.
-Physical pointer and Development UI acceptance remain open. Run full gates after
-this batch.
+Physical pointer and Development UI acceptance remain open. At `f930d28`, the
+full suite passed 6,243 tests with 9 skipped; coverage passed (93.74% statements,
+87.79% branches, 93.92% functions, 95.56% lines). Full lint, review lint,
+formatting, notebook compatibility within the suite and diff checks passed.
 
 ## Pending acceptance
 
@@ -980,7 +982,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then verify pen disable/rejoin safety and continue the
+Next: verify pen disable/rejoin safety and continue the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
