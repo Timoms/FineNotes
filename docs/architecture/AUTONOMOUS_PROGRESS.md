@@ -691,6 +691,14 @@ The subsequent full suite and coverage thresholds passed (93.78% statements,
 87.8% branches, 94.05% functions, 95.56% lines). Full lint, review lint,
 formatting and diff checks also passed; notebook compatibility is in the suite.
 
+The following ruler touch batch routes pan and pinch starts through the same
+view-scoped plugin policy. The host still performs calibrated hit testing and
+instrument transforms. Disabling the plugin suppresses further movement until
+the fingers lift, while preserving already applied settings. Five focused suites
+passed 216 tests, including re-anchoring and unavailable-plugin checks. Typecheck,
+changed-file lint, review lint and an isolated production build passed. This is
+headless coverage; physical touch and desktop interaction are not verified.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -709,7 +717,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate ruler movement, material-crossing and touch/pinch routing through
+Next: migrate ruler movement and material-crossing decisions through
 view-scoped SDK services while preserving calibrated geometry and preventing
 interrupted gestures from creating ink. Then migrate remaining selection editing
 decisions and shape recognition. Preserve all

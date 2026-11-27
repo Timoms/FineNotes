@@ -1253,6 +1253,7 @@ export class InkSurface {
   private readonly ruler: RulerOverlay;
   private rulerDrag: { x: number; y: number } | null = null;
   private rulerPinch = false;
+  private rulerTouchCancelled = false;
   private rulerGuide: RulerGuide | null = null;
   private rulerPointerDrag: Pt | null = null;
   private rulerInkBlocked = false;
@@ -5109,7 +5110,7 @@ export class InkSurface {
     const client = this.toClient(sample);
     const hit = this.ruler.hit(client.x, client.y);
     const inkTool = this.toolState.tool === "pen" || this.toolState.tool === "highlighter";
-    const route = this.callbacks.rulerPointer({ hit, inkTool });
+    const route = this.callbacks.rulerPointer({ hit, inkTool, active: false });
     if (route === "drag" && hit) {
       this.rulerPointerDrag = client;
       this.rulerGuide = null;
@@ -5131,9 +5132,24 @@ export class InkSurface {
 
   /** Stop an unfinished ruler drag without turning its release into ink. */
   cancelPluginRulerPointer(): void {
-    if (!this.rulerPointerDrag) return;
-    this.rulerPointerDrag = null;
-    this.rulerInkBlocked = true;
+    if (this.rulerPointerDrag) {
+      this.rulerPointerDrag = null;
+      this.rulerInkBlocked = true;
+    }
+    if (this.rulerDrag || this.rulerPinch) this.rulerTouchCancelled = true;
+  }
+
+  private startRulerTouch(kind: "pan" | "pinch", x: number, y: number): boolean {
+    const hit = this.ruler.hit(x, y);
+    const active = kind === "pan" ? this.rulerPinch : this.rulerDrag !== null;
+    const route = this.callbacks.rulerPointer({ hit, inkTool: false, active });
+    if (route !== "drag" || (!hit && !active)) return false;
+    this.rulerDrag = { x, y };
+    if (kind === "pinch") {
+      this.rulerPinch = true;
+      this.pinch = null;
+    }
+    return true;
   }
 
   private movePointer(coalesced: PointerSample[]): void {
@@ -5228,10 +5244,7 @@ export class InkSurface {
     // Fingers. Native touch-scroll is off (touch-action: none), so the
     // scroller gets the raw gesture and the frame loop moves the page.
     onPanStart: (x, y, t) => {
-      if (this.rulerPinch || this.ruler.hit(x, y)) {
-        this.rulerDrag = { x, y };
-        return;
-      }
+      if (this.rulerTouchCancelled || this.startRulerTouch("pan", x, y)) return;
       if (this.touchNavigationLocked && !this.penPanning && !this.handHeld) return;
       // A resting palm must not scroll the page out from under an image or a
       // selection being dragged; without a dragStart the moves and the end
@@ -5269,6 +5282,7 @@ export class InkSurface {
       this.requestFrame();
     },
     onPanMove: (x, y, t) => {
+      if (this.rulerTouchCancelled) return;
       if (this.rulerDrag) {
         this.ruler.moveBy(x - this.rulerDrag.x, y - this.rulerDrag.y);
         this.rulerDrag = { x, y };
@@ -5289,6 +5303,11 @@ export class InkSurface {
       this.requestFrame();
     },
     onPanEnd: (t) => {
+      if (this.rulerTouchCancelled) {
+        this.rulerTouchCancelled = false;
+        this.rulerDrag = null;
+        return;
+      }
       if (this.rulerDrag) {
         this.rulerDrag = null;
         return;
@@ -5367,15 +5386,11 @@ export class InkSurface {
       }
       this.rulerPinch = false;
       this.rulerDrag = null;
+      this.rulerTouchCancelled = false;
       this.requestFrame();
     },
     onPinchStart: (centerX, centerY) => {
-      if (this.rulerDrag || this.ruler.hit(centerX, centerY)) {
-        this.rulerPinch = true;
-        this.rulerDrag = { x: centerX, y: centerY };
-        this.pinch = null;
-        return;
-      }
+      if (this.rulerTouchCancelled || this.startRulerTouch("pinch", centerX, centerY)) return;
       if (this.touchNavigationLocked) return;
       // A pinch is never a pull: the ring goes, and stays gone for this gesture.
       if (this.pullGesture) this.pullGesture.pinched = true;
@@ -5389,6 +5404,7 @@ export class InkSurface {
       this.pinch = { raw: this.userZoom, centerX, centerY };
     },
     onPinch: (info) => {
+      if (this.rulerTouchCancelled) return;
       if (this.rulerPinch) {
         this.ruler.transformBy(info.scaleFactor, info.rotation, this.rulerDrag ?? undefined);
         return;

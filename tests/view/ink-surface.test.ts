@@ -2833,6 +2833,31 @@ describe("rulers intercept page input", () => {
     expect(p.surface.rulerPointerDrag).toBeNull();
   });
 
+  it("continues a ruler pinch after its focus moves outside the instrument", () => {
+    const p = pane();
+    p.surface.rulerDrag = null;
+    p.surface.rulerPinch = false;
+    p.surface.pinch = {};
+    expect(run(p.surface, "startRulerTouch", "pan", 20, 20)).toBe(true);
+    expect(run(p.surface, "startRulerTouch", "pinch", 150, 20)).toBe(true);
+    expect(p.surface.rulerPinch).toBe(true);
+    expect(p.surface.pinch).toBeNull();
+    expect(run(p.surface, "startRulerTouch", "pan", 150, 20)).toBe(true);
+    run(p.surface, "cancelPluginRulerPointer");
+    expect(p.surface.rulerTouchCancelled).toBe(true);
+  });
+
+  it("does not start ruler touch when the scoped plugin is unavailable", () => {
+    const p = pane();
+    p.surface.rulerDrag = null;
+    p.surface.rulerPinch = false;
+    p.surface.callbacks = { rulerPointer: () => "free" };
+    expect(run(p.surface, "startRulerTouch", "pan", 20, 20)).toBe(false);
+    expect(p.surface.rulerDrag).toBeNull();
+    expect(run(p.surface, "startRulerTouch", "pinch", 20, 20)).toBe(false);
+    expect(p.surface.rulerPinch).toBe(false);
+  });
+
   it("discards an interrupted ruler drag without starting ink", () => {
     const p = pane();
     run(p.surface, "startPointer", { x: 20, y: 20 }, {});

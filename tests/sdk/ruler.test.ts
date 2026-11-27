@@ -173,9 +173,10 @@ describe("production ruler plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
-    expect(route({ hit: true, inkTool: true })).toBe("drag");
-    expect(route({ hit: false, inkTool: true })).toBe("guide");
-    expect(route({ hit: false, inkTool: false })).toBe("free");
+    expect(route({ hit: true, inkTool: true, active: false })).toBe("drag");
+    expect(route({ hit: false, inkTool: true, active: false })).toBe("guide");
+    expect(route({ hit: false, inkTool: false, active: false })).toBe("free");
+    expect(route({ hit: false, inkTool: false, active: true })).toBe("drag");
     const item = toolbar.get("ruler/button")!;
     expect(item.legacyToolbarId).toBe("ruler");
     expect(item.hideInPractice).toBe(true);
@@ -217,7 +218,7 @@ describe("production ruler plugin", () => {
     item.run("v");
     expect(snapshot.visible).toBe(true);
     await host.disable("ruler");
-    expect(route({ hit: true, inkTool: true })).toBe("free");
+    expect(route({ hit: true, inkTool: true, active: false })).toBe("free");
     expect(disposePointer).toHaveBeenCalledOnce();
     expect(snapshot.visible).toBe(false);
     expect(menuDisposed).toBe(true);

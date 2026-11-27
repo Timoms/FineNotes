@@ -13,7 +13,7 @@ const UNITS = ["cm", "inch"] as const;
 const SNAPS = ["off", 5, 15, 30, 45] as const;
 
 export function rulerPointerRoute(context: RulerPointerContext): RulerPointerRoute {
-  return context.hit ? "drag" : context.inkTool ? "guide" : "free";
+  return context.hit || context.active ? "drag" : context.inkTool ? "guide" : "free";
 }
 
 function choose<T extends string>(value: string, choices: readonly T[]): T {

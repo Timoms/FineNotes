@@ -1359,6 +1359,7 @@ export interface RulerSnapshot {
 export interface RulerPointerContext {
   readonly hit: boolean;
   readonly inkTool: boolean;
+  readonly active: boolean;
 }
 
 export type RulerPointerRoute = "drag" | "guide" | "free";
