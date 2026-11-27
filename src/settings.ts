@@ -53,7 +53,7 @@ import {
   setIcon,
 } from "obsidian";
 import { SIZES } from "./constants";
-import { DEFAULT_STICKER_FOLDER } from "./model/stickers";
+import { DEFAULT_STICKER_FOLDER } from "./sdk/stickers";
 import { parseRulerSettings } from "./view/ruler";
 import { lassoFilterOf } from "./canvas/lasso";
 import { readShapeToolStyle } from "./model/shape-style";

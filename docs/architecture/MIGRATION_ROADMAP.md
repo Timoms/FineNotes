@@ -175,9 +175,8 @@ built-in plugin `src/plugins/stickers/` (id `stickers`, capabilities `ui`,
 
 **Public API used.** `ui.toolbar` with `mount` controls, `ui.companionPalette`,
 `ui.notice`; `content.library`, `content.insertImage`,
-`content.offerSelectionSave`; `preferences.get/set`; pure libraries
-`src/model/stickers.ts` and `src/constants.ts` (allow-list in
-`tests/sdk/import-boundary.test.ts`). The plugin imports nothing else.
+`content.offerSelectionSave`; `preferences.get/set`; the public SDK sticker catalogue and ink palette. The
+plugin imports nothing else.
 
 **Parity mapping.**
 
@@ -223,7 +222,7 @@ refusal and adds plugin-generation staleness and sticky placement/format.
 - Sticky-note editing, rotation and nested ink (`model/sticky-notes.ts`,
   renderer, codec): notebook content must render with the plugin disabled.
 - Settings storage and the settings tab rows for `stickerFolder` and
-  `stickerFavorites`; built-in sticker art (`model/stickers.ts`) shared with
+  `stickerFavorites`; built-in sticker art (`sdk/stickers.ts`) shared with
   the welcome notebook and settings.
 
 **Rollback.** No stored data changed: settings keys and shapes, toolbar

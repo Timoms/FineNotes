@@ -48,7 +48,7 @@ import type {
 import { buildNewDocument, DEFAULT_NOTEBOOK_CHOICES, type NotebookChoices } from "./new-notebook";
 import { DEFAULT_PALETTE } from "./palette";
 import { fillOf, withAlpha } from "./shape-style";
-import { stickerById, stickerFileName, stickerSvg } from "./stickers";
+import { stickerById, stickerFileName, stickerSvg } from "../sdk/stickers";
 import { templateBackdrop } from "./templates";
 
 /** The welcome notebook's name, and the title on its cover. */

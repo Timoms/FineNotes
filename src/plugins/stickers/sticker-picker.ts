@@ -4,8 +4,8 @@
  * toggle it as a favourite; tap it to place it.
  */
 
-import { PALETTE } from "../../constants";
-import { STICKERS, STICKER_CATEGORIES, type Sticker, stickerSvg } from "../../model/stickers";
+import { PALETTE } from "../../sdk";
+import { STICKERS, STICKER_CATEGORIES, type Sticker, stickerSvg } from "../../sdk";
 import type { LibraryImage, LibraryListing } from "../../sdk";
 
 /** What the user picked: a built-in sticker in a colour, or a picture of theirs. */

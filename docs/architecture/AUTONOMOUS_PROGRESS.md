@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.4 audio removal
+## Current batch: M10 sticker SDK boundary
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -816,6 +816,13 @@ the full suite passed 6,222 tests with 9 skipped; coverage passed (93.75%
 statements, 87.78% branches, 93.94% functions, 95.56% lines). Full lint, review
 lint, formatting, notebook compatibility within the suite and diff checks passed.
 
+The sticker SDK boundary batch moves the shared pure sticker catalogue and ink
+palette into the SDK, preserving the existing artwork, settings and host uses.
+The built-in sticker plugin no longer imports private Core modules, and its
+former allow-list exceptions were removed. Coverage still includes the catalogue.
+Five focused suites passed 81 tests; typecheck, changed-file lint, review lint
+and an isolated production build passed. Run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -834,7 +841,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the M8.4 audio orchestration audit, including
+Next: run full gates, then continue the M8.4 audio orchestration audit, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent

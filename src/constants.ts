@@ -129,19 +129,7 @@ export const PAPER_GROWTH_MARGIN = 600;
 /** The pen and highlighter widths the toolbar offers, in page px. */
 export const SIZES = [2, 3, 5, 8, 12] as const;
 
-/**
- * The built-in ink colours, first the default. Chosen to stay legible on
- * white paper and on the darker papers alike.
- */
-export const PALETTE = [
-  "#1a1a1a",
-  "#ffffff",
-  "#e03131",
-  "#1971c2",
-  "#2f9e44",
-  "#f08c00",
-  "#9c36b5",
-] as const;
+export { PALETTE } from "./sdk/colors";
 
 /** The pressure a stroke is drawn at when there is no reading: a mouse, or pressure off. */
 export const FALLBACK_PRESSURE = 0.5;

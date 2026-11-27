@@ -16,7 +16,7 @@ const { stickerCollections, FAVORITE_HOLD_MS } =
   await import("../../src/plugins/stickers/sticker-picker");
 const { STICKY_NOTE_COLORS, stickyNoteSvg, stickyNoteFileName } =
   await import("../../src/plugins/stickers/sticky-note-paper");
-const { STICKERS, stickerFileName, stickerSvg } = await import("../../src/model/stickers");
+const { STICKERS, stickerFileName, stickerSvg } = await import("../../src/sdk/stickers");
 const { PALETTE } = await import("../../src/constants");
 
 import type { ToolPorts } from "../../src/plugin-host/tools";

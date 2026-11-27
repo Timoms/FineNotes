@@ -7,7 +7,7 @@
  * (Settings → Stickers), saving attachments, placing pictures and undo.
  */
 
-import { STICKERS, stickerFileName, stickerSvg } from "../../model/stickers";
+import { STICKERS, stickerFileName, stickerSvg } from "../../sdk";
 import type {
   ContentPlacement,
   ContentService,

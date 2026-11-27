@@ -7,7 +7,7 @@
  */
 
 import { parseCalculatorData } from "../model/calculator-store";
-import { stickerFolderOf } from "../model/stickers";
+import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
 import type { PluginId } from "../sdk/types";

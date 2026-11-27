@@ -11,7 +11,7 @@
  */
 
 import { isImagePath } from "../canvas/image-raster";
-import { stickerFolderOf } from "../model/stickers";
+import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type {
   ContentLibrary,

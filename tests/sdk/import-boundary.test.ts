@@ -34,10 +34,6 @@ function resolvedOutside(file: string, specifier: string, allowed: string[]): st
  * is listed here only when Core needs it too. Listed modules may import only each other.
  */
 const PURE_LIBRARIES = [
-  // Built-in sticker art and the sticker folder setting: welcome notebook, settings, stickers plugin.
-  "src/model/stickers.ts",
-  // Shared constants such as the ink PALETTE; it imports nothing.
-  "src/constants.ts",
   // The calculator's maths (exact numbers, parsing, evaluation, calculus), its key
   // tables and its saved-data parser: Core's graphs, calculator ink and settings,
   // and the Calculator plugin.

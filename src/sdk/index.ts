@@ -44,3 +44,7 @@ export {
 } from "./handwriting";
 
 export type * from "./editors";
+
+export { PALETTE } from "./colors";
+export { STICKERS, STICKER_CATEGORIES, stickerSvg, stickerFileName } from "./stickers";
+export type { Sticker, StickerCategory, StickerInk } from "./stickers";

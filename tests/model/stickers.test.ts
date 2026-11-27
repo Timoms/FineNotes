@@ -1,5 +1,5 @@
 /**
- * The built-in sticker pack (`src/model/stickers.ts`): every sticker a
+ * The built-in sticker pack (`src/sdk/stickers.ts`): every sticker a
  * well-formed SVG in the colour asked for, a soft tint mixed from it, and
  * the stickers folder setting read forgivingly.
  */
@@ -14,7 +14,7 @@ import {
   stickerFolderOf,
   stickerInk,
   stickerSvg,
-} from "../../src/model/stickers";
+} from "../../src/sdk/stickers";
 
 /** Tags opened and closed in order, self-closing ones aside: a cheap well-formedness check. */
 function balanced(svg: string): boolean {

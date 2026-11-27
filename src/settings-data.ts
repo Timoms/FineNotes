@@ -25,7 +25,7 @@ import type { BarrelAction } from "./input/pen-modifiers";
 import { type SavedPen, defaultSavedPens } from "./model/saved-pens";
 import type { EraserFilter } from "./ink/stroke-eraser";
 import { DEFAULT_SHAPE_COLOR } from "./model/colors";
-import { DEFAULT_STICKER_FOLDER } from "./model/stickers";
+import { DEFAULT_STICKER_FOLDER } from "./sdk/stickers";
 import type { AttachmentKind } from "./model/document";
 import { DEFAULT_TEXT_STYLE, type TextStyle } from "./model/text-style";
 import type { ImageAspect } from "./recognition/ai-image";

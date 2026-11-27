@@ -330,12 +330,11 @@ the toolbar alias `save-template` maps to `page-templates/save-page-button`.
 
 Pure-library allow-list: bundled plugins may import only `src/sdk`, their own
 folder, and pure modules shared with Core that are listed in
-`tests/sdk/import-boundary.test.ts`: `src/model/stickers.ts` (built-in sticker
-art, also used by the welcome notebook and settings) and `src/constants.ts`
-(the ink `PALETTE`), and the calculator's maths: `src/model/calculator.ts`,
+`tests/sdk/import-boundary.test.ts`: the calculator's maths: `src/model/calculator.ts`,
 `calculus.ts`, `calculator-keys.ts` and `calculator-store.ts` (also used by
 Core's ink maths, graphs and settings). Listed modules may import only each
-other. Plugin-only code (sticky-note paper art, picker UI, the calculator's
+other. The built-in sticker catalogue and ink palette are public, pure SDK
+modules shared with the host. Plugin-only code (sticky-note paper art, picker UI, the calculator's
 algebra working) lives in the plugin folder.
 
 `ui.floatingWindow(view, options, render(mount))` opens a host-drawn floating

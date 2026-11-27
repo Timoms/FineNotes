@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { strokeBounds } from "../../src/model/document";
 import { furnitureText } from "../../src/model/furniture";
 import { PALETTES, SetNotebookPalette, paletteOf } from "../../src/model/palette";
-import { stickerById } from "../../src/model/stickers";
+import { stickerById } from "../../src/sdk/stickers";
 import { newNoteBody } from "../../src/model/new-notebook";
 import { buildInkFile, parseInkFile } from "../../src/model/serialize";
 import { isExternalTarget, textLinkTargets } from "../../src/model/text-links";
