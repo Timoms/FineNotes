@@ -2,6 +2,8 @@ import { PluginHostError } from "../sdk/errors";
 import type {
   Disposable,
   RulerService,
+  RulerPointerContext,
+  RulerPointerRoute,
   RulerSettings,
   RulerSnapshot,
   ViewContext,
@@ -10,6 +12,11 @@ import type {
 import type { PluginSession } from "./host";
 
 export interface RulerPorts {
+  registerPointer(
+    view: ViewHandle,
+    current: () => boolean,
+    route: (context: RulerPointerContext) => RulerPointerRoute,
+  ): Disposable;
   read(view: ViewHandle): RulerSnapshot | null;
   setVisible(view: ViewHandle, visible: boolean): void;
   configure(view: ViewHandle, settings: RulerSettings): void;
@@ -32,6 +39,17 @@ export function rulerProvider(ports: RulerPorts): (session: PluginSession) => Ru
       return snapshot;
     };
     return {
+      registerPointer: (view, route) => {
+        check(view);
+        const guarded = session.guard(route);
+        return view.resources.add(
+          ports.registerPointer(
+            view.id,
+            () => session.isCurrent(view),
+            (context) => (session.isCurrent(view) ? (guarded(context) ?? "free") : "free"),
+          ),
+        );
+      },
       read: (view) => {
         const snapshot = read(view);
         return { visible: snapshot.visible, settings: { ...snapshot.settings } };

@@ -1,9 +1,20 @@
-import type { Control, PluginDefinition, RulerSettings, ViewContext } from "../../sdk";
+import type {
+  Control,
+  PluginDefinition,
+  RulerPointerContext,
+  RulerPointerRoute,
+  RulerSettings,
+  ViewContext,
+} from "../../sdk";
 
 const KINDS = ["ruler", "triangle", "protractor"] as const;
 const THEMES = ["clear", "light", "dark", "school"] as const;
 const UNITS = ["cm", "inch"] as const;
 const SNAPS = ["off", 5, 15, 30, 45] as const;
+
+export function rulerPointerRoute(context: RulerPointerContext): RulerPointerRoute {
+  return context.hit ? "drag" : context.inkTool ? "guide" : "free";
+}
 
 function choose<T extends string>(value: string, choices: readonly T[]): T {
   const choice = choices.find((item) => item === value);
@@ -24,6 +35,9 @@ export function rulerPlugin(): PluginDefinition {
     create: () => ({
       activate: (context) => {
         const ruler = context.service("ruler");
+        context.onView((view) => {
+          ruler.registerPointer(view, rulerPointerRoute);
+        });
         const settings = (view: ViewContext): readonly Control[] => {
           const current = () => ruler.read(view).settings;
           const change = (patch: Partial<RulerSettings>): void =>

@@ -48,6 +48,8 @@ import type {
   EraserGestureJob,
   ShapePresetJob,
   SelectionGestureHandler,
+  RulerPointerContext,
+  RulerPointerRoute,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -666,6 +668,10 @@ export class InkView extends TextFileView {
     current: () => boolean;
     handler: SelectionGestureHandler;
   } | null = null;
+  private rulerPointer: {
+    current: () => boolean;
+    route: (context: RulerPointerContext) => RulerPointerRoute;
+  } | null = null;
   private pdfImporter: {
     current: () => boolean;
     handler: PdfImportHandler;
@@ -1120,6 +1126,21 @@ export class InkView extends TextFileView {
         if (this.selectionGesture !== binding) return;
         this.selectionGesture = null;
         this.surface?.cancelPluginSelection();
+      },
+    };
+  }
+
+  registerRulerPointer(
+    current: () => boolean,
+    route: (context: RulerPointerContext) => RulerPointerRoute,
+  ): Disposable {
+    const binding = { current, route };
+    this.rulerPointer = binding;
+    return {
+      dispose: () => {
+        if (this.rulerPointer !== binding) return;
+        this.rulerPointer = null;
+        this.surface?.cancelPluginRulerPointer();
       },
     };
   }
@@ -4369,6 +4390,10 @@ export class InkView extends TextFileView {
         selectionCollect: (job) => {
           const binding = this.selectionGesture;
           if (binding?.current()) binding.handler.collect(job);
+        },
+        rulerPointer: (context) => {
+          const binding = this.rulerPointer;
+          return binding?.current() ? binding.route(context) : "free";
         },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),

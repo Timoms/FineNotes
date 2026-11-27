@@ -1356,8 +1356,19 @@ export interface RulerSnapshot {
   readonly settings: RulerSettings;
 }
 
+export interface RulerPointerContext {
+  readonly hit: boolean;
+  readonly inkTool: boolean;
+}
+
+export type RulerPointerRoute = "drag" | "guide" | "free";
+
 /** Access to the host-owned, stylus-aware drawing instrument. */
 export interface RulerService {
+  registerPointer(
+    view: ViewContext,
+    route: (context: RulerPointerContext) => RulerPointerRoute,
+  ): Disposable;
   read(view: ViewContext): RulerSnapshot;
   setVisible(view: ViewContext, visible: boolean): void;
   configure(view: ViewContext, settings: RulerSettings): void;

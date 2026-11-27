@@ -26,6 +26,7 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
+import { rulerPointerRoute } from "../../src/plugins/ruler";
 import {
   finishSelection,
   collectSelection,
@@ -2788,7 +2789,7 @@ describe("rulers intercept page input", () => {
     const down = vi.fn();
     const moveBy = vi.fn();
     const surface = surfaceWith({
-      callbacks: { onPen: vi.fn(), onDrawingStart: vi.fn() },
+      callbacks: { onPen: vi.fn(), onDrawingStart: vi.fn(), rulerPointer: rulerPointerRoute },
       toolState: { tool: "pen" },
       activePage: { id: "page" },
       rulerPointerDrag: null,
@@ -2830,6 +2831,27 @@ describe("rulers intercept page input", () => {
     expect(p.move).not.toHaveBeenCalled();
     expect(p.finish).not.toHaveBeenCalled();
     expect(p.surface.rulerPointerDrag).toBeNull();
+  });
+
+  it("discards an interrupted ruler drag without starting ink", () => {
+    const p = pane();
+    run(p.surface, "startPointer", { x: 20, y: 20 }, {});
+    run(p.surface, "cancelPluginRulerPointer");
+    run(p.surface, "movePointer", [{ x: 30, y: 40 }]);
+    run(p.surface, "endPointer", { x: 30, y: 40 });
+    expect(p.moveBy).not.toHaveBeenCalled();
+    expect(p.down).not.toHaveBeenCalled();
+    expect(p.finish).not.toHaveBeenCalled();
+    expect(p.surface.rulerInkBlocked).toBe(false);
+  });
+
+  it("preserves an active guided stroke when the plugin stops", () => {
+    const p = pane();
+    const guide = {};
+    p.surface.rulerGuide = guide;
+    run(p.surface, "cancelPluginRulerPointer");
+    expect(p.surface.rulerGuide).toBe(guide);
+    expect(p.surface.rulerInkBlocked).toBe(false);
   });
 
   it("stops ink before it enters the ruler, without joining it across the body", () => {

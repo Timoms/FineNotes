@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M9 selection gestures
+## Current batch: M9 ruler gestures
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -681,6 +681,13 @@ statements, 87.8% branches, 94.06% functions, 95.56% lines). Typecheck, full
 lint, review lint, formatting, notebook compatibility within the suite, diff
 checks and an isolated build passed.
 
+The ruler pointer-routing batch after `8f0a2c3` moves pen-down routing into the
+view-scoped ruler plugin. Host hit testing and calibrated guides remain in place;
+disabling the plugin safely discards an unfinished drag. Six focused suites
+passed 238 tests, including disposal and interrupted-drag regression checks.
+Typecheck, changed-file lint, review lint, diff checks and an isolated production
+build passed. Development UI and physical pointer behavior were not verified.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -699,8 +706,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate remaining selection editing decisions through scoped SDK
-services, then continue shape recognition and ruler workflows. Preserve all
+Next: migrate ruler movement, material-crossing and touch/pinch routing through
+view-scoped SDK services while preserving calibrated geometry and preventing
+interrupted gestures from creating ink. Then migrate remaining selection editing
+decisions and shape recognition. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;
 measure pointer performance when a suitable device is available.

@@ -13,6 +13,8 @@ import type {
   SelectionTapJob,
   SelectionCollectJob,
   SelectionItemKind,
+  RulerPointerContext,
+  RulerPointerRoute,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -694,6 +696,7 @@ export interface InkSurfaceCallbacks {
   selectionMove: (job: SelectionMoveJob) => void;
   selectionTap: (job: SelectionTapJob) => void;
   selectionCollect: (job: SelectionCollectJob) => void;
+  rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5104,7 +5107,10 @@ export class InkSurface {
     this.rulerInkBlocked = false;
     this.lastInkSample = null;
     const client = this.toClient(sample);
-    if (this.ruler.hit(client.x, client.y)) {
+    const hit = this.ruler.hit(client.x, client.y);
+    const inkTool = this.toolState.tool === "pen" || this.toolState.tool === "highlighter";
+    const route = this.callbacks.rulerPointer({ hit, inkTool });
+    if (route === "drag" && hit) {
       this.rulerPointerDrag = client;
       this.rulerGuide = null;
       this.pressTool = null;
@@ -5116,13 +5122,18 @@ export class InkSurface {
       return;
     }
     this.rulerGuide =
-      this.toolState.tool === "pen" || this.toolState.tool === "highlighter"
-        ? this.ruler.guideAt(client.x, client.y)
-        : null;
+      route === "guide" && !hit && inkTool ? this.ruler.guideAt(client.x, client.y) : null;
     this.callbacks.onDrawingStart?.();
     this.markDrawing(true);
     this.lastInkSample = this.ruledSample(sample);
     this.penDown(this.lastInkSample);
+  }
+
+  /** Stop an unfinished ruler drag without turning its release into ink. */
+  cancelPluginRulerPointer(): void {
+    if (!this.rulerPointerDrag) return;
+    this.rulerPointerDrag = null;
+    this.rulerInkBlocked = true;
   }
 
   private movePointer(coalesced: PointerSample[]): void {

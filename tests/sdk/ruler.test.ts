@@ -9,6 +9,8 @@ import type {
   PluginDefinition,
   RulerService,
   RulerSnapshot,
+  RulerPointerContext,
+  RulerPointerRoute,
   ViewContext,
 } from "../../src/sdk";
 
@@ -41,7 +43,14 @@ describe("ruler service", () => {
     };
     const host = new PluginHost({
       definitions: [definition],
-      services: { ruler: rulerProvider({ read: () => snapshot, setVisible, configure }) },
+      services: {
+        ruler: rulerProvider({
+          registerPointer: () => ({ dispose() {} }),
+          read: () => snapshot,
+          setVisible,
+          configure,
+        }),
+      },
       report: () => {},
     });
     await host.start();
@@ -100,6 +109,7 @@ describe("ruler service", () => {
       ],
       services: {
         ruler: rulerProvider({
+          registerPointer: () => ({ dispose() {} }),
           read: () => ({
             visible,
             settings: { kind: "ruler", theme: "clear", unit: "cm", degreeSnap: 15, scale: 1 },
@@ -131,11 +141,17 @@ describe("production ruler plugin", () => {
     const toolbar = new ToolbarRegistry();
     const commands = new CommandRegistry({ add: () => {}, remove: () => {} }, () => "v");
     let controls: readonly Control[] = [];
+    let route!: (context: RulerPointerContext) => RulerPointerRoute;
+    const disposePointer = vi.fn();
     let menuDisposed = false;
     const host = new PluginHost({
       definitions: [rulerPlugin()],
       services: {
         ruler: rulerProvider({
+          registerPointer: (_view, _current, choose) => {
+            route = choose;
+            return { dispose: disposePointer };
+          },
           read: () => snapshot,
           setVisible: (_view, visible) => (snapshot = { ...snapshot, visible }),
           configure: (_view, settings) => (snapshot = { ...snapshot, settings }),
@@ -157,6 +173,9 @@ describe("production ruler plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
+    expect(route({ hit: true, inkTool: true })).toBe("drag");
+    expect(route({ hit: false, inkTool: true })).toBe("guide");
+    expect(route({ hit: false, inkTool: false })).toBe("free");
     const item = toolbar.get("ruler/button")!;
     expect(item.legacyToolbarId).toBe("ruler");
     expect(item.hideInPractice).toBe(true);
@@ -198,6 +217,8 @@ describe("production ruler plugin", () => {
     item.run("v");
     expect(snapshot.visible).toBe(true);
     await host.disable("ruler");
+    expect(route({ hit: true, inkTool: true })).toBe("free");
+    expect(disposePointer).toHaveBeenCalledOnce();
     expect(snapshot.visible).toBe(false);
     expect(menuDisposed).toBe(true);
     expect(toolbar.get("ruler/button")).toBeUndefined();

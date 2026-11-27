@@ -903,6 +903,8 @@ export default class GoodObsidianPlugin extends Plugin {
           },
         }),
         ruler: rulerProvider({
+          registerPointer: (view, current, route) =>
+            requireView(view).registerRulerPointer(current, route),
           read: (view) => this.pluginViews.get(view)?.readPluginRuler() ?? null,
           setVisible: (view, visible) => {
             const notebook = this.pluginViews.get(view);

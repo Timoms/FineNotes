@@ -4,6 +4,26 @@ vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkView } = await import("../../src/view/ink-view");
 
 describe("SDK ruler adapter", () => {
+  it("cancels an unfinished drag only when the active binding is disposed", () => {
+    const cancelPluginRulerPointer = vi.fn();
+    const view = Object.assign(Object.create(InkView.prototype), {
+      surface: { cancelPluginRulerPointer },
+    });
+    const first = view.registerRulerPointer(
+      () => true,
+      () => "drag",
+    );
+    const second = view.registerRulerPointer(
+      () => true,
+      () => "guide",
+    );
+    first.dispose();
+    expect(cancelPluginRulerPointer).not.toHaveBeenCalled();
+    second.dispose();
+    second.dispose();
+    expect(cancelPluginRulerPointer).toHaveBeenCalledOnce();
+  });
+
   it("uses the existing instrument and settings persistence without editing a notebook", () => {
     let visible = false;
     let settings = { kind: "ruler", theme: "clear", unit: "cm", degreeSnap: 15, scale: 1.5 };
