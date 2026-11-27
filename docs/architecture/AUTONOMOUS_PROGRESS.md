@@ -922,12 +922,14 @@ At `e8aebc2`, the full suite passed 6,232 tests with 9 skipped; coverage passed
 review lint, formatting, notebook compatibility within the suite and diff checks
 passed.
 
-The import result-integrity batch rejects a converted notebook when the plugin
+Commit `be0be0b` rejects a converted notebook when the plugin
 returns without saving it, rather than counting it as imported. A disposable
 Xournal fixture verifies the error and confirms no notebook is created. Three
 focused suites passed 49 tests; typecheck, changed-file lint, review lint and an
-isolated build passed. The change has not been tested in Obsidian. Run full gates
-after this batch.
+isolated build passed. The change has not been tested in Obsidian. At `be0be0b`,
+the full suite passed 6,233 tests with 9 skipped; coverage passed (93.74%
+statements, 87.79% branches, 93.93% functions, 95.56% lines). Full lint, review
+lint, formatting, notebook compatibility within the suite and diff checks passed.
 
 ## Pending acceptance
 
@@ -947,7 +949,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then continue the import parity audit and the lifecycle and SDK stabilization audit, then
+Next: continue the import parity audit and the lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
