@@ -9,6 +9,10 @@ import type {
 import type { ViewHandle } from "../sdk/types";
 import type { PluginSession } from "./host";
 
+function isList(value: unknown): boolean {
+  return Array.isArray(value);
+}
+
 export interface HandwritingPorts {
   learn(signal: AbortSignal): Promise<void>;
   enabled(): boolean;
@@ -83,7 +87,7 @@ export function handwritingProvider(
             if (
               !result ||
               !Number.isFinite(result.segment) ||
-              !Array.isArray(result.lines) ||
+              !isList(result.lines) ||
               result.lines.some(
                 (line) =>
                   !line ||

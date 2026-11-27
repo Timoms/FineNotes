@@ -1099,3 +1099,18 @@ page changes. Focused device-reading and transcript suites passed 29 tests;
 typecheck, changed-file lint and diff checks passed. These checks harden the
 existing host path; background recognition and semantic orchestration have
 not yet been migrated to the plugin SDK.
+
+Partial-batch verification: `npm test` passed 362 files (1 skipped), 5,997
+tests (9 skipped); lint, review lint, typecheck, format and diff checks passed.
+The notebook compatibility set passed 96 tests. Coverage passed at 94.03%
+statements, 88.08% branches, 94.46% functions and 95.67% lines. The isolated
+production build used `/private/tmp/finenotes-m82-build.YtpZeqin` and was
+deployed to the Development vault. Its Grape 2 model loaded and the page-read
+command displayed one recognized line from the disposable notebook; its
+SHA-256 remained `2f0d9b4f31978bbe9b89fbc99fda7d955e6131ab2a1e1f531dd42dd388cd8c4d`.
+Training with actual practice data, corrections, mobile keyboard and stylus
+remain unverified. Next: migrate the `scheduleDeviceReading`/`readNextPageOnDevice`
+and word-check/link suggestion lifecycles from `InkView` into plugin-owned
+orchestration with typed, revision-bound SDK operations and tests. Preserve the
+host reader, guard, caches, transcripts and file operations. Then migrate the
+selection and correction actions and complete the M8.2 gates.
