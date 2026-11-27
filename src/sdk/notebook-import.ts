@@ -68,7 +68,7 @@ export interface NotebookImportCandidate {
   readonly supported: boolean;
 }
 
-export interface NotebookImportDropSelection {
+export interface NotebookImportFileSelection {
   readonly accepted: readonly number[];
   readonly refused: string;
 }
@@ -123,6 +123,6 @@ export interface NotebookImportService {
   registerPdf(view: ViewContext, handler: PdfImportHandler): Disposable;
   register(
     run: (job: NotebookImportJob) => Promise<void>,
-    selectDropped: (files: readonly NotebookImportCandidate[]) => NotebookImportDropSelection,
+    selectFiles: (files: readonly NotebookImportCandidate[]) => NotebookImportFileSelection,
   ): Disposable;
 }

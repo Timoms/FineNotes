@@ -37,7 +37,7 @@ import { buildInkFile } from "../model/serialize";
 import { errorMessage } from "../util/errors";
 import type {
   NotebookImportCandidate,
-  NotebookImportDropSelection,
+  NotebookImportFileSelection,
   NotebookImportJob,
   NotebookImportResultActions,
 } from "../sdk";
@@ -50,9 +50,9 @@ import { measurePdfPages, rasterizePdfFirstPage } from "./pdf-pages";
 export interface ImportNotebookOptions {
   current: () => boolean;
   run: (job: NotebookImportJob) => Promise<void>;
-  selectDropped: (
+  selectFiles: (
     files: readonly NotebookImportCandidate[],
-  ) => NotebookImportDropSelection | undefined;
+  ) => NotebookImportFileSelection | undefined;
   onClosed?: () => void;
   /** Where new notebooks go (vault-relative, "" for the root). */
   folder: string;
@@ -149,35 +149,40 @@ export class ImportNotebookModal extends Modal {
       highlight(false);
       if (this.busy || !this.active()) return;
       const files = Array.from(event.dataTransfer?.files ?? []);
-      const selection = this.options.selectDropped(
-        files.map((file) => ({ name: file.name, supported: isImportFileName(file.name) })),
-      );
-      if (!selection || !this.active()) return;
-      const { refused } = selection;
-      const indices: unknown = selection.accepted;
-      if (
-        !Array.isArray(indices) ||
-        typeof refused !== "string" ||
-        new Set(indices).size !== indices.length ||
-        (indices as unknown[]).some(
-          (index) =>
-            typeof index !== "number" ||
-            !Number.isInteger(index) ||
-            !files[index] ||
-            !isImportFileName(files[index].name),
-        )
-      ) {
-        new Notice("FineNotes: the dropped files are unavailable.");
-        return;
-      }
-      const accepted = (indices as number[]).map((index) => files[index]);
-      if (refused) new Notice(refused);
+      const accepted = this.selectedFiles(files, true);
       if (accepted.length > 0) {
         void this.run(
           accepted.map((file) => ({ name: file.name, read: () => file.arrayBuffer() })),
         );
       }
     });
+  }
+
+  private selectedFiles(files: readonly File[], reportRefused: boolean): File[] {
+    if (!this.active()) return [];
+    const selection = this.options.selectFiles(
+      files.map((file) => ({ name: file.name, supported: isImportFileName(file.name) })),
+    );
+    if (!selection || !this.active()) return [];
+    const { refused } = selection;
+    const indices: unknown = selection.accepted;
+    if (
+      !Array.isArray(indices) ||
+      typeof refused !== "string" ||
+      new Set(indices).size !== indices.length ||
+      (indices as unknown[]).some(
+        (index) =>
+          typeof index !== "number" ||
+          !Number.isInteger(index) ||
+          !files[index] ||
+          !isImportFileName(files[index].name),
+      )
+    ) {
+      new Notice("FineNotes: the selected files are unavailable.");
+      return [];
+    }
+    if (reportRefused && refused) new Notice(refused);
+    return (indices as number[]).map((index) => files[index]);
   }
 
   override onClose(): void {
@@ -234,7 +239,11 @@ export class ImportNotebookModal extends Modal {
       if (!this.active()) return;
       // Opened inside the tap: iPadOS only shows a picker for a click made in a gesture.
       void pickFiles(el).then((files) => {
-        if (files.length > 0) void this.run(files);
+        const accepted = this.selectedFiles(files, false);
+        if (accepted.length > 0)
+          void this.run(
+            accepted.map((file) => ({ name: file.name, read: () => file.arrayBuffer() })),
+          );
       });
     });
     this.listenForDrops(zone);
@@ -740,7 +749,7 @@ class VaultImportSuggestModal extends FuzzySuggestModal<TFile> {
  * hide a `.goodnotes` file once Goodnotes is uninstalled. Picks with other
  * extensions are dropped.
  */
-function pickFiles(host: HTMLElement): Promise<Picked[]> {
+function pickFiles(host: HTMLElement): Promise<File[]> {
   const input = host.createEl("input", {
     cls: "finenotes-x-file-input",
     attr: { type: "file", multiple: "", "aria-hidden": "true", tabindex: "-1" },
@@ -752,11 +761,7 @@ function pickFiles(host: HTMLElement): Promise<Picked[]> {
       if (settled) return;
       settled = true;
       input.remove();
-      resolve(
-        files
-          .filter((file) => isImportFileName(file.name))
-          .map((file) => ({ name: file.name, read: () => file.arrayBuffer() })),
-      );
+      resolve(files);
     };
     input.addEventListener("change", () => finish(Array.from(input.files ?? [])));
     input.addEventListener("cancel", () => finish([]));

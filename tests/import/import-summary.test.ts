@@ -4,11 +4,7 @@ import { isImportFileName, withPageText } from "../../src/import/import-summary"
 import { readTextSection } from "../../src/recognition/text-layer";
 import { parsePageTranscripts } from "../../src/recognition/page-transcripts";
 import { goodnotesFiles, JPEG, PDF, zip } from "./builders";
-import {
-  importPresentation,
-  importProgress,
-  selectDropped,
-} from "../../src/plugins/notebook-import";
+import { importPresentation, importProgress, selectFiles } from "../../src/plugins/notebook-import";
 import type { ImportResult } from "../../src/import/import-types";
 
 function describeImport(result: ImportResult): string {
@@ -30,7 +26,7 @@ function importHeading(batch: { results: ImportResult[] }): string {
 }
 
 function sortDropped<T extends { name: string }>(files: readonly T[]) {
-  const selection = selectDropped(
+  const selection = selectFiles(
     files.map((file) => ({ name: file.name, supported: isImportFileName(file.name) })),
   );
   return { accepted: selection.accepted.map((index) => files[index]), refused: selection.refused };

@@ -213,7 +213,7 @@ import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
 import type {
   NotebookImportCandidate,
-  NotebookImportDropSelection,
+  NotebookImportFileSelection,
   NotebookImportJob,
   TranscriptionJob,
   ViewHandle,
@@ -296,9 +296,9 @@ export default class GoodObsidianPlugin extends Plugin {
   private notebookImport: {
     current: () => boolean;
     run: (job: NotebookImportJob) => Promise<void>;
-    selectDropped: (
+    selectFiles: (
       files: readonly NotebookImportCandidate[],
-    ) => NotebookImportDropSelection | undefined;
+    ) => NotebookImportFileSelection | undefined;
     dialogs: Set<{ close(): void }>;
   } | null = null;
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
@@ -690,8 +690,8 @@ export default class GoodObsidianPlugin extends Plugin {
           requireView(view).registerPdfExporter(current, handler),
         ),
         notebookImport: notebookImportProvider(
-          (current, run, selectDropped) => {
-            const binding = { current, run, selectDropped, dialogs: new Set<{ close(): void }>() };
+          (current, run, selectFiles) => {
+            const binding = { current, run, selectFiles, dialogs: new Set<{ close(): void }>() };
             this.notebookImport = binding;
             return {
               dispose: () => {
@@ -2149,7 +2149,7 @@ export default class GoodObsidianPlugin extends Plugin {
     dialog = openImportNotebookModal(this.app, {
       current: () => this.notebookImport === binding && binding.current(),
       run: binding.run,
-      selectDropped: binding.selectDropped,
+      selectFiles: binding.selectFiles,
       onClosed: () => {
         if (dialog) binding.dialogs.delete(dialog);
       },

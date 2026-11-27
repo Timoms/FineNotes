@@ -3,7 +3,7 @@ import type {
   ArchiveNotebookFormat,
   NotebookImportBackup,
   NotebookImportCandidate,
-  NotebookImportDropSelection,
+  NotebookImportFileSelection,
   NotebookImportJob,
   NotebookImportSummary,
   NotebookImportResultActions,
@@ -73,9 +73,9 @@ export function importProgress(index: number, total: number, name: string): stri
   return total > 1 ? `Importing ${index + 1} of ${total}: ${leaf}…` : `Importing ${leaf}…`;
 }
 
-export function selectDropped(
+export function selectFiles(
   files: readonly NotebookImportCandidate[],
-): NotebookImportDropSelection {
+): NotebookImportFileSelection {
   const accepted: number[] = [];
   const others: string[] = [];
   files.forEach((file, index) => {
@@ -183,7 +183,7 @@ export function notebookImportPlugin(): PluginDefinition {
     create: () => ({
       activate(context) {
         const service = context.service("notebookImport");
-        service.register(runNotebookImport, selectDropped);
+        service.register(runNotebookImport, selectFiles);
         context.onView((view) => {
           service.registerPdf(view, { prepare: preparePdfImport, insert: insertPdfPages });
         });

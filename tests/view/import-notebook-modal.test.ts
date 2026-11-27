@@ -2,7 +2,7 @@ import type { App, TFile } from "obsidian";
 import type { ImportResult } from "../../src/import/import-notebook";
 import type {
   NotebookImportCandidate,
-  NotebookImportDropSelection,
+  NotebookImportFileSelection,
   NotebookImportFile,
   NotebookImportJob,
   NotebookImportOpenAction,
@@ -28,14 +28,15 @@ vi.mock("../../src/view/image-import", () => ({
 
 const { emptyDocument } = await import("../../src/model/document");
 const { ImportNotebookModal } = await import("../../src/view/import-notebook-modal");
-const { runNotebookImport, selectDropped } = await import("../../src/plugins/notebook-import");
-const { FakeEl, Setting } = await import("../fakes/obsidian");
+const { runNotebookImport, selectFiles } = await import("../../src/plugins/notebook-import");
+const { FakeEl, Setting, notices } = await import("../fakes/obsidian");
 
 type Subject = {
   run(files: readonly { name: string; read: () => Promise<ArrayBuffer> }[]): Promise<void>;
   save(result: ImportResult): Promise<TFile>;
   pickerDialogs: Set<{ close(): void }>;
   listenForDrops(zone: HTMLElement): void;
+  selectedFiles(files: readonly File[], reportRefused: boolean): File[];
 };
 
 function result(attachments = 0): ImportResult {
@@ -55,9 +56,7 @@ function result(attachments = 0): ImportResult {
 function setup(
   current: () => boolean = () => true,
   run: (job: NotebookImportJob) => Promise<void> = runNotebookImport,
-  select: (
-    files: readonly NotebookImportCandidate[],
-  ) => NotebookImportDropSelection = selectDropped,
+  select: (files: readonly NotebookImportCandidate[]) => NotebookImportFileSelection = selectFiles,
 ) {
   const trashFile = vi.fn(async () => undefined);
   const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
@@ -74,7 +73,7 @@ function setup(
   const modal = new ImportNotebookModal(app, {
     current,
     run,
-    selectDropped: select,
+    selectFiles: select,
     folder: "Notes",
     ownFolder: false,
     open,
@@ -84,6 +83,7 @@ function setup(
 
 beforeEach(() => {
   Setting.created.length = 0;
+  notices.length = 0;
   state.pdfResult = null;
   state.saveAttachment.mockReset();
 });
@@ -258,5 +258,24 @@ describe("notebook import saving", () => {
       dataTransfer: { types: ["Files"], files: [new File(["x"], "photo.png")] },
     });
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("filters system picker files through the plugin without unsupported-file notices", () => {
+    const { subject } = setup();
+    const pdf = new File(["pdf"], "Lecture.pdf");
+    const other = new File(["x"], "photo.png");
+    expect(subject.selectedFiles([pdf, other], false)).toEqual([pdf]);
+    expect(notices).toEqual([]);
+    expect(subject.selectedFiles([pdf, other], true)).toEqual([pdf]);
+    expect(notices[0]).toContain("photo.png is not a notebook");
+  });
+
+  it("rejects a system picker result after the import plugin stops", () => {
+    let active = true;
+    const select = vi.fn(selectFiles);
+    const { subject } = setup(() => active, runNotebookImport, select);
+    active = false;
+    expect(subject.selectedFiles([new File(["pdf"], "Lecture.pdf")], false)).toEqual([]);
+    expect(select).not.toHaveBeenCalled();
   });
 });

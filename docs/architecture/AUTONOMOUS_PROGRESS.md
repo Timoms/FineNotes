@@ -471,6 +471,13 @@ functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
 notebook compatibility within the suite, diff checks and an isolated build
 passed.
 
+System file picker results now use the plugin selection policy too. The host
+still validates supported formats, opens the system picker within the gesture,
+silently filters unsupported choices and rejects late results after shutdown.
+Four focused suites passed 34 tests; typecheck, changed-file lint, review lint
+and an isolated build passed. This picker has not been rechecked in the
+Development UI. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -489,9 +496,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate system file picker selection through the import plugin while
-preserving its silent filtering and user-gesture timing; then audit format parity
-and staged-write rollback before M8.5 acceptance. Preserve picker gesture timing, cancellation,
+Next: audit import format parity and staged-write rollback; migrate any
+remaining picker decisions and workflow orchestration through scoped SDK jobs
+before M8.5 acceptance. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep

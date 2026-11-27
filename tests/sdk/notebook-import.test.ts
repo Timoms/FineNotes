@@ -4,7 +4,7 @@ import { notebookImportProvider } from "../../src/plugin-host/notebook-import";
 import { notebookImportPlugin } from "../../src/plugins/notebook-import";
 import type {
   NotebookImportCandidate,
-  NotebookImportDropSelection,
+  NotebookImportFileSelection,
   NotebookImportJob,
   PdfImportInsertJob,
   PdfImportReadJob,
@@ -15,7 +15,7 @@ it("stops a batch after the current file when the plugin is disabled", async () 
   let run!: (job: NotebookImportJob) => Promise<void>;
   let select!: (
     files: readonly NotebookImportCandidate[],
-  ) => NotebookImportDropSelection | undefined;
+  ) => NotebookImportFileSelection | undefined;
   let resume!: () => void;
   const pendingFile = new Promise<void>((resolve) => {
     resume = resolve;

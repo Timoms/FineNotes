@@ -2,7 +2,7 @@ import type {
   Disposable,
   NotebookImportJob,
   NotebookImportCandidate,
-  NotebookImportDropSelection,
+  NotebookImportFileSelection,
   NotebookImportService,
   PdfImportHandler,
   PdfImportInsertJob,
@@ -15,9 +15,9 @@ export function notebookImportProvider(
   register: (
     current: () => boolean,
     run: (job: NotebookImportJob) => Promise<void>,
-    selectDropped: (
+    selectFiles: (
       files: readonly NotebookImportCandidate[],
-    ) => NotebookImportDropSelection | undefined,
+    ) => NotebookImportFileSelection | undefined,
   ) => Disposable,
   registerPdf: (view: ViewHandle, current: () => boolean, handler: PdfImportHandler) => Disposable,
 ): (session: PluginSession) => NotebookImportService {
@@ -37,9 +37,9 @@ export function notebookImportProvider(
         }),
       );
     },
-    register(run, selectDropped) {
+    register(run, selectFiles) {
       const guarded = session.guard(run);
-      const select = session.guard(selectDropped);
+      const select = session.guard(selectFiles);
       return session.contribute(() =>
         register(
           () => !session.resources.signal.aborted,
