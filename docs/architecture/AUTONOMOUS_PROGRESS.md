@@ -486,12 +486,16 @@ additional cleanup failure, including reporting both errors and refusing to
 create the notebook. Three focused suites passed 47 tests; typecheck,
 changed-file lint and diff checks passed. These are automated fake-vault tests.
 
-The host importer no longer has duplicate single-format precedence, archive
+Commit `c1ba9a4` removes duplicate host single-format precedence, archive
 precedence or backup-traversal fallbacks: its only production caller already
 supplies these policies from the plugin. Existing format tests now exercise
 the same plugin policies. Six focused suites passed 79 tests; typecheck,
-changed-file lint, review lint and an isolated build passed. Re-run full gates
-after this batch. Format and desktop acceptance remain open.
+changed-file lint, review lint and an isolated build passed. At `c1ba9a4`,
+the full suite passed 6,103 tests with 9 skipped; coverage thresholds passed
+(93.8% statements, 87.8% branches, 94.1% functions, 95.57% lines). Typecheck,
+full lint, review lint, formatting, notebook compatibility within the suite,
+diff checks and an isolated build passed. Format and desktop acceptance remain
+open.
 
 ## Pending acceptance
 
