@@ -51,6 +51,9 @@ export interface PluginStatus {
   readonly id: PluginId;
   readonly name: string;
   readonly state: PluginState;
+  readonly version: string;
+  readonly api: string;
+  readonly capabilities: readonly Capability[];
   readonly error?: unknown;
 }
 
@@ -363,6 +366,9 @@ export class PluginHost {
       id: record.definition.manifest.id,
       name: record.definition.manifest.name,
       state: record.state,
+      version: record.definition.manifest.version,
+      api: record.definition.manifest.api,
+      capabilities: [...record.definition.manifest.capabilities],
       ...(record.error === undefined ? {} : { error: record.error }),
     };
   }

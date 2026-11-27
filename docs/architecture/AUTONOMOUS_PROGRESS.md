@@ -343,6 +343,17 @@ run overlapped an isolated build. This benchmark does not measure pen callback
 latency, frames or stylus behavior; those hardware gates remain open. Results
 are in `/private/tmp/finenotes-m9-bench.QREXlG2I/`.
 
+M11 foundation has started independently: Tools & plugins now lists the
+compiled-in plugins with state, version, SDK range, capabilities and errors,
+and lets users persistently enable or disable each built-in feature. Reference
+examples remain controlled by their existing preview switch. Startup restores
+disabled choices; a settings-write failure leaves the running plugin unchanged.
+No external code is discovered or loaded. Four focused suites passed 258 tests
+with 4 skipped; typecheck, changed-file lint, review lint and an isolated build
+passed. The settings page has not been checked in the desktop UI because the
+Development window is currently inaccessible to computer use. Developer
+templates, examples and remaining diagnostics still need work.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -372,6 +383,10 @@ workflow decisions from `InkView.exportPdf` and `ExportPdfModal` through the
 view-scoped SDK plugin. Preserve streamed raster and vector PDF paths, output
 order, watermark decorations, rollback and original-document guards; inspect
 disposable exported files.
+Continue the non-distributive M11 foundation by adding developer templates,
+examples and diagnostics around the existing manifest and compatibility
+validation, with no third-party loader or distribution. Verify local management
+in the Development UI when the window becomes accessible.
 Continue M9 by migrating the remaining production pen and highlighter gesture
 and stroke policies through view-scoped SDK services, followed by shapes,
 eraser, ruler and selection. Preserve calibrated samples and host-owned

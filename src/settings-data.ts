@@ -95,6 +95,8 @@ export interface GoodObsidianSettings {
    * preview. Absent (off) until switched on, so data.json keeps its keys.
    */
   referencePlugins?: boolean;
+  /** Bundled feature IDs disabled by the user; absent means all are enabled. */
+  disabledBundledPlugins?: string[];
   /**
    * What SDK plugins saved through their `storage` service, by plugin id and
    * key. Absent until a plugin saves something.

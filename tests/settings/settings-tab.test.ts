@@ -1738,3 +1738,52 @@ describe("Smart Clip setting", () => {
     expect(plugin.settings.smartClipPosition).toBe("both");
   });
 });
+
+describe("bundled plugin settings", () => {
+  it("shows local status and routes toggles to the lifecycle manager", async () => {
+    const plugin = makePlugin();
+    const change = vi.fn(async () => {});
+    Object.assign(plugin, {
+      pluginHost: {
+        statuses: () => [
+          {
+            id: "audio",
+            name: "Audio",
+            state: "active",
+            version: "1.0.0",
+            api: "^0.1.0",
+            capabilities: ["audio"],
+          },
+          {
+            id: "reference-pen",
+            name: "Reference pen",
+            state: "disabled",
+            version: "1.0.0",
+            api: "^0.1.0",
+            capabilities: [],
+          },
+        ],
+      },
+      setBundledPluginEnabled: change,
+    });
+    const { tab } = makeTab(plugin, false);
+    const definitions = tab.getSettingDefinitions() as Array<{
+      name?: string;
+      items?: Array<{
+        name?: string;
+        items?: Array<{ name: string; desc?: string; control?: { key: string } }>;
+      }>;
+    }>;
+    const root = definitions.find((item) => item.name === "Tools & plugins");
+    const page = root?.items?.find((item) => item.name === "Bundled plugins");
+    expect(page?.items).toHaveLength(1);
+    expect(page?.items?.[0]).toMatchObject({
+      name: "Audio",
+      control: { key: "bundled-plugin:audio" },
+    });
+    expect(page?.items?.[0].desc).toContain("active");
+    expect(tab.getControlValue("bundled-plugin:audio")).toBe(true);
+    await tab.setControlValue("bundled-plugin:audio", false);
+    expect(change).toHaveBeenCalledWith("audio", false);
+  });
+});

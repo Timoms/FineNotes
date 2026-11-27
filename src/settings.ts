@@ -61,6 +61,7 @@ import { parseCalculatorData } from "./model/calculator-store";
 import { sanitizeTextStyle } from "./model/text-style";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
 import type GoodObsidianPlugin from "./main";
+import { REFERENCE_PLUGIN_IDS } from "./plugins";
 import { normalizeFolder } from "./model/new-notebook";
 import {
   type ImageVendorChoice,
@@ -640,6 +641,25 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
     const tools = this.toolOptionsGroup();
     if (!("type" in tools) || tools.type !== "page") return groups;
     const pages = tools.items ?? [];
+    const statuses =
+      this.plugin.pluginHost
+        ?.statuses()
+        .filter((status) => !REFERENCE_PLUGIN_IDS.includes(status.id)) ?? [];
+    if (statuses.length > 0) {
+      pages.push({
+        type: "page",
+        name: "Bundled plugins",
+        desc: "Enable built-in features and inspect their status.",
+        items: statuses.map((status) => ({
+          name: status.name,
+          desc:
+            `${status.id} · ${status.state} · version ${status.version} · SDK ${status.api} · capabilities: ${status.capabilities.join(", ") || "none"}` +
+            (status.error instanceof Error ? ` · ${status.error.message}` : ""),
+          control: { type: "toggle", key: `bundled-plugin:${status.id}` },
+          disabled: status.state === "blocked",
+        })),
+      });
+    }
     const route = (row: SettingDefinition): string | undefined => {
       const key = "control" in row ? row.control?.key : undefined;
       if (
@@ -1019,6 +1039,10 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
   }
 
   override getControlValue(key: string): unknown {
+    if (key.startsWith("bundled-plugin:"))
+      return !this.plugin.settings.disabledBundledPlugins?.includes(
+        key.slice("bundled-plugin:".length),
+      );
     return shownValue(this.plugin.settings, key);
   }
 
@@ -1027,6 +1051,14 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
   }
 
   private async storeControlValue(key: string, value: unknown): Promise<void> {
+    if (key.startsWith("bundled-plugin:")) {
+      await this.plugin.setBundledPluginEnabled(
+        key.slice("bundled-plugin:".length),
+        value === true,
+      );
+      this.update();
+      return;
+    }
     if (key === "smartClipPosition") {
       await this.plugin.setSmartClipPosition(smartClipPositionOf(value));
       return;

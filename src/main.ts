@@ -1075,7 +1075,8 @@ export default class GoodObsidianPlugin extends Plugin {
       report: (problem) => this.reportPluginProblem(problem),
       // The reference plugins are a developer preview, off unless switched on.
       isEnabled: (id) =>
-        !REFERENCE_PLUGIN_IDS.includes(id) || this.settings.referencePlugins === true,
+        !this.settings.disabledBundledPlugins?.includes(id) &&
+        (!REFERENCE_PLUGIN_IDS.includes(id) || this.settings.referencePlugins === true),
     });
     this.pluginHost = host;
     this.register(() => {
@@ -1286,6 +1287,14 @@ export default class GoodObsidianPlugin extends Plugin {
     // open ones are kept, and every section starts folded.
     delete loaded.foldedSettingsSections;
     // Plugin data, checked; kept out of data.json until a plugin saves something.
+    const disabled = saved?.disabledBundledPlugins;
+    if (Array.isArray(disabled)) {
+      this.settings.disabledBundledPlugins = [
+        ...new Set(disabled.filter((id): id is string => typeof id === "string")),
+      ];
+    } else {
+      delete this.settings.disabledBundledPlugins;
+    }
     const pluginData = pluginDataOf(saved?.pluginData);
     if (Object.keys(pluginData).length > 0) this.settings.pluginData = pluginData;
     else delete this.settings.pluginData;
@@ -1916,6 +1925,26 @@ export default class GoodObsidianPlugin extends Plugin {
 
   /** The input debug overlay, on or off in every open notebook (the setting and the command). */
   /** Start or stop the bundled reference plugins (Settings → Advanced). */
+  /** Enable or disable one compiled-in feature and persist the choice. */
+  async setBundledPluginEnabled(id: string, enabled: boolean): Promise<void> {
+    const host = this.pluginHost;
+    if (!host?.status(id) || REFERENCE_PLUGIN_IDS.includes(id))
+      throw new Error("Unknown bundled plugin.");
+    const previous = this.settings.disabledBundledPlugins;
+    const disabled = new Set(previous ?? []);
+    if (enabled) disabled.delete(id);
+    else disabled.add(id);
+    this.settings.disabledBundledPlugins = [...disabled];
+    try {
+      await this.saveSettings();
+    } catch (error) {
+      this.settings.disabledBundledPlugins = previous;
+      throw error;
+    }
+    if (enabled) await host.enable(id);
+    else await host.disable(id);
+  }
+
   async setReferencePlugins(enabled: boolean): Promise<void> {
     this.settings.referencePlugins = enabled;
     await this.saveSettings();

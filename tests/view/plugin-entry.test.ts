@@ -1530,3 +1530,27 @@ describe("the input debug overlay", () => {
     expect(notices).toHaveLength(1);
   });
 });
+
+describe("bundled plugin management", () => {
+  it("restores disabled features and persists enable and disable choices", async () => {
+    await load({ disabledBundledPlugins: ["audio", "audio", 7] });
+    expect(plugin.settings.disabledBundledPlugins).toEqual(["audio"]);
+    expect(plugin.pluginHost?.status("audio")?.state).toBe("disabled");
+    await plugin.setBundledPluginEnabled("audio", true);
+    expect(plugin.pluginHost?.status("audio")?.state).toBe("active");
+    expect(plugin.settings.disabledBundledPlugins).toEqual([]);
+    await plugin.setBundledPluginEnabled("audio", false);
+    expect(plugin.pluginHost?.status("audio")?.state).toBe("disabled");
+    expect(registered.saved.at(-1)?.disabledBundledPlugins).toEqual(["audio"]);
+    await expect(plugin.setBundledPluginEnabled("missing", true)).rejects.toThrow("Unknown");
+    await expect(plugin.setBundledPluginEnabled("reference-pen", true)).rejects.toThrow("Unknown");
+  });
+
+  it("does not change a plugin if saving the preference fails", async () => {
+    await load();
+    vi.spyOn(plugin, "saveSettings").mockRejectedValueOnce(new Error("disk full"));
+    await expect(plugin.setBundledPluginEnabled("audio", false)).rejects.toThrow("disk full");
+    expect(plugin.pluginHost?.status("audio")?.state).toBe("active");
+    expect(plugin.settings.disabledBundledPlugins).toBeUndefined();
+  });
+});
