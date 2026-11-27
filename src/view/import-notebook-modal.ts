@@ -153,6 +153,10 @@ export class ImportNotebookModal extends Modal {
     this.contentEl.empty();
   }
 
+  private active(): boolean {
+    return !this.closed && this.options.current();
+  }
+
   /** The dialog's title at each step, tagged as a beta. */
   private showTitle(text: string): void {
     this.titleEl.setText(text);
@@ -168,6 +172,7 @@ export class ImportNotebookModal extends Modal {
    * export help. On a narrow screen the columns stack.
    */
   private showPicker(): void {
+    if (!this.active()) return;
     this.titleEl.setText("Import notebooks");
     const el = this.contentEl;
     el.empty();
@@ -191,6 +196,7 @@ export class ImportNotebookModal extends Modal {
       attr: { type: "button" },
     });
     choose.addEventListener("click", () => {
+      if (!this.active()) return;
       // Opened inside the tap: iPadOS only shows a picker for a click made in a gesture.
       void pickFiles(el).then((files) => {
         if (files.length > 0) void this.run(files);
@@ -206,6 +212,7 @@ export class ImportNotebookModal extends Modal {
     vault.createSpan({ cls: "finenotes-x-import-row-label", text: "From this vault" });
     setIcon(vault.createSpan({ cls: "finenotes-x-import-row-icon is-trailing" }), "chevron-right");
     vault.addEventListener("click", () => {
+      if (!this.active()) return;
       new VaultImportSuggestModal(this.app, (file) => {
         void this.run([{ name: file.name, read: () => this.app.vault.readBinary(file) }]);
       }).open();
@@ -245,9 +252,11 @@ export class ImportNotebookModal extends Modal {
     };
     showFolder();
     folder.addEventListener("click", () => {
+      if (!this.active()) return;
       new FolderSuggestModal(
         this.app,
         (path) => {
+          if (!this.active()) return;
           this.folder = normalizeFolder(path);
           showFolder();
         },
@@ -298,7 +307,7 @@ export class ImportNotebookModal extends Modal {
   // --- Step 2: convert and save ------------------------------------------------
 
   private async run(files: readonly Picked[]): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || !this.active()) return;
     this.busy = true;
     const el = this.contentEl;
     el.empty();
@@ -550,6 +559,7 @@ export class ImportNotebookModal extends Modal {
           .setClass("clickable-icon")
           .setButtonText("Open")
           .onClick(() => {
+            if (!this.active()) return;
             this.close();
             void this.options.open(file);
           }),
@@ -573,6 +583,7 @@ export class ImportNotebookModal extends Modal {
           .setButtonText(written.length === 1 ? "Open notebook" : "Open the first")
           .setCta()
           .onClick(() => {
+            if (!this.active()) return;
             this.close();
             void this.options.open(first.file);
           }),

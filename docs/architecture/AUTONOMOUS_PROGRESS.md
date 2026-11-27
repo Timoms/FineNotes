@@ -427,13 +427,22 @@ before reading; the host supplies scoped file names and owns dialog rendering.
 Four focused suites passed 24 tests; typecheck, changed-file lint, review lint
 and an isolated build passed. Re-run full gates after this batch.
 
-The import plugin now formats the completed-results heading and descriptions
+Commit `bb5ae38` moves completed-results headings and descriptions into the import plugin
 from a scoped metadata snapshot. The host retains saved notebooks, warnings,
 open actions and dialog rendering. Retained result jobs expire after the
 handler; a missing result presentation shows a stopped state and saved count.
 Five focused suites passed 34 tests; typecheck, changed-file lint, review lint
 and an isolated build passed. The updated results UI has not been checked in
-Development. Re-run full gates after this batch.
+Development. At `bb5ae38`, the full suite passed 6,093 tests with 9 skipped;
+coverage thresholds passed (93.81% statements, 87.81% branches, 94.12% functions,
+95.57% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
+
+The import dialog now rejects retained picker, save-folder, import and open
+result actions once it closes or the plugin stops. Three focused suites passed
+25 tests; typecheck, changed-file lint, review lint and an isolated build
+passed. The disabled dialog itself can remain visible until dismissed; it
+cannot start these actions. Re-run the full gates after this batch.
 
 ## Pending acceptance
 
@@ -453,8 +462,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate the remaining import picker and result-action workflow decisions
-from `ImportNotebookModal` into the built-in import plugin through scoped SDK jobs. Preserve picker gesture timing, cancellation,
+Next: close the global import dialog and its owned pickers when the import
+plugin stops, then migrate remaining picker and result-action decisions from
+`ImportNotebookModal` into the built-in import plugin through scoped SDK jobs. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep

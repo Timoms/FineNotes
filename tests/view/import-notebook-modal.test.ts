@@ -50,6 +50,7 @@ function setup(
 ) {
   const trashFile = vi.fn(async () => undefined);
   const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
+  const open = vi.fn(async () => undefined);
   const app = {
     vault: {
       getFolderByPath: () => ({ children: [] }),
@@ -64,9 +65,9 @@ function setup(
     run,
     folder: "Notes",
     ownFolder: false,
-    open: async () => undefined,
+    open,
   });
-  return { modal, subject: modal as unknown as Subject, trashFile, create };
+  return { modal, subject: modal as unknown as Subject, trashFile, create, open };
 }
 
 beforeEach(() => {
@@ -165,5 +166,17 @@ describe("notebook import saving", () => {
     await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
     expect(() => retained.summary()).toThrow("unavailable");
     expect(() => retained.present("Imported", [])).toThrow("unavailable");
+  });
+
+  it("does not open an imported notebook from a result retained after the plugin stops", async () => {
+    state.pdfResult = result();
+    let active = true;
+    const { subject, open } = setup(() => active);
+    await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
+    const button = Setting.created.find((row) => row.buttons.some((item) => item.text === "Open"));
+    expect(button).toBeDefined();
+    active = false;
+    await button!.button("Open").click();
+    expect(open).not.toHaveBeenCalled();
   });
 });
