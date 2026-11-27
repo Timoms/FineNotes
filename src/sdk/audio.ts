@@ -51,6 +51,13 @@ export interface AudioRecordingHandler {
   discard(job: AudioRecordingDiscard): Promise<void>;
   remove(job: AudioRecordingRemove): void;
   cancelTranscription(job: AudioTranscriptionCancel): void;
+  openTranscript(job: AudioTranscriptOpen): void;
+}
+
+export interface AudioTranscriptOpen {
+  readonly current: boolean;
+  readonly available: boolean;
+  open(): void;
 }
 
 export interface AudioTranscriptionCancel {

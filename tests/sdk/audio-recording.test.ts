@@ -139,3 +139,12 @@ it("does not cancel transcription through a stale audio job", () => {
   handler.cancelTranscription({ current: false, cancel });
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+it("opens transcripts only when available in a current view", () => {
+  const open = vi.fn();
+  const handler = recordingHandler();
+  handler.openTranscript({ current: true, available: true, open });
+  handler.openTranscript({ current: false, available: true, open });
+  handler.openTranscript({ current: true, available: false, open });
+  expect(open).toHaveBeenCalledOnce();
+});

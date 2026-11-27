@@ -14,6 +14,7 @@ import type {
   AudioRecordingDiscard,
   AudioRecordingRemove,
   AudioTranscriptionCancel,
+  AudioTranscriptOpen,
   Disposable,
   Resources,
   ViewHandle,
@@ -132,6 +133,9 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
       const cancelTranscription = session.guard((job: AudioTranscriptionCancel) =>
         recording.cancelTranscription(job),
       );
+      const openTranscript = session.guard((job: AudioTranscriptOpen) =>
+        recording.openTranscript(job),
+      );
       return view.resources.add(
         ports.registerRecording(view.id, () => session.isCurrent(view), {
           toggle: (controls) => {
@@ -148,6 +152,9 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
           },
           cancelTranscription: (job) => {
             cancelTranscription(job);
+          },
+          openTranscript: (job) => {
+            openTranscript(job);
           },
         }),
       );

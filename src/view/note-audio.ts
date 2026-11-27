@@ -70,6 +70,7 @@ import type {
   AudioRecordingDiscard,
   AudioRecordingRemove,
   AudioTranscriptionCancel,
+  AudioTranscriptOpen,
   Disposable,
   Resources,
 } from "../sdk";
@@ -738,9 +739,45 @@ export class NoteAudio {
   }
 
   private openTranscript(recording: Recording): void {
+    const binding = this.recordingBinding;
+    const surface = this.host.surface();
+    const document = surface?.document;
+    const file = this.host.file();
     const path = recording.transcript;
-    if (!path) return;
-    void this.host.app.workspace.openLinkText(path, this.host.file()?.path ?? "", true);
+    if (!binding?.current() || !surface || !document) return;
+    let active = true;
+    let opened = false;
+    const current = () =>
+      active &&
+      this.alive &&
+      this.recordingBinding === binding &&
+      binding.current() &&
+      this.host.surface() === surface &&
+      surface.document === document &&
+      this.host.file() === file;
+    const available = () =>
+      Boolean(path) &&
+      (document.recordings ?? []).some(
+        (entry) => sameRecording(entry, recording) && entry.transcript === path,
+      );
+    const job: AudioTranscriptOpen = {
+      get current() {
+        return current();
+      },
+      get available() {
+        return available();
+      },
+      open: () => {
+        if (!current() || !available() || !path || opened) return;
+        opened = true;
+        void this.host.app.workspace.openLinkText(path, file?.path ?? "", true);
+      },
+    };
+    try {
+      binding.handler.openTranscript(job);
+    } finally {
+      active = false;
+    }
   }
 
   // --- Player and tap-to-seek -------------------------------------------------------

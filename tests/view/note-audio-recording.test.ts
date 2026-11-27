@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { History } from "../../src/model/history";
-import type { AudioRecordingRemove, AudioTranscriptionCancel } from "../../src/sdk";
+import type {
+  AudioRecordingRemove,
+  AudioTranscriptionCancel,
+  AudioTranscriptOpen,
+} from "../../src/sdk";
 
 const recorder = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock("obsidian", () => import("./fake-obsidian"));
@@ -43,6 +47,7 @@ function setup(isLocked = () => false) {
   };
   const trash = vi.fn(async () => {});
   const app = {
+    workspace: { openLinkText: vi.fn() },
     vault: { getFileByPath: (path: string) => (path === "audio.m4a" ? { path } : null) },
     fileManager: { trashFile: trash },
   };
@@ -56,7 +61,7 @@ function setup(isLocked = () => false) {
   } as never);
   Object.assign(audio, { showPill() {}, explainLimit() {} });
   const binding = audio.registerRecording(() => true, recordingHandler());
-  return { audio, binding, surface, toolbar, replacement, trash, plugin };
+  return { audio, binding, surface, toolbar, replacement, trash, plugin, app };
 }
 
 beforeEach(() => {
@@ -272,4 +277,56 @@ it("expires retained device-transcription cancellation jobs", () => {
   expect(retained.current).toBe(false);
   retained.cancel();
   expect(item.plugin.speech.cancel).not.toHaveBeenCalled();
+});
+
+it("opens only a transcript still linked to the current recording", () => {
+  const item = setup();
+  const saved = {
+    id: "a1",
+    path: "audio.m4a",
+    start: 1,
+    duration: 1000,
+    transcript: "transcript.md",
+  };
+  item.surface.document.recordings.push(saved);
+  const open = (
+    item.audio as unknown as { openTranscript(recording: typeof saved): void }
+  ).openTranscript.bind(item.audio);
+  open(saved);
+  expect(item.app.workspace.openLinkText).toHaveBeenCalledExactlyOnceWith(
+    "transcript.md",
+    "test.notebook.md",
+    true,
+  );
+  item.surface.document.recordings.length = 0;
+  open(saved);
+  item.surface.document.recordings.push(saved);
+  item.binding.dispose();
+  open(saved);
+  expect(item.app.workspace.openLinkText).toHaveBeenCalledOnce();
+});
+
+it("expires retained transcript-open jobs", () => {
+  const item = setup();
+  const saved = {
+    id: "a1",
+    path: "audio.m4a",
+    start: 1,
+    duration: 1000,
+    transcript: "transcript.md",
+  };
+  item.surface.document.recordings.push(saved);
+  let retained!: AudioTranscriptOpen;
+  item.audio.registerRecording(() => true, {
+    ...recordingHandler(),
+    openTranscript: (job) => {
+      retained = job;
+    },
+  });
+  (item.audio as unknown as { openTranscript(recording: typeof saved): void }).openTranscript(
+    saved,
+  );
+  expect(retained.current).toBe(false);
+  retained.open();
+  expect(item.app.workspace.openLinkText).not.toHaveBeenCalled();
 });
