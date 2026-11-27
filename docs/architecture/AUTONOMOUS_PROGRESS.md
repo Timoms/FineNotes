@@ -460,12 +460,16 @@ passed 31 tests; typecheck, changed-file lint, review lint and an isolated
 build passed. The updated actions have not been checked in the Development UI.
 Re-run full gates after this batch.
 
-Dropped-file selection and unsupported-file messages now run in the import
+Commit `422b806` moves dropped-file selection and unsupported-file messages into the import
 plugin. The host retains format checks, revalidates selected indices and rejects
 unsupported files before reading. Guarded selection stops when the plugin is
 disabled. Six focused suites passed 154 tests; typecheck, changed-file lint,
 review lint and an isolated build passed. The updated drop UI has not been
-checked in Development. Re-run full gates after this batch.
+checked in Development. At `422b806`, the full suite passed 6,099 tests with
+9 skipped; coverage thresholds passed (93.8% statements, 87.8% branches, 94.1%
+functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
+notebook compatibility within the suite, diff checks and an isolated build
+passed.
 
 ## Pending acceptance
 
@@ -485,9 +489,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit remaining initial picker decisions and format parity, including
-staged-write rollback, then migrate remaining orchestration through scoped SDK
-jobs before M8.5 acceptance. Preserve picker gesture timing, cancellation,
+Next: migrate system file picker selection through the import plugin while
+preserving its silent filtering and user-gesture timing; then audit format parity
+and staged-write rollback before M8.5 acceptance. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
