@@ -509,11 +509,14 @@ focused suites passed 16 tests; typecheck, changed-file lint, review lint and
 an isolated build passed. This progress UI has not been checked in Development.
 Re-run full gates after this batch.
 
-The PDF export plugin now sequences opening a completed export. The host allows
+Commit `e0c4436` moves completed-export opening into the PDF export plugin. The host allows
 only that dialog's saved PDF to open, once after closing, and expires retained
 actions. Four focused suites passed 17 tests; typecheck, changed-file lint,
 review lint and an isolated build passed. The result action has not been checked
-in the Development UI. Re-run full gates after this batch.
+in the Development UI. At `e0c4436`, the full suite passed 6,105 tests with
+9 skipped; coverage thresholds passed (93.8% statements, 87.8% branches,
+94.11% functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
+notebook compatibility within the suite, diff checks and an isolated build passed.
 
 ## Pending acceptance
 
@@ -533,8 +536,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit PDF export progress, cancellation and remaining result/share
-workflow decisions for migration through the view-scoped SDK, preserving output
+Next: move PDF selection summary and range formatting decisions through the
+view-scoped SDK, then audit remaining result/share workflows, preserving output
 parity and partial-file rollback. Then audit remaining archive/package conversion
 decisions and import formats for M8.5 acceptance. Exercise real import outputs in Development when its window
 is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
