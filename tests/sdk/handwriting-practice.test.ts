@@ -5,6 +5,14 @@ import { handwritingProvider } from "../../src/plugin-host/handwriting";
 import { handwritingPlugin } from "../../src/plugins/handwriting";
 import type { HandwritingService, PluginDefinition } from "../../src/sdk";
 
+const readingPorts = {
+  enabled: () => true,
+  revision: () => 1,
+  page: () => null,
+  model: async () => ({ name: "test", layers: 1, hidden: 1, lmContexts: 0, simd: false }),
+  readingDialog: () => ({ current: true, status() {}, show() {}, dispose() {} }),
+};
+
 describe("handwriting practice plugin", () => {
   it("chooses the least used set and withdraws both commands on disable", async () => {
     const create = vi.fn(async (_set: number) => {});
@@ -15,6 +23,7 @@ describe("handwriting practice plugin", () => {
       services: {
         commands: commands.provider,
         handwriting: handwritingProvider({
+          ...readingPorts,
           practice: () => ({ setCount: 3, writtenSets: [1, 1, 2, null] }),
           createPractice: create,
           createSymbolPractice: symbols,
@@ -56,6 +65,7 @@ describe("handwriting practice plugin", () => {
       definitions: [definition],
       services: {
         handwriting: handwritingProvider({
+          ...readingPorts,
           practice: () => ({ setCount: 2, writtenSets: [1] }),
           createPractice: create,
           createSymbolPractice: async () => {},

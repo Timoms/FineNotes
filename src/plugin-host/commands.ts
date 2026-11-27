@@ -28,6 +28,7 @@ import type { PluginSession } from "./host";
 export const RESERVED_COMMAND_ALIASES: Readonly<Record<string, ContributionId>> = {
   "write-handwriting-practice": "handwriting/practice",
   "write-handwriting-symbol-practice": "handwriting/symbol-practice",
+  "read-handwriting-on-device": "handwriting/read-page",
   "search-notebook": "search/open",
   "scan-document": "images/scan",
   "view-changelog": "changelog/show",

@@ -692,6 +692,17 @@ describe("notebook commands", () => {
     await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   });
 
+  it("keeps the on-device reading command scoped to enabled notebook views", async () => {
+    await load();
+    expect(offered("read-handwriting-on-device")).toBe(false);
+    const view = inkView({ currentPageInk: () => null, searchRevision: () => 0 });
+    view.pluginView = plugin.openPluginView(view);
+    app.workspace.active = view;
+    expect(offered("read-handwriting-on-device")).toBe(true);
+    plugin.settings.handwritingOnDevice = false;
+    expect(offered("read-handwriting-on-device")).toBe(false);
+  });
+
   it("keeps the page-link command and invokes the plugin for the active notebook", async () => {
     await load();
     expect(offered("copy-page-link")).toBe(false);

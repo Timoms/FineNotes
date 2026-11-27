@@ -161,6 +161,7 @@ import { StartupLog } from "./view/startup-log";
 import { DeviceTranscriber } from "./view/device-transcriber";
 import { ModelRegistry } from "./view/model-downloads";
 import { HandwritingReader } from "./view/handwriting";
+import { HwrReadingModal } from "./view/hwr-reader";
 import { ReadingGuard } from "./recognition/reading-guard";
 import {
   HandwritingLearner,
@@ -679,6 +680,28 @@ export default class GoodObsidianPlugin extends Plugin {
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
         handwriting: handwritingProvider({
+          enabled: () => this.settings.handwritingOnDevice !== false,
+          revision: (view) => this.pluginViews.get(view)?.searchRevision() ?? null,
+          page: (view) => {
+            const page = requireView(view).currentPageInk();
+            return (
+              page && {
+                number: page.number,
+                read: () => this.handwriting.readPage(page.page.strokes),
+              }
+            );
+          },
+          model: () => this.handwriting.model(),
+          readingDialog: (_view, number, closed) => {
+            const modal = new HwrReadingModal(this.app, number, closed);
+            modal.open();
+            return {
+              current: true,
+              status: (text) => modal.status(text),
+              show: (model, reading, elapsed) => modal.show(model, reading, elapsed),
+              dispose: () => modal.close(),
+            };
+          },
           practice: () => ({
             setCount: PRACTICE_SETS.length,
             writtenSets: practiceFiles(this.learningHost()).map((file) => practiceSetOf(file.name)),
@@ -1127,12 +1150,6 @@ export default class GoodObsidianPlugin extends Plugin {
     });
     this.notebookCommand("show-keyboard-shortcuts", "Show keyboard shortcuts", (view) =>
       view.toggleShortcuts(),
-    );
-    this.notebookCommand(
-      "read-handwriting-on-device",
-      "Show this page read on this device",
-      (view) => this.readOnDevice(view),
-      () => this.settings.handwritingOnDevice !== false,
     );
     this.notebookCommand("fit-reset-view", "Fit the page and go to the top", (view) =>
       view.resetView(),
@@ -1861,13 +1878,6 @@ export default class GoodObsidianPlugin extends Plugin {
     await this.saveSettings();
     for (const view of this.openNotebooks()) view.setDebug(enabled);
     if (announce) new Notice(`FineNotes: input debug overlay ${enabled ? "shown" : "hidden"}.`);
-  }
-
-  /** Read the page in view on this device and show what it says, line by line. */
-  /** Read the page in view on this device, and show what it says. */
-  async readOnDevice(view: InkView): Promise<void> {
-    const { showPageReading } = await import("./view/hwr-reader");
-    await showPageReading(this.app, this.handwriting, view);
   }
 
   /** Pressure-sensitive pens, on or off, in every open notebook (the setting). */

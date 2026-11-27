@@ -7,12 +7,47 @@ export function handwritingPlugin(): PluginDefinition {
       name: "Handwriting",
       version: "1.0.0",
       api: "^0.1.0",
-      capabilities: ["commands", "handwriting"],
+      capabilities: ["commands", "handwriting", "ui"],
     },
     create: () => ({
       activate(context) {
         const handwriting = context.service("handwriting");
         const commands = context.service("commands");
+        commands.register({
+          id: "handwriting/read-page",
+          legacyObsidianId: "read-handwriting-on-device",
+          label: "Show this page read on this device",
+          available: (view) => view !== null && handwriting.enabled(),
+          run: async (view) => {
+            if (!view) return;
+            const page = handwriting.page(view);
+            if (!page) {
+              context.service("ui").notice("FineNotes: no page to read.");
+              return;
+            }
+            const dialog = handwriting.readingDialog(view, page.pageNumber);
+            try {
+              dialog.status("Loading the model…");
+              const model = await page.model();
+              if (!page.current) {
+                dialog.dispose();
+                return;
+              }
+              if (!dialog.current) return;
+              dialog.status(`Reading page ${page.pageNumber}…`);
+              const started = performance.now();
+              const reading = await page.read();
+              if (page.current && dialog.current)
+                dialog.show(model, reading, performance.now() - started);
+            } catch (error) {
+              if (!page.current) dialog.dispose();
+              else if (dialog.current)
+                dialog.status(
+                  `Could not read the page: ${error instanceof Error ? error.message : String(error)}`,
+                );
+            }
+          },
+        });
         commands.register({
           id: "handwriting/practice",
           legacyObsidianId: "write-handwriting-practice",

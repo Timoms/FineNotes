@@ -5,37 +5,8 @@
  */
 
 import { type App, Modal, Notice, Setting } from "obsidian";
-import type { HwrModelInfo } from "../recognition/hwr/protocol";
-import type { PageReading } from "../recognition/hwr/recognizer";
-import { errorMessage } from "../util/errors";
-import type { HandwritingReader } from "./handwriting";
-import type { InkView } from "./ink-view";
+import type { HandwritingModel, HandwritingReading } from "../sdk";
 import { writeSystemText } from "./system-clipboard";
-
-/** Read the page in view and show what it says. */
-export async function showPageReading(
-  app: App,
-  reader: HandwritingReader,
-  view: InkView,
-): Promise<void> {
-  const current = view.currentPageInk();
-  if (!current) {
-    new Notice("FineNotes: no page to read.");
-    return;
-  }
-  const modal = new HwrReadingModal(app, current.number);
-  modal.open();
-  try {
-    modal.status("Loading the model…");
-    const info = await reader.model();
-    modal.status(`Reading page ${current.number}…`);
-    const started = performance.now();
-    const reading = await reader.readPage(current.page.strokes);
-    modal.show(info, reading, performance.now() - started);
-  } catch (error) {
-    modal.status(`Could not read the page: ${errorMessage(error)}`);
-  }
-}
 
 /**
  * A model's name as people know it: the bundled model's file still carries
@@ -47,10 +18,14 @@ export function modelLabel(name: string): string {
 }
 
 /** The page's lines as read, with the letters as written where the LM changed them. */
-class HwrReadingModal extends Modal {
+export class HwrReadingModal extends Modal {
   private readonly statusEl: HTMLElement;
 
-  constructor(app: App, pageNumber: number) {
+  constructor(
+    app: App,
+    pageNumber: number,
+    private readonly closed: () => void,
+  ) {
     super(app);
     this.titleEl.setText(`Page ${pageNumber}, read on this device`);
     this.modalEl.addClass("finenotes-x-dialog", "finenotes-x-hwr");
@@ -69,7 +44,7 @@ class HwrReadingModal extends Modal {
     this.statusEl.setText(text);
   }
 
-  show(info: HwrModelInfo, reading: PageReading, totalMs: number): void {
+  show(info: HandwritingModel, reading: HandwritingReading, totalMs: number): void {
     const network = reading.lines.reduce((ms, l) => ms + l.timings.network, 0);
     const decode = reading.lines.reduce((ms, l) => ms + l.timings.greedy + l.timings.beam, 0);
     const frames = reading.lines.reduce((n, l) => n + l.frames, 0);
@@ -112,5 +87,6 @@ class HwrReadingModal extends Modal {
 
   override onClose(): void {
     this.contentEl.empty();
+    this.closed();
   }
 }

@@ -1056,3 +1056,20 @@ word-check and correction workflows and their settings/UI integration through
 typed SDK operations. Preserve model downloads, cancellation, document revision
 checks and the existing training and transcript behavior. Verify the completed
 workflow in the Development vault and run all milestone gates.
+
+### M8.2 handwriting — on-device page-read batch
+
+The `handwriting` plugin now owns the `read-handwriting-on-device` command,
+model-loading status, reading, result display and error flow. The typed SDK
+returns detached model and line summaries; the host retains the shared worker,
+model selection, input filtering and Obsidian dialog. A document-generation and
+revision bound session rejects results after edits, and a closed dialog or
+stopped plugin cannot receive a result. The dialog is disposed on document
+replacement or plugin shutdown. The existing command ID, disabled setting,
+copy button and model timings are preserved.
+
+The focused reading, practice, command and learning suites passed 116 tests;
+typecheck, changed-file lint and diff checks passed. M8.2 remains open: the
+training command and AI/settings controls, scheduled page reading, word checking,
+correction and remaining semantic workflows still use their host paths. Their
+SDK migration, full milestone gates and desktop/device checks remain required.
