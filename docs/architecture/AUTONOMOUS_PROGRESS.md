@@ -971,6 +971,10 @@ the normal unload. In-memory regression tests cover rejoined stroke undo/redo,
 replacement bindings and documents, and unload ordering; no live notebook was
 modified. Five focused suites passed 271 tests; typecheck, changed-file lint,
 review lint, formatting, diff checks and an isolated production build passed.
+At commit `81b6dd8`, the full suite passed 6,251 tests with 9 skipped; coverage
+passed (93.74% statements, 87.81% branches, 93.92% functions, 95.56% lines).
+Full lint, review lint, formatting, notebook compatibility within the suite and
+diff checks passed.
 Document replacement while a stroke is in progress still needs investigation:
 the original-document guard prevents finishing it into the replacement, but the
 surface replacement path must also prevent a stale gesture from continuing there.
