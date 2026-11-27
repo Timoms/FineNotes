@@ -370,11 +370,12 @@ export class ImportNotebookModal extends Modal {
                   });
                 }
               },
-              convertNotebook: async (save) => {
+              convertNotebook: async (selectSingle, save) => {
                 if (!current() || pdf || phase !== "ready")
                   throw new Error("The import file is unavailable.");
                 phase = "converting";
                 const one = await importNotebooks(bytes, picked.name, {
+                  selectSingle,
                   measurePdf: (pdf) => measurePdfPages(ownBuffer(pdf)),
                   rasterizePdf: (pdf) => rasterizePdfFirstPage(pdf),
                   onResult: async (result) => {

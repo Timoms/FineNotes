@@ -61,6 +61,14 @@ describe("importNotebooks", () => {
     expect(result.results[0].title).toBe("Chemistry 101");
   });
 
+  it("rejects a format selection that does not match the file", async () => {
+    const batch = await importNotebooks(xopp([{}], "Test"), "Test.xopp", {
+      selectSingle: () => "saber",
+    });
+    expect(batch.results).toEqual([]);
+    expect(batch.failures[0].reason).toContain("Invalid import format selection");
+  });
+
   it("opens a backup zip: packed files and unzipped package folders, in name order", async () => {
     const inner = zipSync({ "Inner.goodnotes": goodnotes("Inner") }, { level: 0 });
     const unzippedNote: Record<string, Uint8Array> = {};

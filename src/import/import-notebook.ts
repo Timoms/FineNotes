@@ -26,6 +26,7 @@
  */
 
 import { unzipSync } from "fflate";
+import type { SelectSingleNotebookFormat, SingleNotebookFormat } from "../sdk";
 import { isFreenotes, readFreenotes } from "./freenotes";
 import { isGoodnotes, readGoodnotes } from "./goodnotes";
 import { plural, type ImportResult } from "./import-types";
@@ -86,6 +87,7 @@ const NOT_A_NOTEBOOK = "It is not a notebook FineNotes can import.";
 
 /** A converter for a file read whole: whether it is one, and how to read it. */
 interface SingleFile {
+  id: SingleNotebookFormat;
   is: (bytes: Uint8Array) => boolean;
   read: (bytes: Uint8Array, title: string) => ImportResult;
 }
@@ -96,11 +98,11 @@ interface SingleFile {
  * also saves a zip, which only it recognises, so it goes before the zips.
  */
 const SINGLE_FILES: readonly SingleFile[] = [
-  { is: isNoteful, read: readNoteful },
-  { is: isXournal, read: readXournal },
-  { is: isSupernote, read: readSupernote },
-  { is: isRemarkableLines, read: readRemarkableLines },
-  { is: isSaber, read: (bytes, title) => readSaber(bytes, title) },
+  { id: "noteful", is: isNoteful, read: readNoteful },
+  { id: "xournal", is: isXournal, read: readXournal },
+  { id: "supernote", is: isSupernote, read: readSupernote },
+  { id: "remarkable", is: isRemarkableLines, read: readRemarkableLines },
+  { id: "saber", is: isSaber, read: (bytes, title) => readSaber(bytes, title) },
 ];
 
 /** A sniffing test that throws is a "no". */
@@ -128,6 +130,8 @@ export interface ImportBatch {
 }
 
 export interface ImportOptions {
+  /** Choose the first matching single-file format without receiving its bytes. */
+  selectSingle?: SelectSingleNotebookFormat;
   /**
    * The page sizes of a PDF (pdf.js, in the plugin). Without it, or when it
    * fails, a Notability note's PDF pages are taken for Letter.
@@ -186,7 +190,27 @@ async function fromBytes(
   options: ImportOptions,
 ): Promise<void> {
   if (options.cancelled?.()) return;
-  const single = SINGLE_FILES.find((format) => safely(() => format.is(bytes)));
+  const tested = new Map<SingleNotebookFormat, boolean>();
+  const matches = (id: SingleNotebookFormat): boolean => {
+    if (!tested.has(id)) {
+      const candidate = SINGLE_FILES.find((format) => format.id === id);
+      tested.set(id, !!candidate && safely(() => candidate.is(bytes)));
+    }
+    return tested.get(id) === true;
+  };
+  let single: SingleFile | undefined;
+  try {
+    const chosen = options.selectSingle
+      ? options.selectSingle(matches)
+      : (SINGLE_FILES.find((format) => matches(format.id))?.id ?? null);
+    if (chosen !== null) {
+      single = SINGLE_FILES.find((format) => format.id === chosen);
+      if (!single || !matches(chosen)) throw new Error("Invalid import format selection");
+    }
+  } catch (error) {
+    batch.failures.push({ name: fileName, reason: `It could not be read (${errorText(error)}).` });
+    return;
+  }
   if (single) {
     let result: ImportResult;
     try {

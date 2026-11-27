@@ -88,7 +88,7 @@ it("saves converted notebooks in the order supplied by the converter", async () 
       pdf: false,
       convertPdf: async () => 0,
       savePdf: async () => {},
-      convertNotebook: async (save) => {
+      convertNotebook: async (_select, save) => {
         await save({
           save: async () => {
             saved.push(1);
@@ -104,4 +104,27 @@ it("saves converted notebooks in the order supplied by the converter", async () 
     failure: vi.fn(),
   });
   expect(saved).toEqual([1, 2]);
+});
+
+it("checks single-file formats in the existing precedence order", async () => {
+  const checked: string[] = [];
+  const { runNotebookImport } = await import("../../src/plugins/notebook-import");
+  await runNotebookImport({
+    current: true,
+    count: 1,
+    read: async () => ({
+      pdf: false,
+      convertPdf: async () => 0,
+      savePdf: async () => {},
+      convertNotebook: async (select) => {
+        const chosen = select((format) => {
+          checked.push(format);
+          return format === "supernote";
+        });
+        expect(chosen).toBe("supernote");
+      },
+    }),
+    failure: vi.fn(),
+  });
+  expect(checked).toEqual(["noteful", "xournal", "supernote"]);
 });

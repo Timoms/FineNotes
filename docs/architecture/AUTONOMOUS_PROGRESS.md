@@ -211,6 +211,13 @@ created test notebook is `UI Test/FineNotes Disposable Import/` in Development.
 The fixture remains at `/private/tmp/finenotes-import-ui.jQJk8Ec1/`.
 Other formats, PDF output and mobile behavior were not verified in the UI.
 
+The built-in import plugin now chooses the single-file format sniff order using
+host-provided predicates; bytes stay in the host and invalid selections are
+rejected. The original Noteful, Xournal, Supernote, reMarkable and Saber order
+is preserved. Six focused suites passed 135 tests; typecheck, changed-file lint
+and review lint passed. Archive sniffing and nested-backup traversal remain in
+the host.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -229,12 +236,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.5 by auditing `src/view/import-notebook-modal.ts` and
-`src/import/import-notebook.ts` for remaining host-owned import decisions,
-including nested archives, PDF ranges, warnings, staged-write rollback and
-cancellation. Move feature orchestration through bounded SDK jobs while
-keeping parsers and vault storage host-owned. Test all supported formats and
-lifecycle boundaries, then run milestone quality gates.
+Next: continue M8.5 by migrating archive sniff precedence and nested-backup
+traversal from `src/import/import-notebook.ts` to the built-in import plugin
+through bounded SDK jobs. Keep decompression, format parsers and vault writes
+host-owned; preserve sniff order, progressive delivery, rollback and
+cancellation. Test supported formats and lifecycle boundaries, then rerun
+milestone quality gates. Audit PDF page-range behavior and warnings separately.
 Continue the M8.4 orchestration audit, keeping media engines and storage in
 the host and preserving original-document guards and in-flight results.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

@@ -1,5 +1,11 @@
 import type { Disposable } from "./types";
 
+/** Single-file formats, identified by host-owned byte inspection. */
+export type SingleNotebookFormat = "noteful" | "xournal" | "supernote" | "remarkable" | "saber";
+export type SelectSingleNotebookFormat = (
+  matches: (format: SingleNotebookFormat) => boolean,
+) => SingleNotebookFormat | null;
+
 /** One converted notebook, with host-owned content and storage. */
 export interface NotebookImportResult {
   save(): Promise<void>;
@@ -10,7 +16,10 @@ export interface NotebookImportFile {
   readonly pdf: boolean;
   convertPdf(): Promise<number>;
   savePdf(index: number): Promise<void>;
-  convertNotebook(save: (result: NotebookImportResult) => Promise<void>): Promise<void>;
+  convertNotebook(
+    select: SelectSingleNotebookFormat,
+    save: (result: NotebookImportResult) => Promise<void>,
+  ): Promise<void>;
 }
 
 /** A single import dialog's ordered, cancellable batch. */

@@ -1,4 +1,12 @@
-import type { NotebookImportJob, PluginDefinition } from "../../sdk";
+import type { NotebookImportJob, PluginDefinition, SingleNotebookFormat } from "../../sdk";
+
+const SINGLE_FORMATS: readonly SingleNotebookFormat[] = [
+  "noteful",
+  "xournal",
+  "supernote",
+  "remarkable",
+  "saber",
+];
 
 export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   for (let index = 0; index < job.count && job.current; index++) {
@@ -11,9 +19,12 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
           await file.savePdf(page);
         }
       } else {
-        await file.convertNotebook(async (result) => {
-          if (job.current) await result.save();
-        });
+        await file.convertNotebook(
+          (matches) => SINGLE_FORMATS.find(matches) ?? null,
+          async (result) => {
+            if (job.current) await result.save();
+          },
+        );
       }
     } catch (error) {
       job.failure(index, error);
