@@ -195,13 +195,21 @@ repeated PDF saves. Six focused suites passed 132 tests; typecheck, changed-file
 lint, review lint and an isolated build passed. Import acceptance and a
 complete lifecycle and format parity audit remain open.
 
-The import parser now checks cancellation before single-file conversion and
+Commit `8516571` makes the import parser check cancellation before single-file conversion and
 before delivery after asynchronous PDF picture rendering. Focused import and
 SDK suites passed 84 tests. The full suite passed 6,050 tests with 9 skipped;
 coverage thresholds passed (93.86% statements, 87.89% branches, 94.24%
 functions, 95.58% lines). Typecheck, lint, review lint, formatting, diff checks
 and an isolated production build passed. One outdated bundled-plugin catalogue
 expectation found in the first full run was updated and the suite rerun.
+
+The verified build was deployed and reloaded in the Development vault after
+checking its canonical destination and matching its SHA-256 with the isolated
+build. In the Development window, a disposable Xournal fixture was imported;
+the dialog reported one page and the opened notebook displayed its ink. The
+created test notebook is `UI Test/FineNotes Disposable Import/` in Development.
+The fixture remains at `/private/tmp/finenotes-import-ui.jQJk8Ec1/`.
+Other formats, PDF output and mobile behavior were not verified in the UI.
 
 ## Pending acceptance
 
