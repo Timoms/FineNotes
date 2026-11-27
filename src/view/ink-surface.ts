@@ -12,6 +12,7 @@ import type {
   SelectionMoveJob,
   SelectionTapJob,
   SelectionCollectJob,
+  SelectionEditJob,
   SelectionItemKind,
   RulerPointerContext,
   RulerPointerRoute,
@@ -699,6 +700,7 @@ export interface InkSurfaceCallbacks {
   selectionMove: (job: SelectionMoveJob) => void;
   selectionTap: (job: SelectionTapJob) => void;
   selectionCollect: (job: SelectionCollectJob) => void;
+  selectionEdit: (job: SelectionEditJob) => void;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
   rulerFinish: (job: RulerFinishJob) => void;
@@ -9780,7 +9782,42 @@ export class InkSurface {
   /** Delete everything selected, as one undo step. */
   private deleteSelection(): void {
     if (this.callbacks.isLocked?.()) return;
-    if (this.removeSelection("Delete selection")) this.selectionTakenAway();
+    this.routeSelectionEdit("delete");
+  }
+
+  private routeSelectionEdit(action: SelectionEditJob["action"]): void {
+    const document = this.doc;
+    let active = true;
+    let copied = false;
+    let removed = false;
+    let taken = false;
+    const current = () => active && this.doc === document;
+    const job: SelectionEditJob = {
+      get current() {
+        return current();
+      },
+      action,
+      copy: () => {
+        if (!current() || action !== "cut" || copied) return false;
+        copied = this.copySelection();
+        return copied;
+      },
+      remove: () => {
+        if (!current() || removed || (action === "cut" && !copied)) return false;
+        removed = this.removeSelection(action === "cut" ? "Cut" : "Delete selection");
+        return removed;
+      },
+      taken: () => {
+        if (!current() || !removed || taken) return;
+        taken = true;
+        this.selectionTakenAway();
+      },
+    };
+    try {
+      this.callbacks.selectionEdit(job);
+    } finally {
+      active = false;
+    }
   }
 
   /**
@@ -9855,11 +9892,12 @@ export class InkSurface {
 
   /** Copy the selection, then take it off the page — one undo step, which puts it back. */
   private cutSelection(): void {
-    if (this.callbacks.isLocked?.() || !this.copySelection()) return;
+    if (this.callbacks.isLocked?.()) return;
     if (this.liveSelection()) {
-      if (this.removeSelection("Cut")) this.selectionTakenAway();
+      this.routeSelectionEdit("cut");
       return;
     }
+    if (!this.copySelection()) return;
     const sel = this.liveImageSelection();
     if (!sel) return;
     const page = this.doc.pages.find((candidate) => candidate.images.includes(sel.image));

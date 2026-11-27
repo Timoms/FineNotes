@@ -4387,6 +4387,10 @@ export class InkView extends TextFileView {
           const binding = this.selectionGesture;
           if (binding?.current()) binding.handler.collect(job);
         },
+        selectionEdit: (job) => {
+          const binding = this.selectionGesture;
+          if (binding?.current()) binding.handler.edit(job);
+        },
         rulerPointer: (context) => {
           const binding = this.rulerPointer;
           return binding?.current() ? binding.handler.start(context) : "free";

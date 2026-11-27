@@ -1070,6 +1070,15 @@ export interface SelectionCollectJob {
   finish(): void;
 }
 
+/** Cut or delete the current group without exposing notebook elements. */
+export interface SelectionEditJob {
+  readonly current: boolean;
+  readonly action: "cut" | "delete";
+  copy(): boolean;
+  remove(): boolean;
+  taken(): void;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
@@ -1077,6 +1086,7 @@ export interface SelectionGestureHandler {
   move(job: SelectionMoveJob): void;
   tap(job: SelectionTapJob): void;
   collect(job: SelectionCollectJob): void;
+  edit(job: SelectionEditJob): void;
 }
 
 export interface SelectionService {

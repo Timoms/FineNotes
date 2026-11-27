@@ -9,6 +9,7 @@ import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import {
   finishSelection,
   collectSelection,
+  editSelection,
   moveSelection,
   selectionPlugin,
   startSelection,
@@ -25,10 +26,42 @@ import type {
   SelectionMoveJob,
   SelectionTapJob,
   SelectionCollectJob,
+  SelectionEditJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it("copies before a cut and stops if copying fails or the view expires", () => {
+  const calls: string[] = [];
+  let active = true;
+  let copyResult = true;
+  const job: SelectionEditJob = {
+    get current() {
+      return active;
+    },
+    action: "cut",
+    copy: () => {
+      calls.push("copy");
+      return copyResult;
+    },
+    remove: () => {
+      calls.push("remove");
+      return true;
+    },
+    taken: () => calls.push("taken"),
+  };
+  editSelection(job);
+  expect(calls).toEqual(["copy", "remove", "taken"]);
+  calls.length = 0;
+  copyResult = false;
+  editSelection(job);
+  expect(calls).toEqual(["copy"]);
+  active = false;
+  calls.length = 0;
+  editSelection(job);
+  expect(calls).toEqual([]);
+});
 
 it("collects only enabled selection kinds and stops when the view expires", () => {
   let active = true;
@@ -197,6 +230,7 @@ describe("production selection plugin", () => {
     let moveHandler!: (job: SelectionMoveJob) => void;
     let tapHandler!: (job: SelectionTapJob) => void;
     let collectHandler!: (job: SelectionCollectJob) => void;
+    let editHandler!: (job: SelectionEditJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -216,6 +250,7 @@ describe("production selection plugin", () => {
             moveHandler = handler.move;
             tapHandler = handler.tap;
             collectHandler = handler.collect;
+            editHandler = handler.edit;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -257,6 +292,21 @@ describe("production selection plugin", () => {
     const oldMove = moveHandler;
     const oldTap = tapHandler;
     const oldCollect = collectHandler;
+    const oldEdit = editHandler;
+    const copied = vi.fn(() => true);
+    const removed = vi.fn(() => true);
+    const taken = vi.fn();
+    const editJob: SelectionEditJob = {
+      current: true,
+      action: "cut",
+      copy: copied,
+      remove: removed,
+      taken,
+    };
+    oldEdit(editJob);
+    expect(copied).toHaveBeenCalledOnce();
+    expect(removed).toHaveBeenCalledOnce();
+    expect(taken).toHaveBeenCalledOnce();
     const collected = vi.fn();
     const collectJob: SelectionCollectJob = {
       current: true,
@@ -380,6 +430,10 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    oldEdit(editJob);
+    expect(copied).toHaveBeenCalledOnce();
+    expect(removed).toHaveBeenCalledOnce();
+    expect(taken).toHaveBeenCalledOnce();
     collectHandler(collectJob);
     expect(collected).toHaveBeenCalledTimes(2);
     tapHandler(tapJob);

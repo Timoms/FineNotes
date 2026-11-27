@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M9 ruler gestures
+## Current batch: M9 selection editing
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -740,6 +740,13 @@ At `606f31a`, the full suite passed 6,192 tests with 9 skipped; coverage passed
 lint, review lint, formatting, notebook compatibility within the suite and diff
 checks passed. An earlier run overlapped source edits and is not counted.
 
+The group selection edit batch routes cut and delete ordering through the
+selection plugin. The host retains lock checks, clipboard data, one-step history
+and notebook mutation; failed copies do not remove content and scoped jobs expire
+on return. Six focused suites passed 292 tests, including real undo/redo, locked
+notes and stale callbacks. Typecheck, changed-file lint, review lint and an
+isolated production build passed. Development UI remains unverified.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -758,8 +765,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit remaining ruler accessory workflows and migrate remaining selection editing
-decisions and shape recognition. Preserve calibrated geometry and prevent
+Next: migrate remaining selection copy, paste and transform decisions where
+they belong to the selection tool, preserving shared image clipboard behavior.
+Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;

@@ -1015,7 +1015,7 @@ microphone request; the host owns and flushes the recorder. Stop and discard
 are sequenced by the plugin, with a host fallback that saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
-The draft `selection` capability binds lasso pointer-event jobs to a view;
+The draft `selection` capability binds lasso pointer-event and group cut/delete jobs to a view;
 the plugin sequences them, including move previews, and selects the starting
 mode, completed lasso outcome, tap hit order and enabled category collection
 while the host owns selection geometry and bounded editing actions.

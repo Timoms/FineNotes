@@ -35,6 +35,7 @@ import {
 import {
   finishSelection,
   collectSelection,
+  editSelection,
   moveSelection,
   selectionGesture,
   startSelection,
@@ -48,6 +49,7 @@ import type {
   SelectionMoveJob,
   SelectionTapJob,
   SelectionCollectJob,
+  SelectionEditJob,
   ShapePresetJob,
   RulerMoveJob,
   RulerFinishJob,
@@ -81,6 +83,99 @@ function run<T = unknown>(surface: State, method: string, ...args: unknown[]): T
 afterEach(() => {
   clearStoredSmartClip();
   vi.unstubAllGlobals();
+});
+
+describe("plugin selection editing", () => {
+  it.each(["delete", "cut"] as const)("sequences %s once and expires its operations", (action) => {
+    const calls: string[] = [];
+    let retained!: SelectionEditJob;
+    const doc = {};
+    const surface = surfaceWith({
+      doc,
+      callbacks: {
+        selectionEdit: (job: SelectionEditJob) => {
+          retained = job;
+          editSelection(job);
+        },
+      },
+      copySelection: () => {
+        calls.push("copy");
+        return true;
+      },
+      removeSelection: (label: string) => {
+        calls.push(label);
+        return true;
+      },
+      selectionTakenAway: () => calls.push("taken"),
+    });
+    run(surface, "routeSelectionEdit", action);
+    expect(calls).toEqual(
+      action === "cut" ? ["copy", "Cut", "taken"] : ["Delete selection", "taken"],
+    );
+    expect(retained.current).toBe(false);
+    expect(retained.copy()).toBe(false);
+    expect(retained.remove()).toBe(false);
+    retained.taken();
+    expect(calls).toHaveLength(action === "cut" ? 3 : 2);
+  });
+
+  it.each(["delete", "cut"] as const)(
+    "undoes and redoes a real %s as one history step",
+    (action) => {
+      const selected = line("s1", 0, 20, 10);
+      const other = line("s2", 0, 20, 30);
+      const doc = documentOf(page("p1", [selected, other]));
+      const history = new History();
+      const selection = {
+        pageId: "p1",
+        strokes: [selected],
+        images: [],
+        textBoxes: [],
+        tables: [],
+        graphs: [],
+      };
+      const surface = surfaceWith({
+        doc,
+        history,
+        callbacks: { selectionEdit: editSelection },
+        liveSelection: () => selection,
+        boxForPage: () => null,
+        groupBounds: () => null,
+        clearSelection: vi.fn(),
+        copySelection: () => true,
+        selectionTakenAway: vi.fn(),
+        strokeIndex: { refreshPages: vi.fn() },
+        renderDry: vi.fn(),
+        syncTextBoxes: vi.fn(),
+        changed: vi.fn(),
+      });
+      run(surface, "routeSelectionEdit", action);
+      expect(doc.pages[0].strokes).toEqual([other]);
+      history.undo(doc);
+      expect(doc.pages[0].strokes).toEqual([selected, other]);
+      history.redo(doc);
+      expect(doc.pages[0].strokes).toEqual([other]);
+    },
+  );
+
+  it("does not send a locked delete to the plugin", () => {
+    const selectionEdit = vi.fn();
+    const surface = surfaceWith({ callbacks: { isLocked: () => true, selectionEdit } });
+    run(surface, "deleteSelection");
+    expect(selectionEdit).not.toHaveBeenCalled();
+  });
+
+  it("does not remove selection when a cut could not be copied", () => {
+    const removeSelection = vi.fn();
+    const surface = surfaceWith({
+      doc: {},
+      callbacks: { selectionEdit: editSelection },
+      copySelection: () => false,
+      removeSelection,
+    });
+    run(surface, "routeSelectionEdit", "cut");
+    expect(removeSelection).not.toHaveBeenCalled();
+  });
 });
 
 describe("plugin eraser routing", () => {

@@ -3,6 +3,7 @@ import type {
   Disposable,
   SelectionFinishJob,
   SelectionCollectJob,
+  SelectionEditJob,
   SelectionGestureHandler,
   SelectionGestureJob,
   SelectionStartContext,
@@ -52,6 +53,7 @@ export function selectionProvider(
         const move = session.guard((job: SelectionMoveJob) => handler.move(job));
         const tap = session.guard((job: SelectionTapJob) => handler.tap(job));
         const collect = session.guard((job: SelectionCollectJob) => handler.collect(job));
+        const edit = session.guard((job: SelectionEditJob) => handler.edit(job));
         return view.resources.add(
           ports.registerGesture(view.id, () => session.isCurrent(view), {
             gesture: (job) => {
@@ -69,6 +71,9 @@ export function selectionProvider(
             },
             collect: (job) => {
               if (session.isCurrent(view)) collect(job);
+            },
+            edit: (job) => {
+              if (session.isCurrent(view)) edit(job);
             },
           }),
         );

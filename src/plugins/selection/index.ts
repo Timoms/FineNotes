@@ -2,6 +2,7 @@ import type {
   PluginDefinition,
   SelectionFinishJob,
   SelectionCollectJob,
+  SelectionEditJob,
   SelectionGestureJob,
   SelectionMode,
   SelectionMoveJob,
@@ -71,6 +72,12 @@ export function collectSelection(job: SelectionCollectJob): void {
   if (job.current) job.finish();
 }
 
+export function editSelection(job: SelectionEditJob): void {
+  if (!job.current) return;
+  if (job.action === "cut" && !job.copy()) return;
+  if (job.current && job.remove() && job.current) job.taken();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -94,6 +101,7 @@ export function selectionPlugin(): PluginDefinition {
             move: moveSelection,
             tap: tapSelection,
             collect: collectSelection,
+            edit: editSelection,
           });
         });
         context.service("ui").toolbar({
