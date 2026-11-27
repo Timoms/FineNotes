@@ -623,14 +623,18 @@ statements, 87.78% branches, 94.05% functions, 95.55% lines). Typecheck, full
 lint, review lint, formatting, notebook compatibility within the suite, diff
 checks and an isolated build passed.
 
-The selection plugin now decides the completed lasso outcome: held press,
+Commit `d358a4f` moves completed lasso outcome decisions into the plugin: held press,
 single or small tap, line-space insertion, protection, Smart Clip, lined
 selection or region selection. The host retains geometry and bounded actions;
 only one outcome may run and retained actions expire. Eight focused suites
 passed 268 tests, including real line insertion, tap points, protection,
 Smart Clip, region selection and stale-view checks; typecheck, changed-file
 lint, review lint and an isolated build passed. Physical pointer and
-Development UI acceptance remain open. Re-run full gates after this batch.
+Development UI acceptance remain open. At `d358a4f`, the full suite passed
+6,146 tests with 9 skipped; coverage thresholds passed (93.77% statements,
+87.79% branches, 94.05% functions, 95.55% lines). Typecheck, full lint, review
+lint, formatting, notebook compatibility within the suite, diff checks and an
+isolated build passed.
 
 ## Pending acceptance
 
