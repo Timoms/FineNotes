@@ -2,7 +2,7 @@
  * Calculator: the toolbar's calculator button and the calculator window
  * (keys, history per notebook, symbolic working, the graph pane).
  *
- * Built on the public SDK and allow-listed pure libraries only. The host's
+ * Built on the public SDK only. The host's
  * `calculator` capability keeps what only FineNotes can do: putting a result
  * on the page (ink or a text box, one undo step), the notebook's graph and its
  * graph window, and Edit graph on a page's graph, which opens this

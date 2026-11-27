@@ -29,7 +29,7 @@
 
 import { setIcon } from "obsidian";
 import { paintGraphGeometry, pointLabel, preparedOf } from "../canvas/graph-painter";
-import type { AngleMode } from "../model/calculator";
+import type { AngleMode } from "../sdk/calculator-engine/calculator";
 import {
   type GraphRange,
   type GraphSpec,

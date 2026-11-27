@@ -27,7 +27,7 @@ export interface CalculatorHistoryEntry {
 /**
  * The `calculator` preference: the calculator's switches, every notebook's
  * history and where its windows were. Shaped as FineNotes has always stored
- * it; `model/calculator-store.ts` (an allow-listed pure library) reads and
+ * it; `sdk/calculator-engine/calculator-store.ts` (a pure SDK module) reads and
  * edits it.
  */
 export interface CalculatorPreference {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type MathBox, layoutWithEnding } from "../../src/model/calc-display";
-import { calculate, deleteLast, parseExpression } from "../../src/model/calculator";
+import { calculate, deleteLast, parseExpression } from "../../src/sdk/calculator-engine/calculator";
 import {
   ACTIVE_BOX,
   CARET,
@@ -27,7 +27,7 @@ import {
   typeInto,
   typeKey,
   withCursor,
-} from "../../src/model/calculator-keys";
+} from "../../src/sdk/calculator-engine/calculator-keys";
 
 const faces = (keys: ReadonlyArray<CalcKey | null>): CalcKey[] =>
   keys.flatMap((k) => (k === null ? [] : k.shift ? [k, k.shift] : [k]));

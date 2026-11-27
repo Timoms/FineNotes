@@ -48,3 +48,49 @@ export type * from "./editors";
 export { PALETTE } from "./colors";
 export { STICKERS, STICKER_CATEGORIES, stickerSvg, stickerFileName } from "./stickers";
 export type { Sticker, StickerCategory, StickerInk } from "./stickers";
+
+export {
+  BASE_LABELS,
+  add,
+  calculate,
+  deleteLast,
+  evaluate,
+  formatValue,
+  isRational,
+  parseExpression,
+  rational,
+  subtract,
+  usesVariable,
+} from "./calculator-engine/calculator";
+export type { AngleMode, CalcNode, CalcValue, NumberBase } from "./calculator-engine/calculator";
+export {
+  KEY_TABS,
+  NUMBER_ROWS,
+  TAB_ROWS,
+  backspace,
+  boxes,
+  fittedFontSize,
+  hintFor,
+  keyEnabled,
+  keyboardKey,
+  moveCursor,
+  moveToBox,
+  nextBox,
+  shownKey,
+  spellAns,
+  typeInto,
+  toEnd,
+  typeKey,
+  withCursor,
+} from "./calculator-engine/calculator-keys";
+export type { CalcAction, CalcKey, Entry, KeyTab } from "./calculator-engine/calculator-keys";
+export {
+  CALC_WINDOW_MIN,
+  defaultCalcPlace,
+  historyOf,
+  withCalcWindow,
+  withEntry,
+  withPrefs,
+  withoutHistory,
+} from "./calculator-engine/calculator-store";
+export type { CalcEntry, CalculatorData } from "./calculator-engine/calculator-store";

@@ -17,7 +17,7 @@ import {
   type NumberBase,
   PLACEHOLDER,
   parseExpression,
-} from "./calculator";
+} from "../sdk/calculator-engine/calculator";
 
 export type MathBox =
   | { t: "row"; items: MathBox[] }

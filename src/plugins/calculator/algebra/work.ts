@@ -10,8 +10,8 @@
  * - Anything else with x in it: simplified (a polynomial multiplied out).
  */
 
-import type { AngleMode, CalcNode } from "../../../model/calculator";
-import { evaluate as evaluateNumber, parseExpression } from "../../../model/calculator";
+import type { AngleMode, CalcNode } from "../../../sdk";
+import { evaluate as evaluateNumber, parseExpression } from "../../../sdk";
 import { fromNode } from "./convert";
 import { deriveSteps } from "./derive";
 import {

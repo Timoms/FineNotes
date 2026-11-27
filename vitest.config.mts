@@ -13,6 +13,7 @@ export default defineConfig({
         "src/settings-data.ts",
         "src/model/**/*.ts",
         "src/sdk/stickers.ts",
+        "src/sdk/calculator-engine/**/*.ts",
         "src/import/**/*.ts",
         "src/ink/freehand.ts",
         "src/ink/stroke-builder.ts",

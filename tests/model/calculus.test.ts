@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { derivative, integrate, solveIn, solveNear } from "../../src/model/calculus";
-import { calculate, compileFunction, usesVariable } from "../../src/model/calculator";
+import {
+  derivative,
+  integrate,
+  solveIn,
+  solveNear,
+} from "../../src/sdk/calculator-engine/calculus";
+import {
+  calculate,
+  compileFunction,
+  usesVariable,
+} from "../../src/sdk/calculator-engine/calculator";
 
 const value = (r: { ok: true; value: number } | { ok: false; error: string }): number | string =>
   r.ok ? r.value : r.error;

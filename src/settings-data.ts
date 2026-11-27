@@ -298,7 +298,7 @@ export interface GoodObsidianSettings {
 
   /**
    * The calculator's switches and its history per notebook path. Checked
-   * where read (`parseCalculatorData`, model/calculator-store.ts).
+   * where read (`parseCalculatorData`, sdk/calculator-engine/calculator-store.ts).
    */
   calculator?: unknown;
   calculatorInkHeight: number;

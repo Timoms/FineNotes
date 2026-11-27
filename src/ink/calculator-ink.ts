@@ -1,6 +1,6 @@
 /** Rebuild the calculator's natural math display as editable pen strokes. */
 import { layoutWithEnding, type MathBox } from "../model/calc-display";
-import type { NumberBase } from "../model/calculator";
+import type { NumberBase } from "../sdk/calculator-engine/calculator";
 import { mmToPage } from "../model/units";
 import { canInkMath, inkMath, type InkMathResult, type InkStrokeDraft } from "./math-glyphs";
 

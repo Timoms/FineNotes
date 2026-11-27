@@ -209,7 +209,7 @@ reservations, read-only and stale writes, invalid mounts and invalid palette
 items. `tests/view/plugin-pickers.test.ts` keeps the stale asynchronous read
 refusal and adds plugin-generation staleness and sticky placement/format.
 `tests/view/floating-pen-menu.test.ts` covers hiding the palette buttons;
-`tests/sdk/import-boundary.test.ts` adds the allow-list closure check.
+`tests/sdk/import-boundary.test.ts` checks the plugin and SDK import boundaries.
 
 **Remaining Core dependencies (host-controlled backends).**
 
@@ -414,9 +414,8 @@ editGraph})`. `CalculatorGraph` has `kind`, `angle`, `lines()`,
 {angle, editLine, changed})`, `commit(angle)` and `popOut()`.
 - Preference `calculator` (`CalculatorPreference`, read/write, calculator
   plugin only), decoded through `parseCalculatorData`.
-- Pure-library allow-list: `src/model/calculator.ts`, `calculus.ts`,
-  `calculator-keys.ts` and `calculator-store.ts` (their import closure is
-  exactly these four; Core's ink math, graphs and settings use them too).
+- Pure calculator engine: `src/sdk/calculator-engine/`, shared with the host's
+  ink math, graphs and settings and exported through the SDK.
 - Removed: `PickerService.openSymbolWindow` and the `symbol-grid` control
   kind. `pickers.symbols`, `placeSymbol` and `practiceSymbols` remain (the
   math-symbols plugin uses them).

@@ -8,7 +8,7 @@
  * graph (the calculator's graph pane, the graph window) hears of it.
  */
 
-import type { AngleMode } from "../model/calculator";
+import type { AngleMode } from "../sdk/calculator-engine/calculator";
 import type { GraphSpec } from "../model/graph";
 import { MAX_LINES, newLineId, normalizeGraphSpec } from "../model/graph-lines";
 import type { HostCalculatorGraph } from "../plugin-host/calculator";

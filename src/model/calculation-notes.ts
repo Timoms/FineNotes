@@ -1,4 +1,4 @@
-import { evaluate, formatValue } from "./calculator";
+import { evaluate, formatValue } from "../sdk/calculator-engine/calculator";
 
 export type CalculationNoteResult =
   | { kind: "assignment"; name: string; expression: string }

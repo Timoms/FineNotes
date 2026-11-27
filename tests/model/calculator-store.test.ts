@@ -18,7 +18,7 @@ import {
   defaultPlace,
   windowOf,
   withWindow,
-} from "../../src/model/calculator-store";
+} from "../../src/sdk/calculator-engine/calculator-store";
 
 describe("calculator store", () => {
   it("starts empty with the default switches", () => {

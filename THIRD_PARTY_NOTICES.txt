@@ -279,7 +279,7 @@ The MIT License text (Faker, GSM8K):
 QUADPACK (Gauss-Kronrod 7-15 nodes and weights)
 -----------------------------------------------
 
-The calculator's integral (src/model/calculus.ts) uses the 15-point
+The calculator's integral (src/sdk/calculator-engine/calculus.ts) uses the 15-point
 Gauss-Kronrod nodes and weights of QUADPACK's qk15 routine, rounded to
 double precision. QUADPACK (R. Piessens, E. de Doncker-Kapenga,
 C. Ueberhuber, D. Kahaner, 1983) is in the public domain; no notice is

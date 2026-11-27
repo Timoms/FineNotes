@@ -328,14 +328,11 @@ reserved command aliases map `save-as-template`, `save-page-as-template`,
 `save-notebook`, `save-page`, `new-notebook`, `gallery` and `share` commands;
 the toolbar alias `save-template` maps to `page-templates/save-page-button`.
 
-Pure-library allow-list: bundled plugins may import only `src/sdk`, their own
-folder, and pure modules shared with Core that are listed in
-`tests/sdk/import-boundary.test.ts`: the calculator's maths: `src/model/calculator.ts`,
-`calculus.ts`, `calculator-keys.ts` and `calculator-store.ts` (also used by
-Core's ink maths, graphs and settings). Listed modules may import only each
-other. The built-in sticker catalogue and ink palette are public, pure SDK
-modules shared with the host. Plugin-only code (sticky-note paper art, picker UI, the calculator's
-algebra working) lives in the plugin folder.
+Bundled plugins import only the public SDK and their own folder; the boundary
+is checked in `tests/sdk/import-boundary.test.ts`. The pure calculator engine,
+sticker catalogue and ink palette are SDK modules shared with the host.
+Plugin-only code (sticky-note paper art, picker UI and calculator algebra
+working) lives in the plugin folder.
 
 `ui.floatingWindow(view, options, render(mount))` opens a host-drawn floating
 window over the notebook view (drag by its bar, resize by its grip, optional

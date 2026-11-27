@@ -200,10 +200,14 @@ import { calculatorGraph } from "./plugin-calculator";
 import type { HostCalculatorGraph } from "../plugin-host/calculator";
 import type { FloatingWindowRequest, HostFloatingWindow } from "../plugin-host/ui";
 import { openPluginFloatingWindow } from "../ui/plugin-floating-window";
-import { parseCalculatorData, windowOf, withWindow } from "../model/calculator-store";
+import {
+  parseCalculatorData,
+  windowOf,
+  withWindow,
+} from "../sdk/calculator-engine/calculator-store";
 import { GraphWindow } from "./graph-window";
-import { centredOrigin } from "../model/calculator-keys";
-import { evaluate, formatValue, type NumberBase } from "../model/calculator";
+import { centredOrigin } from "../sdk/calculator-engine/calculator-keys";
+import { evaluate, formatValue, type NumberBase } from "../sdk/calculator-engine/calculator";
 import { calculateNote } from "../model/calculation-notes";
 import { canInkMath, inkFromSample, inkMath } from "../ink/math-glyphs";
 import { calculatorInk } from "../ink/calculator-ink";

@@ -31,9 +31,9 @@
  * Every button carries `clickable-icon`, or Obsidian pads it 20 px on the
  * iPad.
  *
- * The arithmetic is `model/calculator.ts`, the keypad and typing
- * `model/calculator-keys.ts`, and what is remembered
- * `model/calculator-store.ts` (allow-listed pure libraries); the working of
+ * The arithmetic is `sdk/calculator-engine/calculator.ts`, the keypad and typing
+ * `sdk/calculator-engine/calculator-keys.ts`, and what is remembered
+ * `sdk/calculator-engine/calculator-store.ts` (public SDK modules); the working of
  * ∫, d/dx and equations is this plugin's `algebra/`. The host's `calculator`
  * capability lays math out, keeps the notebook's graph and puts results on
  * the page.
@@ -61,7 +61,7 @@ import {
   rational,
   subtract,
   usesVariable,
-} from "../../model/calculator";
+} from "../../sdk";
 import {
   type CalcAction,
   type CalcKey,
@@ -85,7 +85,7 @@ import {
   toEnd,
   typeKey,
   withCursor,
-} from "../../model/calculator-keys";
+} from "../../sdk";
 import {
   CALC_WINDOW_MIN,
   type CalcEntry,
@@ -96,7 +96,7 @@ import {
   withEntry,
   withPrefs,
   withoutHistory,
-} from "../../model/calculator-store";
+} from "../../sdk";
 import { type Worked, readable, work } from "./algebra/work";
 
 const RESULT_MAX_PX = 32;

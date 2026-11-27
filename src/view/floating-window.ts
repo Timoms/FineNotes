@@ -26,7 +26,7 @@ import {
   type WindowPlace,
   clampPlace,
   defaultPlace,
-} from "../model/calculator-store";
+} from "../sdk/calculator-engine/calculator-store";
 
 /** The class every floating window carries besides its own, for bringing one over the others. */
 const FLOATING_WINDOW = "finenotes-x-floating-window";

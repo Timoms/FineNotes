@@ -6,7 +6,7 @@
  * Pure: no DOM, no Obsidian.
  */
 
-import { parseCalculatorData } from "../model/calculator-store";
+import { parseCalculatorData } from "../sdk/calculator-engine/calculator-store";
 import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";

@@ -23,8 +23,8 @@
  * inside the view through a split view or a rotation.
  */
 
-import type { AngleMode } from "../model/calculator";
-import type { WindowPlace } from "../model/calculator-store";
+import type { AngleMode } from "../sdk/calculator-engine/calculator";
+import type { WindowPlace } from "../sdk/calculator-engine/calculator-store";
 import type { GraphSpec } from "../model/graph";
 import { GraphPanel, type GraphState } from "./calculator-graph";
 import { FloatingWindow } from "./floating-window";

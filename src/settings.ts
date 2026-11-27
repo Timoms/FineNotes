@@ -57,7 +57,7 @@ import { DEFAULT_STICKER_FOLDER } from "./sdk/stickers";
 import { parseRulerSettings } from "./view/ruler";
 import { lassoFilterOf } from "./canvas/lasso";
 import { readShapeToolStyle } from "./model/shape-style";
-import { parseCalculatorData } from "./model/calculator-store";
+import { parseCalculatorData } from "./sdk/calculator-engine/calculator-store";
 import { sanitizeTextStyle } from "./model/text-style";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
 import type GoodObsidianPlugin from "./main";

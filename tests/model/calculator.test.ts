@@ -10,7 +10,7 @@ import {
   rational,
   subtract,
   toFloat,
-} from "../../src/model/calculator";
+} from "../../src/sdk/calculator-engine/calculator";
 
 /** What the display shows: the result, or the error. */
 function show(expr: string, ctx: EvalContext = {}, opts: FormatOptions = {}): string {

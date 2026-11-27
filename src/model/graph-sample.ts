@@ -16,8 +16,8 @@
  * golden-section search.
  */
 
-import type { AngleMode } from "./calculator";
-import { derivative, integrate, solveIn } from "./calculus";
+import type { AngleMode } from "../sdk/calculator-engine/calculator";
+import { derivative, integrate, solveIn } from "../sdk/calculator-engine/calculus";
 import { type GraphRange, type GraphSpec, type Polyline, sampleCurve } from "./graph";
 import {
   type CompiledLine,

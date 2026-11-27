@@ -1,5 +1,5 @@
 /**
- * From the calculator's syntax tree (`CalcNode`, `model/calculator.ts`) to
+ * From the calculator's syntax tree (`CalcNode`, `sdk/calculator-engine/calculator.ts`) to
  * a symbolic expression, so anything the keypad or a keyboard types can be
  * worked symbolically. Pure: no DOM.
  *
@@ -8,12 +8,7 @@
  * numbers as before.
  */
 
-import {
-  type CalcNode,
-  type CalcValue,
-  isRational,
-  parseExpression,
-} from "../../../model/calculator";
+import { type CalcNode, type CalcValue, isRational, parseExpression } from "../../../sdk";
 import {
   AlgebraError,
   E,

@@ -226,7 +226,7 @@ import {
   type CalculatorData,
   parseCalculatorData,
   renameCalculatorHistory,
-} from "./model/calculator-store";
+} from "./sdk/calculator-engine/calculator-store";
 import { writeSystemText } from "./view/system-clipboard";
 import { startAppSmartClip } from "./view/app-smart-clip";
 
@@ -1372,7 +1372,7 @@ export default class GoodObsidianPlugin extends Plugin {
     for (const view of this.openNotebooks()) view.wordCheckingChanged();
   }
 
-  /** Keep the calculator's switches and history (model/calculator-store.ts). */
+  /** Keep the calculator's switches and history (sdk/calculator-engine/calculator-store.ts). */
   saveCalculator(data: CalculatorData): void {
     this.settings.calculator = data;
     void this.saveSettings();

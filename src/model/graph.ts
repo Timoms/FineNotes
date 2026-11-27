@@ -13,7 +13,7 @@
  * asymptote) or leaves its domain.
  */
 
-import { type AngleMode, compileFunction } from "./calculator";
+import { type AngleMode, compileFunction } from "../sdk/calculator-engine/calculator";
 import type { GraphLine, GraphSlider } from "./graph-lines";
 
 export interface GraphRange {

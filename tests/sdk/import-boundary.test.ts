@@ -28,26 +28,6 @@ function resolvedOutside(file: string, specifier: string, allowed: string[]): st
     : relative(ROOT, target);
 }
 
-/**
- * Pure modules shared by Core and bundled plugins (docs/architecture/PLUGIN_SDK_SPEC.md,
- * "Pure-library allow-list"). Plugin-only code belongs in the plugin's folder; a module
- * is listed here only when Core needs it too. Listed modules may import only each other.
- */
-const PURE_LIBRARIES = [
-  // The calculator's maths (exact numbers, parsing, evaluation, calculus), its key
-  // tables and its saved-data parser: Core's graphs, calculator ink and settings,
-  // and the Calculator plugin.
-  "src/model/calculator.ts",
-  "src/model/calculus.ts",
-  "src/model/calculator-keys.ts",
-  "src/model/calculator-store.ts",
-].map((path) => join(ROOT, path));
-
-/** The allow-listed module `target` (an import resolved without extension) names, if any. */
-function pureLibrary(target: string): string | null {
-  return PURE_LIBRARIES.find((path) => path === target || path === `${target}.ts`) ?? null;
-}
-
 describe("SDK import boundary", () => {
   it("keeps the SDK free of FineNotes internals, Obsidian and packages", () => {
     const leaks = sourceFiles(SDK).flatMap((file) =>
@@ -66,26 +46,10 @@ describe("SDK import boundary", () => {
         ? join(PLUGINS, relative(PLUGINS, file).split("/")[0]!)
         : PLUGINS;
       return importsOf(file)
-        .filter(
-          (specifier) =>
-            !specifier.startsWith(".") || !pureLibrary(resolve(dirname(file), specifier)),
-        )
         .map((specifier) => resolvedOutside(file, specifier, [SDK, ownFolder]))
         .filter((leak) => leak !== null)
         .map((leak) => `${relative(ROOT, file)} -> ${leak}`);
     });
-    expect(leaks).toEqual([]);
-  });
-
-  it("keeps the pure-library allow-list closed: listed modules import only each other", () => {
-    const leaks = PURE_LIBRARIES.flatMap((file) =>
-      importsOf(file)
-        .filter((specifier) => {
-          if (!specifier.startsWith(".")) return true;
-          return !pureLibrary(resolve(dirname(file), specifier));
-        })
-        .map((specifier) => `${relative(ROOT, file)} -> ${specifier}`),
-    );
     expect(leaks).toEqual([]);
   });
 });

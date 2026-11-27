@@ -5,7 +5,7 @@
  */
 
 import { type MathBox, layoutWithEnding } from "../model/calc-display";
-import type { NumberBase } from "../model/calculator";
+import type { NumberBase } from "../sdk/calculator-engine/calculator";
 
 /**
  * Lay `text` out as math into `parent`, read in `base`; null, drawing

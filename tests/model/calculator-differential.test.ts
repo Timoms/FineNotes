@@ -12,7 +12,7 @@
 import Fraction from "fraction.js";
 import { all, create } from "mathjs";
 import { describe, expect, it } from "vitest";
-import { evaluate, isRational, toFloat } from "../../src/model/calculator";
+import { evaluate, isRational, toFloat } from "../../src/sdk/calculator-engine/calculator";
 
 const big = create(all, { number: "BigNumber", precision: 64, predictable: true });
 /** math.js in doubles, as ours computes once a value is irrational. */

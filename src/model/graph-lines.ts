@@ -35,7 +35,7 @@ import {
   compileVars,
   namesIn,
   parseExpression,
-} from "./calculator";
+} from "../sdk/calculator-engine/calculator";
 
 export const GRAPH_SPEC_VERSION = 2;
 /** The most lines one graph keeps (Joost: about eight). */

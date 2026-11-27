@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { limit } from "../../src/model/calculus";
-import { calculate, parseExpression } from "../../src/model/calculator";
+import { limit } from "../../src/sdk/calculator-engine/calculus";
+import { calculate, parseExpression } from "../../src/sdk/calculator-engine/calculator";
 import { boxText, layoutExpression } from "../../src/model/calc-display";
 
 function show(expr: string, angle: "deg" | "rad" = "deg", base: 2 | 8 | 10 | 16 = 10): string {

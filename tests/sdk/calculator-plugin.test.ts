@@ -12,7 +12,8 @@ const { CalculatorEditorRegistry, MAX_CALCULATOR_TEXT, calculatorProvider } =
 const { calculatorPlugin } = await import("../../src/plugins/calculator");
 const { calculatorGraph } = await import("../../src/view/plugin-calculator");
 const { newGraphState } = await import("../../src/view/calculator-graph");
-const { CALC_WINDOW_MIN, parseCalculatorData } = await import("../../src/model/calculator-store");
+const { CALC_WINDOW_MIN, parseCalculatorData } =
+  await import("../../src/sdk/calculator-engine/calculator-store");
 const { MAX_LINES } = await import("../../src/model/graph-lines");
 
 import { type FakeWindow, fakeFloatingWindows } from "../fakes/floating-window";
