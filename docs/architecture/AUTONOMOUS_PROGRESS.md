@@ -907,11 +907,17 @@ passed (93.74% statements, 87.79% branches, 93.93% functions, 95.56% lines).
 Full lint, review lint, formatting, notebook compatibility within the suite and
 diff checks passed.
 
-The local view-decoration example demonstrates a public SDK manifest and a
+Commit `be1f98d` adds a local view-decoration example with a public SDK manifest and a
 screen-only, view-scoped decoration. A host-backed test checks that the example
 is excluded from export and released on view closure and plugin disable. Four
 focused suites passed 6 tests; typecheck, changed-file lint and review lint passed.
 The example is not automatically loaded or distributed.
+
+The catalogue reporting batch routes malformed, duplicate and incompatible
+manifest diagnostics through the host's guarded reporter. A reporter exception
+cannot prevent healthy plugins from starting. Three focused suites passed 58
+tests; typecheck, changed-file lint, review lint and an isolated build passed.
+Run full gates after this batch.
 
 ## Pending acceptance
 
@@ -931,7 +937,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the lifecycle and SDK stabilization audit, then
+Next: run full gates, then continue the lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.

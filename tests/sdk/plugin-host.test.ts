@@ -440,6 +440,32 @@ describe("error isolation", () => {
     expect(state(host, "good")).toBe("active");
   });
 
+  it("starts healthy plugins when catalogue reporting throws", async () => {
+    const activate = vi.fn();
+    const healthy = definition({ id: "healthy" }, () => ({ activate }));
+    const malformed = {
+      manifest: null,
+      create: () => ({ activate }),
+    } as unknown as PluginDefinition;
+    const { host } = setUp(
+      [
+        malformed,
+        healthy,
+        healthy,
+        definition({ id: "future", api: "^9.0.0" }, () => ({ activate })),
+      ],
+      {
+        report: () => {
+          throw new Error("reporter");
+        },
+      },
+    );
+    await host.start();
+    expect(state(host, "healthy")).toBe("active");
+    expect(state(host, "future")).toBe("blocked");
+    expect(activate).toHaveBeenCalledOnce();
+  });
+
   it("survives a throwing reporter", async () => {
     const { host } = setUp(
       [definition({ id: "bad" }, () => ({ activate: () => Promise.reject(new Error("x")) }))],

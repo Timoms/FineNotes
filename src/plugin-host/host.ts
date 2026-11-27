@@ -212,24 +212,20 @@ export class PluginHost {
         !("id" in manifest) ||
         typeof manifest.id !== "string"
       ) {
-        options.report({
-          pluginId: "<invalid>",
-          phase: "catalogue",
-          error: new PluginHostError(
-            "InvalidInput",
-            "<invalid>",
-            "The plugin manifest needs an id",
-          ),
-        });
+        this.report(
+          "<invalid>",
+          "catalogue",
+          new PluginHostError("InvalidInput", "<invalid>", "The plugin manifest needs an id"),
+        );
         continue;
       }
       const id = definition.manifest.id;
       if (unique.some((other) => other.manifest.id === id)) {
-        options.report({
-          pluginId: id,
-          phase: "catalogue",
-          error: new PluginHostError("DuplicateContribution", id, `Plugin "${id}" is listed twice`),
-        });
+        this.report(
+          id,
+          "catalogue",
+          new PluginHostError("DuplicateContribution", id, `Plugin "${id}" is listed twice`),
+        );
         continue;
       }
       unique.push(definition);
@@ -245,7 +241,7 @@ export class PluginHost {
     for (const definition of unique) {
       const id = definition.manifest.id;
       const problem = blocked.get(id);
-      if (problem) options.report({ pluginId: id, phase: "catalogue", error: problem });
+      if (problem) this.report(id, "catalogue", problem);
       this.records.set(id, {
         definition,
         state: problem ? "blocked" : "disabled",
