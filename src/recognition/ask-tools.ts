@@ -21,7 +21,7 @@ import { ASK_MAX_PAGES } from "./ai-chat";
 import { isRecord } from "./llm-request";
 
 /** Rounds of tool calls one question may take before the answer has to come. */
-export const ASK_MAX_TOOL_ROUNDS = 8;
+export { ASK_MAX_TOOL_ROUNDS } from "../sdk/ask";
 
 /** Longest text a text box written by Claude may hold, characters. */
 const MAX_TEXT_BOX_CHARS = 4000;

@@ -25,7 +25,8 @@ import {
   isTruncatedLlmResponse,
 } from "./llm-request";
 import { type ChatImage, type ChatTurn, buildChatRequest, extractRefusal } from "./ai-chat";
-import { ASK_MAX_TOOL_ROUNDS, type AskToolCall, parseToolCall, toolStatus } from "./ask-tools";
+import { type AskToolCall, parseToolCall, toolStatus } from "./ask-tools";
+import { ASK_MAX_TOOL_ROUNDS, type AskToolJob } from "../sdk/ask";
 import { TOOL_DIALECTS, type ToolResult } from "./ask-tool-dialects";
 import {
   DEFAULT_IMAGE_MODELS,
@@ -254,19 +255,8 @@ export interface AskAnswer {
   actions: string[];
 }
 
-/**
- * One answer with the notebook tools (`ask-tools.ts`), from any vendor in
- * its own format (`ask-tool-dialects.ts`): the
- * question goes with the tools; while Claude asks for tool calls, each is
- * run (`run`) and the results go back, until it answers in words, or after
- * `ASK_MAX_TOOL_ROUNDS` rounds, when it is asked to answer with what it has.
- *
- * Append-only, as the API requires once a reply holds thinking: every round
- * sends the same `system`, the same tools and the same history, with each
- * reply passed back exactly as it came (its thinking and tool calls
- * included) and the results after it.
- */
-export async function askAiWithTools(
+/** A scoped provider exchange; the plugin sequences rounds and tool calls. */
+export function createAskToolJob(
   config: AiVendorConfig,
   system: string,
   turns: readonly ChatTurn[],
@@ -275,8 +265,9 @@ export async function askAiWithTools(
     run: (call: AskToolCall) => Promise<AskToolOutcome>;
     onStatus: (status: string) => void;
     current?: () => boolean;
+    fallbackSystem?: string;
   },
-): Promise<AskAnswer> {
+): AskToolJob {
   assertConfigured(config);
   const base = buildChatRequest({
     vendor: config.vendor,
@@ -291,43 +282,61 @@ export async function askAiWithTools(
   const dialect = TOOL_DIALECTS[VENDORS[config.vendor].dialect];
   const label = targetLabel(config);
   const more: unknown[] = [];
-  const actions: string[] = [];
-  for (let round = 0; ; round++) {
-    if (options.current && !options.current()) throw new Error("The notebook has changed.");
-    // Out of rounds: answer now, with what has been found.
-    const body = dialect.body(baseBody, more, round >= ASK_MAX_TOOL_ROUNDS);
-    const json = await sendVendorRequest(config, () => postJson(base.url, base.headers, body));
-    if (options.current && !options.current()) throw new Error("The notebook has changed.");
-    const refusal = extractRefusal(config.vendor, json);
-    if (refusal) throw new Error(`${label}: ${refusal}.`);
-    const uses = dialect.calls(json);
-    if (uses.length === 0) {
+  let uses: ReturnType<typeof dialect.calls> = [];
+  let results: ToolResult[] = [];
+  let state: "ready" | "request" | "tools" | "running" | "done" = "ready";
+  let rounds = 0;
+  const current = (): boolean => options.current?.() ?? true;
+  const check = (): void => {
+    if (!current()) throw new Error("The notebook has changed.");
+  };
+  return {
+    get current() {
+      return current();
+    },
+    round: async (final) => {
+      check();
+      if (state !== "ready") throw new Error("Invalid Ask tool sequence.");
+      state = "request";
+      const body = dialect.body(baseBody, more, final || rounds >= ASK_MAX_TOOL_ROUNDS);
+      rounds++;
+      const json = await sendVendorRequest(config, () => postJson(base.url, base.headers, body));
+      check();
+      const refusal = extractRefusal(config.vendor, json);
+      if (refusal) throw new Error(`${label}: ${refusal}.`);
+      uses = dialect.calls(json);
+      results = [];
+      if (uses.length) {
+        more.push(...dialect.reply(json));
+        state = "tools";
+        return { kind: "tools", count: uses.length };
+      }
+      state = "done";
       const text = cleanTranscription(extractLlmText(config.vendor, json));
       if (isTruncatedLlmResponse(config.vendor, json)) {
-        if (text) {
+        if (text)
           return {
+            kind: "answer",
             text: `${text}\n\n*(The answer was cut off at ${MAX_OUTPUT_TOKENS} tokens.)*`,
-            actions,
           };
-        }
         throw new Error(
           `${label} used up FineNotes's ${MAX_OUTPUT_TOKENS}-token output limit before ` +
             "answering. Ask about fewer pages, or pick a model that does not spend its output " +
             "budget on reasoning.",
         );
       }
-      if (!text && actions.length === 0) throw new Error(`${label} returned no answer.`);
-      return { text, actions };
-    }
-    more.push(...dialect.reply(json));
-    const results: ToolResult[] = [];
-    for (const use of uses) {
-      if (options.current && !options.current()) throw new Error("The notebook has changed.");
+      return { kind: "answer", text };
+    },
+    run: async (index) => {
+      check();
+      if (state !== "tools" || index !== results.length || !uses[index])
+        throw new Error("Invalid Ask tool sequence.");
+      state = "running";
+      const use = uses[index];
       const call = parseToolCall(use.name, use.input, options.totalPages());
       let outcome: AskToolOutcome;
-      if ("error" in call) {
-        outcome = { text: call.error, isError: true };
-      } else {
+      if ("error" in call) outcome = { text: call.error, isError: true };
+      else {
         options.onStatus(toolStatus(call));
         try {
           outcome = await options.run(call);
@@ -335,11 +344,27 @@ export async function askAiWithTools(
           outcome = { text: `It failed: ${errorMessage(error)}`, isError: true };
         }
       }
-      if (outcome.done) actions.push(outcome.done);
+      check();
       results.push({ use, text: outcome.text, images: outcome.images, isError: outcome.isError });
-    }
-    more.push(...dialect.results(results));
-  }
+      state = "tools";
+      return outcome.done;
+    },
+    finishRound: () => {
+      check();
+      if (state !== "tools" || results.length !== uses.length)
+        throw new Error("Incomplete Ask tool sequence.");
+      more.push(...dialect.results(results));
+      uses = [];
+      results = [];
+      state = "ready";
+    },
+    emptyError: () => new Error(`${label} returned no answer.`),
+    fallback: async (error) => {
+      check();
+      if (config.vendor !== "custom" || options.fallbackSystem === undefined) throw error;
+      return { text: await askAi(config, options.fallbackSystem, turns) };
+    },
+  };
 }
 
 // --- Generate image ---------------------------------------------------------------

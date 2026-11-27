@@ -62,6 +62,7 @@ export interface SavedChat {
 }
 
 export const ASK_MAX_PAGES = 10;
+export const ASK_MAX_TOOL_ROUNDS = 8;
 export const ATTACH_MAX_BYTES = 20 * 1024 * 1024;
 
 /**
@@ -182,9 +183,24 @@ export interface AskConversation {
 }
 
 export type AskConversationFactory = (
-  deps: AskSessionDeps,
+  deps: AskSessionPorts,
   options: { page: number; totalPages: number; save: boolean },
 ) => AskConversation;
+
+export interface AskToolJob {
+  readonly current: boolean;
+  round(
+    final: boolean,
+  ): Promise<{ kind: "answer"; text: string } | { kind: "tools"; count: number }>;
+  run(index: number): Promise<string | undefined>;
+  finishRound(): void;
+  emptyError(): Error;
+  fallback(error: unknown): Promise<{ text: string; actions?: readonly string[] }>;
+}
+
+export interface AskSessionPorts extends Omit<AskSessionDeps, "ask"> {
+  startAsk(turns: readonly ChatTurn[], onStatus: (status: string) => void): AskToolJob;
+}
 
 export function shownText(turn: ChatTurn): string {
   return turn.shown ?? turn.text;

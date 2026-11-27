@@ -988,6 +988,9 @@ sessions are disposed. The window and sidebar share the same conversation.
 The cloud plugin also registers its image-menu contribution through this
 capability; the host removes it when the plugin stops and resolves the active
 view before invoking it.
+Ask tool rounds are sequenced by the plugin through a scoped job. Provider
+dialects and validated notebook tool execution remain in the host; the job
+rejects overlapping or out-of-order calls.
 
 ```ts
 export interface ImportedNotebook {

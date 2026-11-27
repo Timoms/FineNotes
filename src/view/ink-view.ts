@@ -38,6 +38,7 @@ import type {
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
+  AskToolJob,
   TranscriptionJob,
   TemplateStart,
   TemplateTarget,
@@ -140,8 +141,7 @@ import { nextElementId, textBoxFrame } from "../recognition/ai-placement";
 import {
   type AskToolOutcome,
   type GeneratedPicture,
-  askAi,
-  askAiWithTools,
+  createAskToolJob,
   generateImage,
   targetLabel,
 } from "../recognition/ai-client";
@@ -2901,7 +2901,7 @@ export class InkView extends TextFileView {
             if (!live()) throw new Error("The notebook view has changed.");
             return pages;
           },
-          ask: (turns, onStatus) => {
+          startAsk: (turns, onStatus) => {
             if (!live() || !authorized) throw new Error("Ask AI is not authorized.");
             authorized = false;
             return this.askWithTools(turns, onStatus, live);
@@ -2948,20 +2948,15 @@ export class InkView extends TextFileView {
     turns: readonly ChatTurn[],
     onStatus: (status: string) => void,
     current: () => boolean,
-  ): Promise<{ text: string; actions?: readonly string[] }> {
+  ): AskToolJob {
     const config = this.plugin.textAiConfig();
     const system = buildAskSystemPrompt();
-    const withTools = askAiWithTools(config, `${system}\n${buildAskToolsPrompt()}`, turns, {
+    return createAskToolJob(config, `${system}\n${buildAskToolsPrompt()}`, turns, {
       totalPages: () => this.doc.pages.length,
       run: (call) => this.runAskTool(call, current),
       onStatus,
       current,
-    });
-    if (config.vendor !== "custom") return withTools;
-    // A self-hosted server may not do tools: then it answers from what was sent.
-    return withTools.catch((error: unknown) => {
-      if (!current()) throw error;
-      return askAi(config, system, turns).then((text) => ({ text }));
+      fallbackSystem: system,
     });
   }
 

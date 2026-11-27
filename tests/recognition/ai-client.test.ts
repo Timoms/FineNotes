@@ -12,8 +12,11 @@ import type { AskToolCall } from "../../src/recognition/ask-tools";
 vi.mock("obsidian", () => ({ requestUrl: vi.fn() }));
 
 const obsidian = await import("obsidian");
-const { askAi, askAiWithTools, sendVendorRequest, targetLabel, assertConfigured } =
+const { askAi, createAskToolJob, sendVendorRequest, targetLabel, assertConfigured } =
   await import("../../src/recognition/ai-client");
+const { runAskTools } = await import("../../src/plugins/cloud-ai/ask-tools");
+const askAiWithTools = (...args: Parameters<typeof createAskToolJob>) =>
+  runAskTools(createAskToolJob(...args));
 const { ASK_MAX_TOOL_ROUNDS } = await import("../../src/recognition/ask-tools");
 const { ConnectionError } = await import("../../src/recognition/http");
 
@@ -103,6 +106,53 @@ describe("askAiWithTools", () => {
   const page = { base64: "P3", mimeType: "image/png" as const };
   const bodies = (): Array<Record<string, unknown>> =>
     sent.map((s) => JSON.parse(s.body as string) as Record<string, unknown>);
+
+  it("rejects overlapping calls so a tool cannot run twice", async () => {
+    answer = () =>
+      Promise.resolve(response(200, { content: [readPages], stop_reason: "tool_use" }));
+    let finish!: (value: { text: string }) => void;
+    const run = vi.fn(
+      () =>
+        new Promise<{ text: string }>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const job = createAskToolJob(anthropic, "sys", question, {
+      totalPages: () => 9,
+      run,
+      onStatus() {},
+    });
+    expect(await job.round(false)).toEqual({ kind: "tools", count: 1 });
+    const first = job.run(0);
+    await expect(job.run(0)).rejects.toThrow("Invalid Ask tool sequence");
+    expect(() => job.finishRound()).toThrow("Incomplete Ask tool sequence");
+    finish({ text: "done" });
+    await first;
+    job.finishRound();
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it("falls back to a plain answer for a custom server that rejects tools", async () => {
+    let requests = 0;
+    answer = () => {
+      requests++;
+      return Promise.resolve(
+        requests === 1
+          ? response(400, { error: { message: "tools unsupported" } })
+          : response(200, {
+              choices: [{ message: { content: "plain answer" }, finish_reason: "stop" }],
+            }),
+      );
+    };
+    const job = createAskToolJob(custom, "with tools", question, {
+      totalPages: () => 1,
+      run: async () => ({ text: "unused" }),
+      onStatus() {},
+      fallbackSystem: "plain",
+    });
+    expect(await runAskTools(job)).toEqual({ text: "plain answer" });
+    expect(requests).toBe(2);
+  });
 
   it("does not run tools or send another request after the notebook changes", async () => {
     let resolve!: (value: RequestUrlResponse) => void;

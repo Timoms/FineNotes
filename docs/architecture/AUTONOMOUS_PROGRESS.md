@@ -58,7 +58,7 @@ typecheck, changed-file lint and review lint passed. The subsequent full suite
 passed 6,004 tests, with 9 skipped. At that point Ask orchestration had not yet
 migrated to the plugin.
 
-The Ask conversation implementation now lives in the cloud AI plugin. A
+Commit `85601d2` moves the Ask conversation implementation into the cloud AI plugin. A
 view-scoped SDK factory supplies the conversation shared by the existing window
 and sidebar; the host retains the UI, consent, provider, tool execution and
 notebook storage. Disabling the plugin or replacing the view revokes the
@@ -74,12 +74,20 @@ that build and has not been deployed yet.
 The draft cloud SDK contract and the verified M8.3 batches are also described
 in `PLUGIN_SDK_SPEC.md` and `MIGRATION_ROADMAP.md`.
 
-The image menu's existing Generate with AI entry is now registered by the
-cloud AI plugin through the SDK and removed when that plugin stops. Its label,
+Commit `ff58006` registers the image menu's existing Generate with AI entry from the
+cloud AI plugin through the SDK and removes it when that plugin stops. Its label,
 order and configured-service availability remain unchanged. Focused SDK and
 view suites passed 105 tests, including removal and retained-callback guards;
 typecheck and changed-file lint passed. This batch has not been deployed to
 Development.
+
+The Ask tool-round loop is now plugin-owned. A scoped SDK job keeps vendor
+protocols, credentials and validated tool execution in the host; the host
+rejects overlapping or out-of-order tool calls. The existing round limit,
+error presentation and custom-endpoint fallback are preserved. Focused suites
+passed 176 tests; typecheck, changed-file lint, review lint and an isolated
+production build passed. No external request was sent and this batch has not
+been deployed to Development.
 
 ## Pending acceptance
 
@@ -99,8 +107,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: complete the M8.3 parity and lifecycle review. Trace Ask tool rounds,
-cloud settings and any remaining Core orchestration;
+Next: complete the M8.3 parity and lifecycle review. Trace cloud settings,
+consent and any remaining Core orchestration;
 add missing contract tests before marking the milestone complete. Deploy a
 fresh verified build to Development before further desktop testing. Then run
 the milestone quality gates and continue with M8.4 audio. Preserve drafts,

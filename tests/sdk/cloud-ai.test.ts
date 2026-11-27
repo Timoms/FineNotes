@@ -6,7 +6,7 @@ import { cloudAiPlugin } from "../../src/plugins/cloud-ai";
 import type {
   AskConversation,
   AskConversationFactory,
-  AskSessionDeps,
+  AskSessionPorts,
   DocumentEvent,
   DocumentService,
   ImageAspect,
@@ -255,15 +255,17 @@ it("owns each Ask conversation and revokes pending work on disable", async () =>
   let factory!: AskConversationFactory;
   let conversation!: AskConversation;
   let confirm!: (accepted: boolean) => void;
-  const send = vi.fn(async () => ({ text: "answer" }));
-  const deps: AskSessionDeps = {
+  const send = vi.fn(() => {
+    throw new Error("unexpected request");
+  });
+  const deps: AskSessionPorts = {
     notebookPath: () => "test.notebook.md",
     confirm: () =>
       new Promise((resolve) => {
         confirm = resolve;
       }),
     preparePages: async () => ({ images: [], pageNumbers: [], totalPages: 1 }),
-    ask: send,
+    startAsk: send,
     save: async () => "chat.md",
     unsave: async () => {},
     readFile: async () => null,
