@@ -1365,8 +1365,10 @@ export interface RulerPointerContext {
 export type RulerPointerRoute = "drag" | "guide" | "free";
 
 export interface RulerMoveJob {
+  readonly dragging: boolean;
   readonly guided: boolean;
   readonly zooming: boolean;
+  dragRuler(): void;
   findObstruction(): number;
   stopBefore(index: number): void;
 }

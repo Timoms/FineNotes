@@ -2921,6 +2921,21 @@ describe("rulers intercept page input", () => {
     expect(p.surface.rulerPinch).toBe(false);
   });
 
+  it("expires retained ruler-drag operations after each move", () => {
+    const p = pane();
+    let retained!: RulerMoveJob;
+    const callbacks = p.surface.callbacks as { rulerMove: (job: RulerMoveJob) => void };
+    callbacks.rulerMove = (job) => {
+      retained = job;
+      rulerPointerMove(job);
+    };
+    run(p.surface, "startPointer", { x: 20, y: 20 }, {});
+    run(p.surface, "movePointer", [{ x: 30, y: 40 }]);
+    expect(p.moveBy).toHaveBeenCalledWith(10, 20);
+    retained.dragRuler();
+    expect(p.moveBy).toHaveBeenCalledOnce();
+  });
+
   it("discards an interrupted ruler drag without starting ink", () => {
     const p = pane();
     run(p.surface, "startPointer", { x: 20, y: 20 }, {});
@@ -2999,8 +3014,23 @@ describe("rulers intercept page input", () => {
   it("does not check the instrument for a guided or zooming stroke", () => {
     const findObstruction = vi.fn(() => 0);
     const stopBefore = vi.fn();
-    rulerPointerMove({ guided: true, zooming: false, findObstruction, stopBefore });
-    rulerPointerMove({ guided: false, zooming: true, findObstruction, stopBefore });
+    const dragRuler = vi.fn();
+    rulerPointerMove({
+      dragging: false,
+      guided: true,
+      zooming: false,
+      dragRuler,
+      findObstruction,
+      stopBefore,
+    });
+    rulerPointerMove({
+      dragging: false,
+      guided: false,
+      zooming: true,
+      dragRuler,
+      findObstruction,
+      stopBefore,
+    });
     expect(findObstruction).not.toHaveBeenCalled();
     expect(stopBefore).not.toHaveBeenCalled();
   });

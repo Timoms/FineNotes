@@ -5204,11 +5204,27 @@ export class InkSurface {
 
   private movePointer(coalesced: PointerSample[]): void {
     if (this.rulerPointerDrag) {
-      const sample = coalesced[coalesced.length - 1];
-      if (sample) {
-        const at = this.toClient(sample);
-        this.ruler.moveBy(at.x - this.rulerPointerDrag.x, at.y - this.rulerPointerDrag.y);
-        this.rulerPointerDrag = at;
+      let current = true;
+      let moved = false;
+      const job: RulerMoveJob = {
+        dragging: true,
+        guided: false,
+        zooming: false,
+        dragRuler: () => {
+          const sample = coalesced[coalesced.length - 1];
+          if (!current || moved || !sample || !this.rulerPointerDrag) return;
+          moved = true;
+          const at = this.toClient(sample);
+          this.ruler.moveBy(at.x - this.rulerPointerDrag.x, at.y - this.rulerPointerDrag.y);
+          this.rulerPointerDrag = at;
+        },
+        findObstruction: () => -1,
+        stopBefore: () => {},
+      };
+      try {
+        this.callbacks.rulerMove(job);
+      } finally {
+        current = false;
       }
       return;
     }
@@ -5217,8 +5233,10 @@ export class InkSurface {
       let current = true;
       let obstruction: number | undefined;
       const job: RulerMoveJob = {
+        dragging: false,
         guided: this.rulerGuide !== null,
         zooming: this.zoomDrag !== null,
+        dragRuler: () => {},
         findObstruction: () => {
           if (!current) return -1;
           obstruction ??= coalesced.findIndex((sample, index) => {

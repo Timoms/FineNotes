@@ -20,6 +20,10 @@ export function rulerPointerRoute(context: RulerPointerContext): RulerPointerRou
 }
 
 export function rulerPointerMove(job: RulerMoveJob): void {
+  if (job.dragging) {
+    job.dragRuler();
+    return;
+  }
   if (job.guided || job.zooming) return;
   const index = job.findObstruction();
   if (index !== -1) job.stopBefore(index);

@@ -223,7 +223,14 @@ describe("production ruler plugin", () => {
     expect(route({ hit: true, inkTool: true, active: false })).toBe("free");
     const findObstruction = vi.fn(() => 0);
     const stopBefore = vi.fn();
-    handler.move({ guided: false, zooming: false, findObstruction, stopBefore });
+    handler.move({
+      dragging: false,
+      guided: false,
+      zooming: false,
+      dragRuler: vi.fn(),
+      findObstruction,
+      stopBefore,
+    });
     expect(findObstruction).not.toHaveBeenCalled();
     expect(stopBefore).not.toHaveBeenCalled();
     const obstructed = vi.fn(() => true);
