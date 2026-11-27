@@ -21,6 +21,7 @@ vi.mock("../../src/view/image-import", () => ({
 
 const { emptyDocument } = await import("../../src/model/document");
 const { ImportNotebookModal } = await import("../../src/view/import-notebook-modal");
+const { runNotebookImport } = await import("../../src/plugins/notebook-import");
 const { Setting } = await import("../fakes/obsidian");
 
 type Subject = {
@@ -42,7 +43,7 @@ function result(attachments = 0): ImportResult {
   };
 }
 
-function setup() {
+function setup(current: () => boolean = () => true) {
   const trashFile = vi.fn(async () => undefined);
   const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
   const app = {
@@ -55,6 +56,8 @@ function setup() {
     fileManager: { trashFile },
   } as unknown as App;
   const modal = new ImportNotebookModal(app, {
+    current,
+    run: runNotebookImport,
     folder: "Notes",
     ownFolder: false,
     open: async () => undefined,
@@ -91,6 +94,21 @@ describe("notebook import saving", () => {
     });
     const task = subject.run([{ name: "Lecture.pdf", read: () => reading }]);
     modal.onClose();
+    finishRead(new Uint8Array([1]).buffer);
+    await task;
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not save a PDF when the import plugin stops during reading", async () => {
+    state.pdfResult = result();
+    let active = true;
+    const { subject, create } = setup(() => active);
+    let finishRead!: (bytes: ArrayBuffer) => void;
+    const reading = new Promise<ArrayBuffer>((resolve) => {
+      finishRead = resolve;
+    });
+    const task = subject.run([{ name: "Lecture.pdf", read: () => reading }]);
+    active = false;
     finishRead(new Uint8Array([1]).buffer);
     await task;
     expect(create).not.toHaveBeenCalled();

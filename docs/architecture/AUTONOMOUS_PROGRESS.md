@@ -173,10 +173,20 @@ thresholds passed (93.86% statements, 87.89% branches, 94.23% functions,
 production build passed. Notebook compatibility is included in the suite.
 M8.4 remains open for a final orchestration and real-device parity audit.
 
-M8.5 audit: closing the import dialog while a PDF file is being read now
+Commit `516acdf` fixes M8.5 cancellation: closing the import dialog while a PDF file is being read now
 prevents conversion and saving. Closing during conversion also prevents a new
 save; a save already started is allowed to finish. Three focused import suites
-passed 27 tests and changed-file lint passed. The plugin migration remains open.
+passed 27 tests and changed-file lint passed.
+
+The first import runtime batch adds a public notebook-import service and a
+built-in plugin that sequences files. The host retains the dialog, format
+conversion, writes and rollback. Closing the dialog or disabling the plugin
+stops new files and prevents a pending read from starting a save; an already
+started save may finish. The SDK lifecycle test covers disable during a batch,
+and modal tests cover cancellation while reading. Six focused suites passed
+129 tests; typecheck, changed-file lint, review lint and an isolated production
+build passed. This is a partial migration:
+format-specific conversion and save sequencing still run in the dialog.
 
 ## Pending acceptance
 
@@ -196,10 +206,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: implement M8.5 import as a built-in plugin using a public SDK contract.
-Start with `src/view/import-notebook-modal.ts` run sequencing and its entry
-points in `src/main.ts`; preserve PDF and format sniffing, progressive writes,
-rollback and cancellation, with host-owned parsers and vault operations.
+Next: continue M8.5 by moving PDF-versus-notebook conversion and per-result
+save sequencing from `src/view/import-notebook-modal.ts` into the built-in
+import plugin through bounded SDK jobs. Keep parsers and staged writes in the
+host; preserve sniff order, progressive writes, rollback and cancellation.
+Add lifecycle and format regression tests, then remove obsolete orchestration.
 Continue the M8.4 orchestration audit, keeping media engines and storage in
 the host and preserving original-document guards and in-flight results.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,

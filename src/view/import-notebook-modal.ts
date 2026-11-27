@@ -42,6 +42,7 @@ import {
 } from "../model/new-notebook";
 import { buildInkFile } from "../model/serialize";
 import { errorMessage } from "../util/errors";
+import type { NotebookImportJob } from "../sdk";
 import { saveImageAttachment } from "./image-import";
 import { isPdf, readPdf } from "../import/pdf";
 import { readPdfPages } from "./pdf-reading";
@@ -49,6 +50,8 @@ import { FolderSuggestModal } from "./folder-suggest";
 import { measurePdfPages, rasterizePdfFirstPage } from "./pdf-pages";
 
 export interface ImportNotebookOptions {
+  current: () => boolean;
+  run: (job: NotebookImportJob) => Promise<void>;
   /** Where new notebooks go (vault-relative, "" for the root). */
   folder: string;
   /** Give each notebook a folder of its own, as "New notebook" does. */
@@ -311,54 +314,64 @@ export class ImportNotebookModal extends Modal {
     const batch: ImportBatch = { results: [], failures: [] };
     const written: Array<{ result: ImportResult; file: TFile }> = [];
     try {
-      for (const [index, picked] of files.entries()) {
-        if (this.closed) break;
-        status.setText(progressText(index, files.length, picked.name));
-        let one: ImportBatch;
-        try {
-          const bytes = new Uint8Array(await picked.read());
-          if (this.closed) break;
-          if (isPdf(bytes)) {
-            // A PDF needs pdf.js to read its pages and ink, so it is read here.
-            const converted = await importPdf(bytes, picked.name);
-            one = { results: [], failures: [...converted.failures] };
-            for (const result of converted.results) {
-              if (this.closed) break;
-              try {
-                written.push({ result, file: await this.save(result) });
-                one.results.push(result);
-              } catch (error) {
-                one.failures.push({
-                  name: result.title,
-                  reason: `It could not be saved (${errorMessage(error)}).`,
-                });
+      const current = (): boolean => !this.closed && this.options.current();
+      await this.options.run({
+        get current() {
+          return current();
+        },
+        count: files.length,
+        process: async (index) => {
+          if (!current()) return;
+          const picked = files[index];
+          if (!picked) return;
+          status.setText(progressText(index, files.length, picked.name));
+          let one: ImportBatch;
+          try {
+            const bytes = new Uint8Array(await picked.read());
+            if (!current()) return;
+            if (isPdf(bytes)) {
+              // A PDF needs pdf.js to read its pages and ink, so it is read here.
+              const converted = await importPdf(bytes, picked.name);
+              one = { results: [], failures: [...converted.failures] };
+              for (const result of converted.results) {
+                if (!current()) break;
+                try {
+                  written.push({ result, file: await this.save(result) });
+                  one.results.push(result);
+                } catch (error) {
+                  one.failures.push({
+                    name: result.title,
+                    reason: `It could not be saved (${errorMessage(error)}).`,
+                  });
+                }
               }
+            } else {
+              // Each notebook is saved, and its files let go, before the next is read.
+              one = await importNotebooks(bytes, picked.name, {
+                measurePdf: (pdf) => measurePdfPages(ownBuffer(pdf)),
+                rasterizePdf: (pdf) => rasterizePdfFirstPage(pdf),
+                onResult: async (result) => {
+                  if (!current()) return;
+                  written.push({ result, file: await this.save(result) });
+                },
+                cancelled: () => !current(),
+              });
             }
-          } else {
-            // Each notebook is saved, and its files let go, before the next is read.
-            one = await importNotebooks(bytes, picked.name, {
-              measurePdf: (pdf) => measurePdfPages(ownBuffer(pdf)),
-              rasterizePdf: (pdf) => rasterizePdfFirstPage(pdf),
-              onResult: async (result) => {
-                written.push({ result, file: await this.save(result) });
-              },
-              cancelled: () => this.closed,
+          } catch (error) {
+            batch.failures.push({
+              name: picked.name,
+              reason: `It could not be read (${errorMessage(error)}).`,
             });
+            return;
           }
-        } catch (error) {
-          batch.failures.push({
-            name: picked.name,
-            reason: `It could not be read (${errorMessage(error)}).`,
-          });
-          continue;
-        }
-        batch.failures.push(...one.failures);
-        batch.results.push(...one.results);
-      }
+          batch.failures.push(...one.failures);
+          batch.results.push(...one.results);
+        },
+      });
     } finally {
       this.busy = false;
     }
-    if (this.closed) {
+    if (this.closed || !this.options.current()) {
       // Closed mid-import: what was saved stays, and the user is told so.
       if (written.length > 0) {
         new Notice(

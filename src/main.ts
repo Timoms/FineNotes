@@ -198,6 +198,7 @@ import { searchProvider } from "./plugin-host/search";
 import { handwritingProvider } from "./plugin-host/handwriting";
 import { cloudAiProvider } from "./plugin-host/cloud-ai";
 import { audioProvider } from "./plugin-host/audio";
+import { notebookImportProvider } from "./plugin-host/notebook-import";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
 import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
@@ -209,7 +210,7 @@ import { DocumentStorageManager } from "./plugin-host/document-storage";
 import { ToolRegistry, type ToolPorts } from "./plugin-host/tools";
 import { REFERENCE_PLUGIN_IDS, bundledPlugins } from "./plugins";
 import { obsidianDialogs } from "./ui/plugin-dialog";
-import type { TranscriptionJob, ViewHandle } from "./sdk";
+import type { NotebookImportJob, TranscriptionJob, ViewHandle } from "./sdk";
 import changelogMd from "../CHANGELOG.md";
 import { type PenInks } from "./model/pen-inks";
 import { type PenStabilization, penStabilizationOf } from "./model/pen-stabilization";
@@ -284,6 +285,10 @@ export default class GoodObsidianPlugin extends Plugin {
   private pageEmbeds: PageEmbeds | null = null;
   /** Runs the bundled SDK plugins of `src/plugins` while FineNotes is loaded. */
   pluginHost: PluginHost | null = null;
+  private notebookImport: {
+    current: () => boolean;
+    run: (job: NotebookImportJob) => Promise<void>;
+  } | null = null;
   /** Menu strip actions contributed by SDK plugins; notebook toolbars read it. */
   readonly pluginToolbar = new ToolbarRegistry();
   readonly pluginFurniture = new NotebookFurnitureRegistry();
@@ -669,6 +674,15 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        notebookImport: notebookImportProvider((current, run) => {
+          const binding = { current, run };
+          this.notebookImport = binding;
+          return {
+            dispose: () => {
+              if (this.notebookImport === binding) this.notebookImport = null;
+            },
+          };
+        }),
         audio: audioProvider({
           registerCloudTranscriber: (view, current, run) =>
             requireView(view).registerAudioCloudTranscriber(current, run),
@@ -2066,7 +2080,14 @@ export default class GoodObsidianPlugin extends Plugin {
    * file explorer's right-click menu and the New notebook dialog.
    */
   openImportNotebook(folder = "", preset?: readonly PickedFile[]): void {
+    const binding = this.notebookImport;
+    if (!binding?.current()) {
+      new Notice("FineNotes: notebook import is unavailable.");
+      return;
+    }
     openImportNotebookModal(this.app, {
+      current: () => this.notebookImport === binding && binding.current(),
+      run: binding.run,
       ...(preset ? { preset } : {}),
       folder: folder || this.newNotebookFolder(),
       ownFolder: this.settings.notebookOwnFolder,
