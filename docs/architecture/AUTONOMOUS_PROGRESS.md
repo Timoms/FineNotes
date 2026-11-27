@@ -443,12 +443,15 @@ result actions once it closes or the plugin stops. Three focused suites passed
 25 tests; typecheck, changed-file lint, review lint and an isolated build
 passed.
 
-Stopping the import plugin now closes its global import dialogs and their
+Commit `3db92d1` closes the import plugin's global import dialogs and their
 owned vault and folder pickers; dismissed dialogs unregister themselves. Three
 focused suites passed 120 tests; typecheck, changed-file lint, review lint and
 an isolated build passed. System file pickers cannot be closed programmatically,
 but their late selections are rejected. This has not been checked in the
-Development UI. Re-run the full gates after this batch.
+Development UI. At `3db92d1`, the full suite passed 6,096 tests with 9 skipped;
+coverage thresholds passed (93.81% statements, 87.81% branches, 94.12% functions,
+95.57% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
 
 ## Pending acceptance
 
