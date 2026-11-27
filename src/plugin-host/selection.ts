@@ -2,6 +2,7 @@ import { PluginHostError } from "../sdk/errors";
 import type {
   Disposable,
   SelectionFinishJob,
+  SelectionCollectJob,
   SelectionGestureHandler,
   SelectionGestureJob,
   SelectionStartContext,
@@ -50,6 +51,7 @@ export function selectionProvider(
         const start = session.guard((context: SelectionStartContext) => handler.start(context));
         const move = session.guard((job: SelectionMoveJob) => handler.move(job));
         const tap = session.guard((job: SelectionTapJob) => handler.tap(job));
+        const collect = session.guard((job: SelectionCollectJob) => handler.collect(job));
         return view.resources.add(
           ports.registerGesture(view.id, () => session.isCurrent(view), {
             gesture: (job) => {
@@ -64,6 +66,9 @@ export function selectionProvider(
             },
             tap: (job) => {
               if (session.isCurrent(view)) tap(job);
+            },
+            collect: (job) => {
+              if (session.isCurrent(view)) collect(job);
             },
           }),
         );

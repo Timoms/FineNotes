@@ -28,6 +28,7 @@ import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
 import {
   finishSelection,
+  collectSelection,
   moveSelection,
   selectionGesture,
   startSelection,
@@ -40,6 +41,7 @@ import type {
   SelectionFinishJob,
   SelectionMoveJob,
   SelectionTapJob,
+  SelectionCollectJob,
   ShapePresetJob,
 } from "../../src/sdk";
 
@@ -262,6 +264,114 @@ describe("plugin shape preset routing", () => {
 });
 
 describe("plugin selection gesture routing", () => {
+  it("collects enclosed ink and unlocked pictures through host geometry", async () => {
+    const { polygonOf } = await import("../../src/canvas/lasso");
+    const inside = line("s1", 20, 80, 30);
+    const outside = line("s2", 120, 180, 30);
+    const target = page("p1", [inside, outside]);
+    const unlocked = { id: "i1", path: "a.png", x: 20, y: 20, w: 10, h: 10 };
+    const locked = { id: "i2", path: "b.png", x: 30, y: 30, w: 10, h: 10, locked: true };
+    target.images = [unlocked, locked];
+    const select = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionCollect: collectSelection },
+      doc: documentOf(target),
+      toolState: { lassoFilter: { textBoxes: false, tables: false, graphs: false } },
+      pageAt: () => target,
+      strokeIndex: { within: () => new Set(["s1", "s2"]) },
+      select,
+    });
+    const polygon = polygonOf([0, 0, 100, 0, 100, 100, 0, 100]);
+    expect(polygon).not.toBeNull();
+    run(surface, "selectInside", { index: 0 }, polygon);
+    expect(select).toHaveBeenCalledExactlyOnceWith("p1", {
+      strokes: [inside],
+      images: [unlocked],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    });
+  });
+
+  it("expires retained selection collection jobs", () => {
+    let retained!: SelectionCollectJob;
+    const target = page("p1", []);
+    const collectStrokes = vi.fn(() => []);
+    const select = vi.fn();
+    const surface = surfaceWith({
+      callbacks: {
+        selectionCollect: (job: SelectionCollectJob) => {
+          retained = job;
+        },
+      },
+      doc: documentOf(target),
+      pageAt: () => target,
+      select,
+    });
+    const filter = {
+      handwriting: true,
+      shapes: false,
+      arrows: false,
+      images: false,
+      textBoxes: false,
+      tables: false,
+      graphs: false,
+    };
+    run(surface, "collectSelection", { index: 0 }, target, filter, {
+      strokes: collectStrokes,
+      images: () => [],
+      textBoxes: () => [],
+      tables: () => [],
+      graphs: () => [],
+    });
+    expect(retained.current).toBe(false);
+    retained.collect("strokes");
+    retained.finish();
+    expect(collectStrokes).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it("rejects disabled or incomplete selection collection before committing", () => {
+    const target = page("p1", []);
+    const select = vi.fn();
+    const collectImages = vi.fn(() => []);
+    const collectStrokes = vi.fn(() => []);
+    const surface = surfaceWith({
+      callbacks: {
+        selectionCollect: (job: SelectionCollectJob) => {
+          job.collect("images");
+          job.finish();
+          expect(select).not.toHaveBeenCalled();
+          job.collect("strokes");
+          job.finish();
+          job.finish();
+        },
+      },
+      doc: documentOf(target),
+      pageAt: () => target,
+      select,
+    });
+    const filter = {
+      handwriting: true,
+      shapes: false,
+      arrows: false,
+      images: false,
+      textBoxes: false,
+      tables: false,
+      graphs: false,
+    };
+    run(surface, "collectSelection", { index: 0 }, target, filter, {
+      strokes: collectStrokes,
+      images: collectImages,
+      textBoxes: () => [],
+      tables: () => [],
+      graphs: () => [],
+    });
+    expect(collectImages).not.toHaveBeenCalled();
+    expect(collectStrokes).toHaveBeenCalledOnce();
+    expect(select).toHaveBeenCalledOnce();
+  });
+
   it("keeps ink inside a tapped table selected with the table", () => {
     const stroke = line("s1", 20, 80, 30);
     const target = page("p1", [stroke]);
@@ -1627,6 +1737,7 @@ describe("selecting by line", () => {
     let picked: { strokes: Stroke[]; images: unknown[]; textBoxes: unknown[] } | null = null;
     const surface = surfaceWith({
       toolState: { tool: "select" },
+      callbacks: { selectionCollect: collectSelection },
       pageAt: () => p,
       textBoxFrameOf: () => ({ x: 500, y: 92, w: 80, h: 24 }),
       select: (_id: string, els: typeof picked) => (picked = els),

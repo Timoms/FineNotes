@@ -1013,8 +1013,8 @@ the handler is interrupted. Interrupted discard preserves the saved file.
 
 The draft `selection` capability binds lasso pointer-event jobs to a view;
 the plugin sequences them, including move previews, and selects the starting
-mode, completed lasso outcome and tap hit order while the host owns selection
-geometry and bounded editing actions.
+mode, completed lasso outcome, tap hit order and enabled category collection
+while the host owns selection geometry and bounded editing actions.
 
 The draft `shape` capability binds preset pointer-event jobs to a view; the
 plugin sequences them while the host owns geometry, preview and undo.

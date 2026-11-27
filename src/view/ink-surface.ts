@@ -11,6 +11,8 @@ import type {
   SelectionStartDecision,
   SelectionMoveJob,
   SelectionTapJob,
+  SelectionCollectJob,
+  SelectionItemKind,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -691,6 +693,7 @@ export interface InkSurfaceCallbacks {
   selectionStart: (context: SelectionStartContext) => SelectionStartDecision | null;
   selectionMove: (job: SelectionMoveJob) => void;
   selectionTap: (job: SelectionTapJob) => void;
+  selectionCollect: (job: SelectionCollectJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -8121,24 +8124,23 @@ export class InkSurface {
       maxX: f.x + f.w,
       maxY: f.y + f.h,
     });
-    this.select(page.id, {
-      strokes: linedItems(blocks, page.strokes, strokeBounds)
-        .filter((l) => lassoTakesStroke(l.item, filter) && inLineSpan(span, l.line, l.bounds))
-        .map((l) => l.item),
-      images: filter.images
-        ? page.images.filter((image) => image.locked !== true && framed(frameBounds(image)))
-        : [],
-      textBoxes: filter.textBoxes
-        ? page.textBoxes.filter((textBox) =>
-            framed(frameBounds(this.textBoxFrameOf(page.id, textBox))),
+    this.collectSelection(box, page, filter, {
+      strokes: () =>
+        linedItems(blocks, page.strokes, strokeBounds)
+          .filter(
+            (item) =>
+              lassoTakesStroke(item.item, filter) && inLineSpan(span, item.line, item.bounds),
           )
-        : [],
-      tables: filter.tables
-        ? (page.tables ?? []).filter((table) => framed(frameBounds(this.tableFrameOf(table))))
-        : [],
-      graphs: filter.graphs
-        ? (page.graphs ?? []).filter((graph) => framed(frameBounds(graphFrame(graph))))
-        : [],
+          .map((item) => item.item),
+      images: () =>
+        page.images.filter((image) => image.locked !== true && framed(frameBounds(image))),
+      textBoxes: () =>
+        page.textBoxes.filter((textBox) =>
+          framed(frameBounds(this.textBoxFrameOf(page.id, textBox))),
+        ),
+      tables: () =>
+        (page.tables ?? []).filter((table) => framed(frameBounds(this.tableFrameOf(table)))),
+      graphs: () => (page.graphs ?? []).filter((graph) => framed(frameBounds(graphFrame(graph)))),
     });
   }
 
@@ -8160,27 +8162,101 @@ export class InkSurface {
     if (!page) return;
     const filter = lassoFilterFor(this.toolState);
     const near = this.strokeIndex.within(page.id, poly.bounds);
-    this.select(page.id, {
-      strokes: page.strokes.filter(
-        (stroke) =>
-          near.has(stroke.id) && lassoTakesStroke(stroke, filter) && strokeInLasso(stroke, poly),
-      ),
-      // A locked picture is never picked up (until it is unlocked).
-      images: filter.images
-        ? page.images.filter((image) => image.locked !== true && boxInLasso(image, poly))
-        : [],
-      textBoxes: filter.textBoxes
-        ? page.textBoxes.filter((textBox) =>
-            boxInLasso(this.textBoxFrameOf(page.id, textBox), poly),
-          )
-        : [],
-      tables: filter.tables
-        ? (page.tables ?? []).filter((table) => boxInLasso(this.tableFrameOf(table), poly))
-        : [],
-      graphs: filter.graphs
-        ? (page.graphs ?? []).filter((graph) => boxInLasso(graphFrame(graph), poly))
-        : [],
+    this.collectSelection(box, page, filter, {
+      strokes: () =>
+        page.strokes.filter(
+          (stroke) =>
+            near.has(stroke.id) && lassoTakesStroke(stroke, filter) && strokeInLasso(stroke, poly),
+        ),
+      images: () => page.images.filter((image) => image.locked !== true && boxInLasso(image, poly)),
+      textBoxes: () =>
+        page.textBoxes.filter((textBox) => boxInLasso(this.textBoxFrameOf(page.id, textBox), poly)),
+      tables: () =>
+        (page.tables ?? []).filter((table) => boxInLasso(this.tableFrameOf(table), poly)),
+      graphs: () => (page.graphs ?? []).filter((graph) => boxInLasso(graphFrame(graph), poly)),
     });
+  }
+
+  private collectSelection(
+    box: PageBox,
+    page: Page,
+    filter: LassoFilter,
+    collectors: {
+      strokes: () => Stroke[];
+      images: () => ImageElement[];
+      textBoxes: () => TextBoxElement[];
+      tables: () => TableElement[];
+      graphs: () => GraphElement[];
+    },
+  ): void {
+    const document = this.doc;
+    const selected: ElementLists = {
+      strokes: [],
+      images: [],
+      textBoxes: [],
+      tables: [],
+      graphs: [],
+    };
+    const enabled: Record<SelectionItemKind, boolean> = {
+      strokes: filter.handwriting || filter.shapes || filter.arrows,
+      images: filter.images,
+      textBoxes: filter.textBoxes,
+      tables: filter.tables,
+      graphs: filter.graphs,
+    };
+    const collected = new Set<SelectionItemKind>();
+    let active = true;
+    let finished = false;
+    const current = (): boolean =>
+      active && !finished && this.doc === document && this.pageAt(box.index) === page;
+    try {
+      this.callbacks.selectionCollect({
+        get current() {
+          return current();
+        },
+        filter: { ...filter },
+        collect: (kind) => {
+          if (
+            !current() ||
+            !Object.prototype.hasOwnProperty.call(enabled, kind) ||
+            !enabled[kind] ||
+            collected.has(kind)
+          )
+            return;
+          collected.add(kind);
+          switch (kind) {
+            case "strokes":
+              selected.strokes = collectors.strokes();
+              break;
+            case "images":
+              selected.images = collectors.images();
+              break;
+            case "textBoxes":
+              selected.textBoxes = collectors.textBoxes();
+              break;
+            case "tables":
+              selected.tables = collectors.tables();
+              break;
+            case "graphs":
+              selected.graphs = collectors.graphs();
+              break;
+          }
+        },
+        finish: () => {
+          if (
+            !current() ||
+            (Object.keys(enabled) as SelectionItemKind[]).some(
+              (kind) => enabled[kind] && !collected.has(kind),
+            )
+          )
+            return;
+          finished = true;
+          this.select(page.id, selected);
+        },
+      });
+    } finally {
+      active = false;
+    }
   }
 
   /**

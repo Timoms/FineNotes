@@ -1,6 +1,7 @@
 import type {
   PluginDefinition,
   SelectionFinishJob,
+  SelectionCollectJob,
   SelectionGestureJob,
   SelectionMode,
   SelectionMoveJob,
@@ -59,6 +60,17 @@ export function tapSelection(job: SelectionTapJob): void {
   if (job.current) job.image();
 }
 
+export function collectSelection(job: SelectionCollectJob): void {
+  if (!job.current) return;
+  const filter = job.filter;
+  if (filter.handwriting || filter.shapes || filter.arrows) job.collect("strokes");
+  if (job.current && filter.images) job.collect("images");
+  if (job.current && filter.textBoxes) job.collect("textBoxes");
+  if (job.current && filter.tables) job.collect("tables");
+  if (job.current && filter.graphs) job.collect("graphs");
+  if (job.current) job.finish();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -81,6 +93,7 @@ export function selectionPlugin(): PluginDefinition {
             start: startSelection,
             move: moveSelection,
             tap: tapSelection,
+            collect: collectSelection,
           });
         });
         context.service("ui").toolbar({

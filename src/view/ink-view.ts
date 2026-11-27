@@ -4366,6 +4366,10 @@ export class InkView extends TextFileView {
           const binding = this.selectionGesture;
           if (binding?.current()) binding.handler.tap(job);
         },
+        selectionCollect: (job) => {
+          const binding = this.selectionGesture;
+          if (binding?.current()) binding.handler.collect(job);
+        },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
         onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),

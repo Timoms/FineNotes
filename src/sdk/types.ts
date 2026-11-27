@@ -1052,12 +1052,31 @@ export interface SelectionTapJob {
   image(): boolean;
 }
 
+export type SelectionItemKind = "strokes" | "images" | "textBoxes" | "tables" | "graphs";
+
+/** Collect one selection using host-owned hit tests and content. */
+export interface SelectionCollectJob {
+  readonly current: boolean;
+  readonly filter: Readonly<{
+    handwriting: boolean;
+    shapes: boolean;
+    arrows: boolean;
+    images: boolean;
+    textBoxes: boolean;
+    tables: boolean;
+    graphs: boolean;
+  }>;
+  collect(kind: SelectionItemKind): void;
+  finish(): void;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
   start(context: SelectionStartContext): SelectionStartDecision | null;
   move(job: SelectionMoveJob): void;
   tap(job: SelectionTapJob): void;
+  collect(job: SelectionCollectJob): void;
 }
 
 export interface SelectionService {

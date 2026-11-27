@@ -8,6 +8,7 @@ import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import {
   finishSelection,
+  collectSelection,
   moveSelection,
   selectionPlugin,
   startSelection,
@@ -23,10 +24,39 @@ import type {
   SelectionStartDecision,
   SelectionMoveJob,
   SelectionTapJob,
+  SelectionCollectJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it("collects only enabled selection kinds and stops when the view expires", () => {
+  let active = true;
+  const collected: string[] = [];
+  const finish = vi.fn();
+  const job: SelectionCollectJob = {
+    get current() {
+      return active;
+    },
+    filter: {
+      handwriting: true,
+      shapes: false,
+      arrows: false,
+      images: false,
+      textBoxes: true,
+      tables: true,
+      graphs: true,
+    },
+    collect: (kind) => {
+      collected.push(kind);
+      if (kind === "tables") active = false;
+    },
+    finish,
+  };
+  collectSelection(job);
+  expect(collected).toEqual(["strokes", "textBoxes", "tables"]);
+  expect(finish).not.toHaveBeenCalled();
+});
 
 it.each(["parkedText", "heldText", "text", "stroke", "graph", "table", "image"] as const)(
   "tries tap targets in order and stops at %s",
@@ -166,6 +196,7 @@ describe("production selection plugin", () => {
     let startHandler!: (context: SelectionStartContext) => SelectionStartDecision | null;
     let moveHandler!: (job: SelectionMoveJob) => void;
     let tapHandler!: (job: SelectionTapJob) => void;
+    let collectHandler!: (job: SelectionCollectJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -184,6 +215,7 @@ describe("production selection plugin", () => {
             startHandler = handler.start;
             moveHandler = handler.move;
             tapHandler = handler.tap;
+            collectHandler = handler.collect;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -224,6 +256,24 @@ describe("production selection plugin", () => {
     const oldStart = startHandler;
     const oldMove = moveHandler;
     const oldTap = tapHandler;
+    const oldCollect = collectHandler;
+    const collected = vi.fn();
+    const collectJob: SelectionCollectJob = {
+      current: true,
+      filter: {
+        handwriting: true,
+        shapes: false,
+        arrows: false,
+        images: false,
+        textBoxes: false,
+        tables: false,
+        graphs: false,
+      },
+      collect: collected,
+      finish: vi.fn(),
+    };
+    oldCollect(collectJob);
+    expect(collected).toHaveBeenCalledOnce();
     const parkedText = vi.fn(() => true);
     const tapJob: SelectionTapJob = {
       current: true,
@@ -305,6 +355,10 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    oldCollect(collectJob);
+    expect(collected).toHaveBeenCalledOnce();
+    collectHandler(collectJob);
+    expect(collected).toHaveBeenCalledTimes(2);
     oldTap(tapJob);
     expect(parkedText).toHaveBeenCalledOnce();
     tapHandler(tapJob);
@@ -326,6 +380,8 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    collectHandler(collectJob);
+    expect(collected).toHaveBeenCalledTimes(2);
     tapHandler(tapJob);
     expect(parkedText).toHaveBeenCalledTimes(2);
     moveHandler(moveJob);
