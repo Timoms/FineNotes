@@ -52,6 +52,13 @@ export interface AudioRecordingHandler {
   remove(job: AudioRecordingRemove): void;
   cancelTranscription(job: AudioTranscriptionCancel): void;
   openTranscript(job: AudioTranscriptOpen): void;
+  order(items: readonly AudioRecordingListItem[]): readonly number[];
+}
+
+/** Metadata needed to order the current notebook's recordings. */
+export interface AudioRecordingListItem {
+  readonly index: number;
+  readonly start: number;
 }
 
 export interface AudioTranscriptOpen {

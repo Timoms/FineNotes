@@ -34,6 +34,9 @@ export function recordingHandler(): AudioRecordingHandler {
         job.finish();
       }
     },
+    order(items) {
+      return [...items].sort((a, b) => b.start - a.start).map((item) => item.index);
+    },
     openTranscript(job) {
       if (job.current && job.available) job.open();
     },

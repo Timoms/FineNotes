@@ -182,10 +182,12 @@ export class NoteAudio {
   registerRecording(current: () => boolean, handler: AudioRecordingHandler): Disposable {
     const binding = { current, handler };
     this.recordingBinding = binding;
+    if (this.panel) this.panel.render(this.entries(), this.transcribeState());
     return {
       dispose: () => {
         if (this.recordingBinding !== binding) return;
         this.recordingBinding = null;
+        if (this.panel) this.panel.render(this.entries(), this.transcribeState());
         if (this.recorder) void this.stopRecording("closed");
       },
     };
@@ -642,15 +644,35 @@ export class NoteAudio {
   private entries(): RecordingEntry[] {
     const vault = this.host.app.vault;
     const job = this.host.plugin.speech.running;
-    return [...this.recordings()]
-      .sort((a, b) => b.start - a.start)
-      .map((recording) => ({
-        recording,
-        available: vault.getFileByPath(recording.path) !== null,
-        hasTranscript:
-          recording.transcript !== undefined && vault.getFileByPath(recording.transcript) !== null,
-        deviceStatus: job && job.path === recording.path ? job.status : undefined,
-      }));
+    const recordings = [...this.recordings()];
+    const binding = this.recordingBinding;
+    const proposed: unknown = binding?.current()
+      ? binding.handler.order(
+          recordings.map((recording, index) => ({ index, start: recording.start })),
+        )
+      : null;
+    const indices: readonly unknown[] = Array.isArray(proposed)
+      ? Array.from(proposed as unknown[])
+      : [];
+    const valid =
+      Array.isArray(proposed) &&
+      indices.length === recordings.length &&
+      new Set(indices).size === recordings.length &&
+      indices.every(
+        (index) =>
+          typeof index === "number" &&
+          Number.isInteger(index) &&
+          index >= 0 &&
+          index < recordings.length,
+      );
+    const ordered = valid ? indices.map((index) => recordings[index as number]) : recordings;
+    return ordered.map((recording) => ({
+      recording,
+      available: vault.getFileByPath(recording.path) !== null,
+      hasTranscript:
+        recording.transcript !== undefined && vault.getFileByPath(recording.transcript) !== null,
+      deviceStatus: job && job.path === recording.path ? job.status : undefined,
+    }));
   }
 
   private remove(recording: Recording): void {

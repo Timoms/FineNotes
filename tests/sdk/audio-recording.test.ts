@@ -148,3 +148,13 @@ it("opens transcripts only when available in a current view", () => {
   handler.openTranscript({ current: true, available: false, open });
   expect(open).toHaveBeenCalledOnce();
 });
+
+it("orders recordings newest first and preserves ties", () => {
+  const items = [
+    { index: 0, start: 3 },
+    { index: 1, start: 8 },
+    { index: 2, start: 8 },
+  ];
+  expect(recordingHandler().order(items)).toEqual([1, 2, 0]);
+  expect(items.map((item) => item.index)).toEqual([0, 1, 2]);
+});

@@ -229,6 +229,7 @@ it("chooses zero, one or many recordings and ignores a stale picker", async () =
   const open = vi.fn();
   recording.openTranscript({ current: true, available: true, open });
   expect(open).not.toHaveBeenCalled();
+  expect(recording.order([{ index: 0, start: 1 }])).toEqual([]);
   picked(0);
   expect(transcribe).toHaveBeenCalledTimes(2);
   await host.dispose();

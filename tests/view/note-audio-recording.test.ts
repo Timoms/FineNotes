@@ -330,3 +330,37 @@ it("expires retained transcript-open jobs", () => {
   retained.open();
   expect(item.app.workspace.openLinkText).not.toHaveBeenCalled();
 });
+
+it("orders the audio sidebar through the plugin and rejects invalid orders", () => {
+  const item = setup();
+  const first = { id: "a1", path: "one.m4a", start: 1, duration: 1 };
+  const second = { id: "a2", path: "two.m4a", start: 2, duration: 1 };
+  item.surface.document.recordings.push(first, second);
+  const entries = () =>
+    (item.audio as unknown as { entries(): { recording: typeof first }[] }).entries();
+  expect(entries().map((entry) => entry.recording.id)).toEqual(["a2", "a1"]);
+  item.audio.registerRecording(() => true, { ...recordingHandler(), order: () => [1, 1] });
+  expect(entries().map((entry) => entry.recording.id)).toEqual(["a1", "a2"]);
+  const sparseOrder = new Array<number>(2);
+  sparseOrder[0] = 1;
+  item.audio.registerRecording(() => true, {
+    ...recordingHandler(),
+    order: () => sparseOrder,
+  });
+  expect(entries().map((entry) => entry.recording.id)).toEqual(["a1", "a2"]);
+});
+
+it("refreshes an open sidebar when the audio plugin starts or stops", () => {
+  const item = setup();
+  const render = vi.fn();
+  Object.assign(item.audio, {
+    panel: { render },
+    entries: () => [],
+    transcribeState: () => ({ enabled: true, reason: "" }),
+  });
+  const binding = item.audio.registerRecording(() => true, recordingHandler());
+  expect(render).toHaveBeenCalledOnce();
+  binding.dispose();
+  binding.dispose();
+  expect(render).toHaveBeenCalledTimes(2);
+});

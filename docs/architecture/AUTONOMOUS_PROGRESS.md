@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.6 export output verification
+## Current batch: M8.4 audio sidebar
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -855,6 +855,15 @@ embedded source page; three focused suites passed 22 tests and changed-file lint
 and diff checks passed. Real Obsidian watermark/PDF-backdrop and share checks
 remain open.
 
+The audio sidebar ordering batch moves newest-first ordering into the audio
+plugin. The host checks that returned indices are a complete permutation and
+falls back to the original list for invalid or unavailable handlers; it keeps
+file and transcript availability checks. The sidebar refreshes when its binding
+starts or stops. Five focused suites passed 56 tests, including invalid and
+sparse orders, lifecycle refresh and disabled callbacks; typecheck, changed-file
+lint, review lint and an isolated build passed. No real recording or device UI
+was exercised. Run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -873,7 +882,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the M8.6 export audit and remaining M8.4 audio orchestration, including
+Next: run full gates, then continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent

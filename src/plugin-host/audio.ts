@@ -15,6 +15,7 @@ import type {
   AudioRecordingRemove,
   AudioTranscriptionCancel,
   AudioTranscriptOpen,
+  AudioRecordingListItem,
   Disposable,
   Resources,
   ViewHandle,
@@ -136,6 +137,9 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
       const openTranscript = session.guard((job: AudioTranscriptOpen) =>
         recording.openTranscript(job),
       );
+      const order = session.guard((items: readonly AudioRecordingListItem[]) =>
+        recording.order(items),
+      );
       return view.resources.add(
         ports.registerRecording(view.id, () => session.isCurrent(view), {
           toggle: (controls) => {
@@ -156,6 +160,7 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
           openTranscript: (job) => {
             openTranscript(job);
           },
+          order: (items) => order(items) ?? [],
         }),
       );
     },
