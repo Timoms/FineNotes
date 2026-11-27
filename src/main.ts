@@ -166,9 +166,10 @@ import {
   HandwritingLearner,
   type LearningHost,
   learnedModelPath,
-  writePracticePage,
+  practiceFiles,
+  practiceSetOf,
 } from "./view/handwriting-learning";
-import { SYMBOL_PRACTICE_SET, buildPracticeFile } from "./recognition/practice";
+import { PRACTICE_SETS, SYMBOL_PRACTICE_SET, buildPracticeFile } from "./recognition/practice";
 import { NOTEBOOK_FILE_SUFFIX, PRACTICE_FILE_SUFFIX, SINGLE_PAGE_FILE_SUFFIX } from "./constants";
 import { DEFAULT_PAGE_GEOMETRY } from "./model/document";
 import type { TextStyle } from "./model/text-style";
@@ -193,6 +194,7 @@ import { CalculatorEditorRegistry, calculatorProvider } from "./plugin-host/calc
 import { drawMath } from "./view/math-box";
 import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugin-host/content";
 import { searchProvider } from "./plugin-host/search";
+import { handwritingProvider } from "./plugin-host/handwriting";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
 import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
@@ -676,6 +678,18 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        handwriting: handwritingProvider({
+          practice: () => ({
+            setCount: PRACTICE_SETS.length,
+            writtenSets: practiceFiles(this.learningHost()).map((file) => practiceSetOf(file.name)),
+          }),
+          createPractice: async (set) => {
+            await this.createPracticeFile(set);
+          },
+          createSymbolPractice: async () => {
+            await this.createPracticeFile(SYMBOL_PRACTICE_SET);
+          },
+        }),
         search: searchProvider({
           revision: (view) => this.pluginViews.get(view)?.searchRevision() ?? null,
           index: (view) => requireView(view).notebookTextIndex(),
@@ -1106,16 +1120,6 @@ export default class GoodObsidianPlugin extends Plugin {
       "Transcribe this notebook's handwriting",
       (view) => this.runRecognition(view),
     );
-    this.addCommand({
-      id: "write-handwriting-practice",
-      name: "Write a handwriting practice set",
-      callback: () => void writePracticePage(this.learningHost()),
-    });
-    this.addCommand({
-      id: "write-handwriting-symbol-practice",
-      name: "Write a handwriting symbol sheet",
-      callback: () => void this.createPracticeFile(SYMBOL_PRACTICE_SET),
-    });
     this.addCommand({
       id: "learn-handwriting",
       name: "Learn my handwriting from the practice files",

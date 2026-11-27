@@ -1040,3 +1040,19 @@ the plugin was re-enabled. The notebook's SHA-256 remained
 `2f0d9b4f31978bbe9b89fbc99fda7d955e6131ab2a1e1f531dd42dd388cd8c4d`.
 Physical mobile keyboard, touch and stylus checks remain manual. Handwriting,
 cloud AI, audio, import and export migrations remain outside this batch.
+
+### M8.2 handwriting — practice commands batch
+
+The bundled `handwriting` plugin owns the existing practice-set and symbol-sheet
+command IDs. It selects the least-used set from the typed `handwriting` service;
+the host validates the requested set and keeps the existing file creation,
+placement and error handling. Settings and the AI menu still use the existing
+practice backend. The service refuses invalid set numbers and calls retained
+after plugin shutdown. The practice, lifecycle, catalogue, command and learning
+suites passed 171 tests; typecheck, changed-file lint and diff checks passed.
+
+M8.2 remains incomplete: migrate the reading, learning, background recognition,
+word-check and correction workflows and their settings/UI integration through
+typed SDK operations. Preserve model downloads, cancellation, document revision
+checks and the existing training and transcript behavior. Verify the completed
+workflow in the Development vault and run all milestone gates.

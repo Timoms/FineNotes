@@ -1577,6 +1577,7 @@ describe("reference plugins", () => {
     expect(ids).toEqual([
       "changelog",
       "search",
+      "handwriting",
       "page-bookmarks",
       "page-links",
       "page-contents",

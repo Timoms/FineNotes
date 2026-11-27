@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from "vitest";
+import { CommandRegistry } from "../../src/plugin-host/commands";
+import { PluginHost } from "../../src/plugin-host/host";
+import { handwritingProvider } from "../../src/plugin-host/handwriting";
+import { handwritingPlugin } from "../../src/plugins/handwriting";
+import type { HandwritingService, PluginDefinition } from "../../src/sdk";
+
+describe("handwriting practice plugin", () => {
+  it("chooses the least used set and withdraws both commands on disable", async () => {
+    const create = vi.fn(async (_set: number) => {});
+    const symbols = vi.fn(async () => {});
+    const commands = new CommandRegistry({ add() {}, remove() {} }, () => null);
+    const host = new PluginHost({
+      definitions: [handwritingPlugin()],
+      services: {
+        commands: commands.provider,
+        handwriting: handwritingProvider({
+          practice: () => ({ setCount: 3, writtenSets: [1, 1, 2, null] }),
+          createPractice: create,
+          createSymbolPractice: symbols,
+        }),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    await host.start();
+    commands.execute("handwriting/practice", null);
+    commands.execute("handwriting/symbol-practice", null);
+    expect(create).toHaveBeenCalledWith(3);
+    expect(symbols).toHaveBeenCalledOnce();
+    await host.disable("handwriting");
+    expect(commands.isAvailable("handwriting/practice", null)).toBe(false);
+    expect(commands.isAvailable("handwriting/symbol-practice", null)).toBe(false);
+    await host.dispose();
+  });
+
+  it("rejects invalid sets and revokes a retained service after disable", async () => {
+    let service!: HandwritingService;
+    const create = vi.fn(async (_set: number) => {});
+    const definition: PluginDefinition = {
+      manifest: {
+        id: "demo",
+        name: "Demo",
+        version: "1.0.0",
+        api: "^0.1.0",
+        capabilities: ["handwriting"],
+      },
+      create: () => ({
+        activate: (context) => {
+          service = context.service("handwriting");
+        },
+      }),
+    };
+    const host = new PluginHost({
+      definitions: [definition],
+      services: {
+        handwriting: handwritingProvider({
+          practice: () => ({ setCount: 2, writtenSets: [1] }),
+          createPractice: create,
+          createSymbolPractice: async () => {},
+        }),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    await host.start();
+    await expect(service.createPractice(3)).rejects.toMatchObject({ code: "InvalidInput" });
+    expect(create).not.toHaveBeenCalled();
+    await host.disable("demo");
+    expect(() => service.practice()).toThrowError(
+      expect.objectContaining({ code: "StaleContext" }),
+    );
+    await host.dispose();
+  });
+});

@@ -10,6 +10,7 @@
 import type { PluginDefinition } from "../sdk";
 import { changelogPlugin } from "./changelog";
 import { searchPlugin } from "./search";
+import { handwritingPlugin } from "./handwriting";
 import { pageBookmarksPlugin } from "./page-bookmarks";
 import { pageLinksPlugin } from "./page-links";
 import { pageTabsPlugin } from "./page-tabs";
@@ -59,6 +60,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
   return [
     changelogPlugin(data.releaseNotes),
     searchPlugin(),
+    handwritingPlugin(),
     pageBookmarksPlugin(),
     pageLinksPlugin(),
     pageContentsPlugin(),

@@ -26,6 +26,8 @@ import type { PluginSession } from "./host";
 
 /** Old Obsidian command id -> the only contribution allowed to keep it. */
 export const RESERVED_COMMAND_ALIASES: Readonly<Record<string, ContributionId>> = {
+  "write-handwriting-practice": "handwriting/practice",
+  "write-handwriting-symbol-practice": "handwriting/symbol-practice",
   "search-notebook": "search/open",
   "scan-document": "images/scan",
   "view-changelog": "changelog/show",
