@@ -24,6 +24,8 @@ it("closes the reading dialog and ignores a model result after document replacem
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       handwriting: handwritingProvider({
         background: () => null,
+        wordCheck: () => null,
+        watchWordChecking: () => ({ dispose() {} }),
         learn: async () => {},
         enabled: () => true,
         revision: () => 1,
@@ -67,6 +69,8 @@ it("shows recognition results and reports model errors without stopping the plug
       document: () => ({ subscribe: () => ({ dispose() {} }) }) as unknown as DocumentService,
       handwriting: handwritingProvider({
         background: () => null,
+        wordCheck: () => null,
+        watchWordChecking: () => ({ dispose() {} }),
         learn: async () => {},
         enabled: () => true,
         revision: () => 1,

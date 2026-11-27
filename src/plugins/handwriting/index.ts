@@ -2,6 +2,8 @@ import {
   DEVICE_READ_IDLE_MS,
   DEVICE_READ_OPEN_MS,
   DEVICE_READ_NEXT_MS,
+  WORD_CHECK_WAIT_MS,
+  type WordCheckStep,
   type PluginDefinition,
 } from "../../sdk";
 
@@ -20,6 +22,37 @@ export function handwritingPlugin(): PluginDefinition {
         const document = context.service("document");
         context.onView((view) => {
           let timer: number | undefined;
+          let wordTimer: number | undefined;
+          const scheduleWords = (): void => {
+            if (wordTimer !== undefined) window.clearTimeout(wordTimer);
+            if (!view.resources.signal.aborted)
+              wordTimer = window.setTimeout(() => void checkWords(), WORD_CHECK_WAIT_MS);
+          };
+          const runWords = async (step: WordCheckStep | null): Promise<void> => {
+            if (!step) return;
+            if (step.kind === "wait") {
+              scheduleWords();
+              return;
+            }
+            try {
+              await step.read();
+              if (!step.current) return;
+              await step.classify();
+              if (!step.current) return;
+              step.apply();
+              await step.suggest();
+            } catch {
+              // Missing model or failed recognition leaves no new underline.
+            } finally {
+              step.finish();
+            }
+          };
+          const checkWords = async (): Promise<void> => {
+            wordTimer = undefined;
+            if (!view.resources.signal.aborted) await runWords(handwriting.wordCheck(view));
+          };
+          handwriting.watchWordChecking(view, scheduleWords);
+          scheduleWords();
           const schedule = (delay: number): void => {
             if (timer !== undefined) window.clearTimeout(timer);
             if (view.resources.signal.aborted || !handwriting.enabled()) return;
@@ -64,18 +97,21 @@ export function handwritingPlugin(): PluginDefinition {
                 return;
               }
               await step.commit();
+              if (step.current) await runWords(step.wordCheck());
               schedule(DEVICE_READ_NEXT_MS);
             } finally {
               step.finish();
             }
           };
           document.subscribe(view, (event) => {
+            if (event.kind === "page.active") scheduleWords();
             if (event.kind === "document.changed")
               schedule(event.cause === "reload" ? DEVICE_READ_OPEN_MS : DEVICE_READ_IDLE_MS);
           });
           view.resources.add({
             dispose: () => {
               if (timer !== undefined) window.clearTimeout(timer);
+              if (wordTimer !== undefined) window.clearTimeout(wordTimer);
             },
           });
           schedule(DEVICE_READ_OPEN_MS);

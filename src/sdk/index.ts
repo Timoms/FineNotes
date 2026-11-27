@@ -13,6 +13,11 @@ export type * from "./templates";
 export type * from "./calculator";
 export type * from "./search";
 export type * from "./handwriting";
-export { DEVICE_READ_IDLE_MS, DEVICE_READ_OPEN_MS, DEVICE_READ_NEXT_MS } from "./handwriting";
+export {
+  DEVICE_READ_IDLE_MS,
+  DEVICE_READ_OPEN_MS,
+  DEVICE_READ_NEXT_MS,
+  WORD_CHECK_WAIT_MS,
+} from "./handwriting";
 
 export type * from "./editors";

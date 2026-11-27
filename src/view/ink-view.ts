@@ -26,6 +26,8 @@ import type {
   Resources,
   SearchDialog,
   BackgroundStep,
+  WordCheckStep,
+  WordCheckJob,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -417,7 +419,6 @@ const LAST_PAGE_DEBOUNCE_MS = 500;
 /** Shown when an edit is refused because the note's load was held. */
 const READ_ONLY_NOTICE = "FineNotes: this notebook is read-only until its ink loads cleanly.";
 /** How long the page in view must stay before it is checked for misread words, ms. */
-const WORD_CHECK_WAIT_MS = 1500;
 /** Pause after the last stroke before Calculation Notes reads its line. */
 const CALCULATION_NOTE_WAIT_MS = 700;
 /** Edit graph and a graph window line open the calculator, which the Calculator plugin provides. */
@@ -629,7 +630,7 @@ export class InkView extends TextFileView {
   private unwatchPluginPageSelection: Disposable | null = null;
   private unwatchPluginEditingActions: Disposable | null = null;
   /** The wait before the page in view is checked for misread words. */
-  private wordCheckTimer = 0;
+  private readonly wordCheckListeners = new Set<() => void>();
   private calculationTimer = 0;
   private pendingCalculation: { pageId: string; strokeId: string } | null = null;
   private readonly calculatedLines = new Set<string>();
@@ -1966,8 +1967,6 @@ export class InkView extends TextFileView {
     this.audio?.destroy();
     this.audio = null;
     window.clearTimeout(this.transcribeTimer);
-    window.clearTimeout(this.wordCheckTimer);
-    this.wordCheckTimer = 0;
     window.clearTimeout(this.calculationTimer);
     this.calculationTimer = 0;
     this.pendingCalculation = null;
@@ -3446,7 +3445,11 @@ export class InkView extends TextFileView {
         }
         if (!current()) return;
         await this.offerHandwrittenLinks(step.page, reading, current);
-        if (current()) await this.checkWords(step.page, step.hash, reading, current);
+      },
+      wordCheck: () => {
+        if (!current() || finished || !reading) return null;
+        if (!this.wordsChecked) this.keepReading(step.page, step.hash, reading);
+        return this.makeWordCheck(step.page, step.hash, current, reading, false);
       },
       finish: () => {
         if (finished) return;
@@ -3475,91 +3478,101 @@ export class InkView extends TextFileView {
    * the page in view now, or take every underline away at once.
    */
   wordCheckingChanged(): void {
-    if (this.wordsChecked) {
-      this.scheduleWordCheck();
-      return;
-    }
-    window.clearTimeout(this.wordCheckTimer);
-    this.wordCheckTimer = 0;
+    if (!this.wordsChecked) this.clearWordChecks();
+    for (const listener of [...this.wordCheckListeners]) listener();
+  }
+
+  watchWordChecking(listener: () => void): Disposable {
+    this.wordCheckListeners.add(listener);
+    return {
+      dispose: () => {
+        this.wordCheckListeners.delete(listener);
+        this.clearWordChecks();
+      },
+    };
+  }
+
+  private clearWordChecks(): void {
     this.wordPopover?.close();
     for (const id of this.checkedWords.keys()) this.surface?.setWordFlags(id, []);
     this.checkedWords.clear();
   }
 
-  /** Check the page in view once the reader has settled on it. */
-  private scheduleWordCheck(): void {
-    if (!this.wordsChecked) return;
-    window.clearTimeout(this.wordCheckTimer);
-    this.wordCheckTimer = window.setTimeout(() => void this.checkPageInView(), WORD_CHECK_WAIT_MS);
-  }
-
-  /**
-   * Read the page in view and underline its doubtful words, unless it was
-   * checked at this content already. Never while the pen is down or the
-   * background reader is busy: then it waits for the next settle.
-   */
-  private async checkPageInView(): Promise<void> {
-    this.wordCheckTimer = 0;
+  /** Prepare the current page for plugin-owned word checking. */
+  prepareWordCheck(active: () => boolean): WordCheckStep | null {
     const surface = this.surface;
     const page = surface?.document.pages[surface.currentPage];
-    if (!surface || !page || !this.wordsChecked || this.guard.locked) return;
+    if (!active() || !this.file || !surface || !page || !this.wordsChecked || this.guard.locked)
+      return null;
     const hash = pageContentHash(page);
-    if (this.checkedWords.get(page.id)?.hash === hash) return;
-    if (this.deviceBusy || this.penIsDown) {
-      this.scheduleWordCheck();
-      return;
-    }
+    if (this.checkedWords.get(page.id)?.hash === hash) return null;
+    if (this.deviceBusy || this.penIsDown) return { kind: "wait" };
     this.deviceBusy = true;
-    try {
-      const reading = await this.plugin.handwriting.readPage(page.strokes, true);
-      if (this.surface === surface && surface.document.pages.includes(page)) {
-        await this.checkWords(page, hash, reading);
-      }
-    } catch {
-      // The model failed to load, or the page could not be read: nothing to underline.
-    } finally {
-      this.deviceBusy = false;
-    }
+    return this.makeWordCheck(page, hash, active, null, true);
   }
 
-  /** Underline the words of a page just read that Grape may have misread. */
-  private async checkWords(
+  private makeWordCheck(
     page: Page,
     hash: string,
-    reading: PageReading,
-    active: () => boolean = () => true,
-  ): Promise<void> {
+    active: () => boolean,
+    initial: PageReading | null,
+    ownsReader: boolean,
+  ): WordCheckJob | null {
     const file = this.file;
     const surface = this.surface;
-    if (!file || !surface) return;
     const doc = this.doc;
+    if (!file || !surface || !this.wordsChecked) return null;
+    let finished = false;
+    let reading = initial;
+    let checked: CheckedPage | null = null;
+    let flagged: ReadWord[] = [];
     const current = (): boolean =>
+      !finished &&
       active() &&
+      this.wordsChecked &&
+      !this.guard.locked &&
       this.file === file &&
       this.surface === surface &&
       this.doc === doc &&
       doc.pages.includes(page) &&
       pageContentHash(page) === hash;
-    if (!current()) return;
-    this.keepReading(page, hash, reading);
-    if (!this.wordsChecked) {
-      // Turned off since this page was checked: take its underlines away.
-      if (this.checkedWords.delete(page.id)) surface.setWordFlags(page.id, []);
-      return;
-    }
-    const words = readWords(reading.lines);
-    const checked: CheckedPage = { hash, words };
-    this.checkedWords.set(page.id, checked);
-    const flagged = await this.plugin.wordCheck.flags(file.path, page.id, words);
-    if (!current() || !this.wordsChecked || this.checkedWords.get(page.id) !== checked) {
-      if (this.checkedWords.get(page.id) === checked) this.checkedWords.delete(page.id);
-      return;
-    }
-    surface.setWordFlags(
-      page.id,
-      flagged.map((w) => w.strokeIds),
-    );
-    checked.suggestions = await this.suggestFor(reading, flagged);
+    return {
+      kind: "check",
+      get current() {
+        return current();
+      },
+      read: async () => {
+        if (current() && !reading)
+          reading = await this.plugin.handwriting.readPage(page.strokes, true);
+      },
+      classify: async () => {
+        if (!current() || !reading) return;
+        this.keepReading(page, hash, reading);
+        checked = { hash, words: readWords(reading.lines) };
+        this.checkedWords.set(page.id, checked);
+        flagged = await this.plugin.wordCheck.flags(file.path, page.id, checked.words);
+      },
+      apply: () => {
+        if (current() && checked && this.checkedWords.get(page.id) === checked)
+          surface.setWordFlags(
+            page.id,
+            flagged.map((word) => word.strokeIds),
+          );
+      },
+      suggest: async () => {
+        if (!current() || !reading || !checked) return;
+        const suggestions = await this.suggestFor(reading, flagged);
+        if (current() && this.checkedWords.get(page.id) === checked)
+          checked.suggestions = suggestions;
+      },
+      finish: () => {
+        if (finished) return;
+        if (!current() && checked && this.checkedWords.get(page.id) === checked)
+          this.checkedWords.delete(page.id);
+        finished = true;
+        if (ownsReader) this.deviceBusy = false;
+      },
+    };
   }
 
   /**
@@ -4044,7 +4057,6 @@ export class InkView extends TextFileView {
         onPageChange: (index) => {
           this.sidebar?.setCurrentPage(index);
           this.scheduleLastPage();
-          this.scheduleWordCheck();
           const page =
             this.pluginView !== null
               ? this.pluginPageAt(this.pluginView, this.pluginDocumentEpoch, index)

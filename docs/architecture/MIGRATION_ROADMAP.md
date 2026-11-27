@@ -1129,3 +1129,19 @@ The background, reader, practice, command and host parity suites passed 175
 tests; typecheck, review lint and diff checks passed. A plugin-disable test
 holds an in-flight read and confirms it cannot commit after shutdown. Desktop
 verification of this batch and the remaining M8.2 quality gates are pending.
+
+### M8.2 handwriting — word checking batch
+
+The handwriting plugin now owns word-check scheduling and the sequence of
+reading, classification, underline application and suggestions. The typed SDK
+offers page-bound jobs and a settings-change subscription. The host retains the
+shared reader, lexicon, word caches and underline renderer. Jobs reject changed
+pages and stopped plugin lifetimes; closing a view or stopping the plugin
+withdraws the subscription and clears its underlines. Existing settings and
+the 1.5-second settle delay remain.
+
+The word-check, background, page-reader, practice and command suites passed
+118 tests, including plugin lifecycle and a page changed during classification.
+Typecheck, review lint and diff checks passed. Correction popovers and semantic
+selection orchestration remain in the host and are not yet migrated; desktop
+verification and the complete M8.2 gates remain pending.

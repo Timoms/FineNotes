@@ -9,7 +9,6 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type Page, type Stroke, blankPage } from "../../src/model/document";
 import { type GuardStore, ReadingGuard } from "../../src/recognition/reading-guard";
 import type { InkView as InkViewClass } from "../../src/view/ink-view";
-import { pageContentHash } from "../../src/recognition/page-transcripts";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 
@@ -178,15 +177,19 @@ describe("reading pages on the device", () => {
     });
     const flags = vi.fn(() => pending);
     const setWordFlags = vi.fn();
-    Object.assign(v.surface, { setWordFlags });
+    Object.assign(v.surface, { setWordFlags, document: v.doc });
     Object.assign(v.plugin, { settings: { checkHandwrittenWords: true }, wordCheck: { flags } });
     Object.assign(v, { keepReading: vi.fn(), suggestFor: vi.fn(), checkedWords: new Map() });
-    const task = (
-      v as unknown as { checkWords(page: Page, hash: string, value: typeof reading): Promise<void> }
-    ).checkWords(page, pageContentHash(page), reading);
+    const step = (v as unknown as InkViewClass).prepareWordCheck(() => true);
+    expect(step?.kind).toBe("check");
+    if (!step || step.kind !== "check") throw new Error("Expected a word check");
+    await step.read();
+    const task = step.classify();
     page.strokes.push(ink("later"));
     finish([]);
     await task;
+    step.apply();
+    step.finish();
     expect(setWordFlags).not.toHaveBeenCalled();
     expect(v.checkedWords.size).toBe(0);
   });

@@ -281,6 +281,8 @@ function run(id: string): void {
 /** An ink view without its DOM: an `InkView` whose members the test sets. */
 function inkView(members: Record<string, unknown> = {}): InstanceType<typeof InkView> {
   const view = Object.create(InkView.prototype) as InstanceType<typeof InkView>;
+  Object.defineProperty(view, "wordCheckListeners", { value: new Set(), configurable: true });
+  Object.defineProperty(view, "checkedWords", { value: new Map(), configurable: true });
   for (const [key, value] of Object.entries(members)) {
     Object.defineProperty(view, key, { value, writable: true, configurable: true });
   }

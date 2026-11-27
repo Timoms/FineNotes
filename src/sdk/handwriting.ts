@@ -3,6 +3,7 @@ import type { Disposable, ViewContext } from "./types";
 export const DEVICE_READ_IDLE_MS = 4000;
 export const DEVICE_READ_OPEN_MS = 2500;
 export const DEVICE_READ_NEXT_MS = 300;
+export const WORD_CHECK_WAIT_MS = 1500;
 
 export interface HandwritingModel {
   name: string;
@@ -50,8 +51,21 @@ export interface BackgroundReading {
   read(): Promise<void>;
   fail(): void;
   commit(): Promise<void>;
+  wordCheck(): WordCheckStep | null;
   finish(): void;
 }
+
+export interface WordCheckJob {
+  readonly kind: "check";
+  readonly current: boolean;
+  read(): Promise<void>;
+  classify(): Promise<void>;
+  apply(): void;
+  suggest(): Promise<void>;
+  finish(): void;
+}
+
+export type WordCheckStep = { readonly kind: "wait" } | WordCheckJob;
 
 export type BackgroundStep =
   { readonly kind: "wait" } | { readonly kind: "clear"; apply(): void } | BackgroundReading;
@@ -59,6 +73,8 @@ export type BackgroundStep =
 /** Host-owned practice files and their creation. */
 export interface HandwritingService {
   background(view: ViewContext): BackgroundStep | null;
+  wordCheck(view: ViewContext): WordCheckStep | null;
+  watchWordChecking(view: ViewContext, listener: () => void): Disposable;
   learn(): Promise<void>;
   enabled(): boolean;
   page(view: ViewContext): HandwritingPageSession | null;
