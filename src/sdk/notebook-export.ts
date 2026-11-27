@@ -9,7 +9,17 @@ export interface PdfExportJob {
   compose(): Promise<void>;
 }
 
+/** A dialog run with host-owned controls and output. */
+export interface PdfExportDialogJob {
+  readonly current: boolean;
+  begin(): boolean;
+  render(): Promise<void>;
+  success(): void;
+  failure(error: unknown): void;
+}
+
 export interface PdfExportHandler {
+  dialog(job: PdfExportDialogJob): Promise<void>;
   run(job: PdfExportJob): Promise<void>;
   pages(selection: PdfSelection): number[];
   parse(input: string, total: number): RangeResult;

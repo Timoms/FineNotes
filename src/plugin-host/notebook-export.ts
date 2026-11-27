@@ -1,6 +1,7 @@
 import type {
   Disposable,
   NotebookExportService,
+  PdfExportDialogJob,
   PdfExportHandler,
   PdfExportJob,
   PdfSelection,
@@ -14,6 +15,7 @@ export function notebookExportProvider(
   return (session) => ({
     registerPdf(view, handler) {
       if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
+      const dialog = session.guard((job: PdfExportDialogJob) => handler.dialog(job));
       const run = session.guard((job: PdfExportJob) => handler.run(job));
       const parse = session.guard((input: string, total: number) => handler.parse(input, total));
       const pages = session.guard((selection: PdfSelection) => handler.pages(selection));
@@ -23,6 +25,9 @@ export function notebookExportProvider(
       );
       return view.resources.add(
         register(view.id, () => session.isCurrent(view), {
+          dialog: async (job) => {
+            if (session.isCurrent(view)) await dialog(job);
+          },
           run: async (job) => {
             if (session.isCurrent(view)) await run(job);
           },

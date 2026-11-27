@@ -58,3 +58,40 @@ it("preserves page order, deselection and shift selection", async () => {
   expect(pdfExportHandler.parse("5", 4).ok).toBe(false);
   expect(pdfExportHandler.toggle(custom, 0, 2, true)).toEqual([3, 2, 1, 0]);
 });
+
+it("reports a failed dialog export and suppresses completion after cancellation", async () => {
+  const { exportDialog } = await import("../../src/plugins/notebook-export");
+  let active = true;
+  let finish!: () => void;
+  const rendering = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const success = vi.fn();
+  const failure = vi.fn();
+  const job = {
+    get current() {
+      return active;
+    },
+    begin: () => true,
+    render: () => rendering,
+    success,
+    failure,
+  };
+  const pending = exportDialog(job);
+  active = false;
+  finish();
+  await pending;
+  expect(success).not.toHaveBeenCalled();
+  expect(failure).not.toHaveBeenCalled();
+
+  active = true;
+  const error = new Error("disk full");
+  await exportDialog({
+    ...job,
+    current: true,
+    render: async () => {
+      throw error;
+    },
+  });
+  expect(failure).toHaveBeenCalledWith(error);
+});

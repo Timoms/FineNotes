@@ -21,7 +21,7 @@
 
 import { type App, Modal, setIcon } from "obsidian";
 import { type ExportScope, formatPageRange } from "../export/page-range";
-import type { PdfSelection, RangeResult } from "../sdk";
+import type { PdfExportDialogJob, PdfSelection, RangeResult } from "../sdk";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { releaseCanvas } from "./image-import";
 import { errorMessage } from "../util/errors";
@@ -38,6 +38,8 @@ export interface ExportPdfHost {
   /** "notebook" or "page": only the wording changes. */
   noun: string;
   pageCount: number;
+  current: () => boolean;
+  runDialog: (job: PdfExportDialogJob) => Promise<void>;
   pages: (selection: PdfSelection) => number[];
   parse: (input: string, total: number) => RangeResult;
   toggle: (
@@ -276,32 +278,61 @@ export class ExportPdfModal extends Modal {
 
     const run = async (): Promise<void> => {
       const pages = this.pages();
-      if (pages.length === 0 || this.busy) return;
-      this.busy = true;
-      this.cancelled = false;
-      go.disabled = true;
-      contentEl.addClass("is-busy");
-      for (const button of this.scopeButtons.values()) button.disabled = true;
-      status.removeClass("is-error");
+      let running = true;
+      let begun = false;
+      let rendering = false;
+      let settled = false;
+      let saved: ExportedPdf | null = null;
+      const current = (): boolean => running && !this.closed && this.host.current();
       try {
-        const saved = await this.host.export(
-          pages,
-          (done, total) => {
-            if (this.closed) return;
-            status.setText(done < total ? `Rendering page ${done + 1} of ${total}…` : "Saving…");
+        await this.host.runDialog({
+          get current() {
+            return current();
           },
-          () => this.cancelled,
-        );
-        if (this.closed) return;
-        this.renderDone(saved);
-      } catch (error) {
-        if (this.closed || (error instanceof DOMException && error.name === "AbortError")) return;
-        this.busy = false;
-        contentEl.removeClass("is-busy");
-        status.addClass("is-error");
-        status.setText(errorMessage(error));
-        for (const button of this.scopeButtons.values()) button.disabled = false;
-        sync(false);
+          begin: () => {
+            if (!current() || pages.length === 0 || this.busy || begun) return false;
+            begun = true;
+            this.busy = true;
+            this.cancelled = false;
+            go.disabled = true;
+            contentEl.addClass("is-busy");
+            for (const button of this.scopeButtons.values()) button.disabled = true;
+            status.removeClass("is-error");
+            return true;
+          },
+          render: async () => {
+            if (!current() || !begun || rendering) throw new Error("The export is unavailable.");
+            rendering = true;
+            saved = await this.host.export(
+              pages,
+              (done, total) => {
+                if (current())
+                  status.setText(
+                    done < total ? `Rendering page ${done + 1} of ${total}…` : "Saving…",
+                  );
+              },
+              () => this.cancelled || !current(),
+            );
+          },
+          success: () => {
+            if (current() && saved && !settled) {
+              settled = true;
+              this.renderDone(saved);
+            }
+          },
+          failure: (error) => {
+            if (!current() || !begun || settled) return;
+            settled = true;
+            this.busy = false;
+            contentEl.removeClass("is-busy");
+            status.addClass("is-error");
+            status.setText(errorMessage(error));
+            for (const button of this.scopeButtons.values()) button.disabled = false;
+            sync(false);
+          },
+        });
+      } finally {
+        running = false;
       }
     };
     go.addEventListener("click", () => void run());

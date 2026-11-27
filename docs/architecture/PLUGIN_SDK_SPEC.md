@@ -1022,7 +1022,8 @@ write after the handler ends.
 
 The draft `notebookExport` capability binds a PDF export handler to a view.
 The plugin selects streaming or vector-preserving composition and owns page
-scope, ordering, tap selection and typed page-range parsing. The host owns rendering, decorations and
+scope, ordering, tap selection, typed page-range parsing and dialog run
+sequencing. The host owns rendering, decorations and
 storage. Jobs expire with the handler, view or plugin. Progress and presentation workflows remain to be migrated.
 
 ```ts

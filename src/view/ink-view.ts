@@ -5007,6 +5007,10 @@ export class InkView extends TextFileView {
     new ExportPdfModal(this.app, {
       noun: this.isSinglePage ? "page" : "notebook",
       pageCount: total,
+      current,
+      runDialog: async (job) => {
+        if (current()) await binding.handler.dialog(job);
+      },
       pages: (selection) => (current() ? binding.handler.pages(selection) : []),
       parse: (input, total) =>
         current()

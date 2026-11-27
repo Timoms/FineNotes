@@ -2,6 +2,7 @@ import {
   allExportPages,
   parsePageRange,
   toggleExportSelection,
+  type PdfExportDialogJob,
   type PdfExportHandler,
   type PdfExportJob,
   type PluginDefinition,
@@ -13,7 +14,19 @@ export async function exportPdf(job: PdfExportJob): Promise<void> {
   else await job.stream();
 }
 
+export async function exportDialog(job: PdfExportDialogJob): Promise<void> {
+  if (!job.current || !job.begin()) return;
+  try {
+    await job.render();
+    if (job.current) job.success();
+  } catch (error) {
+    if (job.current && !(error instanceof DOMException && error.name === "AbortError"))
+      job.failure(error);
+  }
+}
+
 export const pdfExportHandler: PdfExportHandler = {
+  dialog: exportDialog,
   run: exportPdf,
   parse: parsePageRange,
   pages: (selection) =>

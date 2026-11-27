@@ -274,6 +274,12 @@ three-page Xournal notebook was exported with range `3, 1`; the dialog showed
 that order, and `pdf-lib` inspection confirmed the saved PDF contains two pages
 with dimensions 499.94 × 599.93 and 299.96 × 399.95 points, respectively.
 
+The export plugin now sequences dialog start, rendering, success and failure
+through a view-scoped job. The host retains controls, progress text and PDF
+storage. Tests cover failures and cancellation before presentation. Eleven
+focused suites passed 223 tests; typecheck, changed-file lint, review lint and an
+isolated build passed. Re-test the dialog in Development after deployment.
+
 The verified export build was deployed and reloaded only in Development after
 checking its destination and matching the isolated build hash. A disposable
 one-page notebook was exported to PDF, opened in Obsidian and visually checked:
@@ -304,7 +310,7 @@ including archive detection, warnings, PDF page ranges, cancellation and
 staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
 decompression, format parsers and vault writes host-owned.
-Continue M8.6 by moving progress, cancellation and sharing
+Continue M8.6 by auditing progress, cancellation and sharing
 workflow decisions from `InkView.exportPdf` and `ExportPdfModal` through the
 view-scoped SDK plugin. Preserve streamed raster and vector PDF paths, output
 order, watermark decorations, rollback and original-document guards; inspect
