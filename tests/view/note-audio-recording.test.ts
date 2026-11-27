@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { History } from "../../src/model/history";
-import type { AudioRecordingRemove } from "../../src/sdk";
+import type { AudioRecordingRemove, AudioTranscriptionCancel } from "../../src/sdk";
 
 const recorder = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock("obsidian", () => import("./fake-obsidian"));
@@ -32,7 +32,7 @@ function setup(isLocked = () => false) {
   };
   const toolbar = { setRecording: vi.fn() };
   const plugin = {
-    speech: { subscribe: () => () => {} },
+    speech: { subscribe: () => () => {}, cancel: vi.fn() },
     settings: {
       imagesFolder: "",
       recordingsFolder: "",
@@ -56,7 +56,7 @@ function setup(isLocked = () => false) {
   } as never);
   Object.assign(audio, { showPill() {}, explainLimit() {} });
   const binding = audio.registerRecording(() => true, recordingHandler());
-  return { audio, binding, surface, toolbar, replacement, trash };
+  return { audio, binding, surface, toolbar, replacement, trash, plugin };
 }
 
 beforeEach(() => {
@@ -248,4 +248,28 @@ it("rejects locked, removed, disabled and retained recording removal actions", (
   (item.audio as unknown as { remove(recording: typeof saved): void }).remove(saved);
   expect(item.surface.applyCommand).not.toHaveBeenCalled();
   expect(item.trash).not.toHaveBeenCalled();
+});
+
+it("cancels device transcription only while its audio binding is current", () => {
+  const item = setup();
+  item.audio.cancelDeviceTranscription();
+  expect(item.plugin.speech.cancel).toHaveBeenCalledOnce();
+  item.binding.dispose();
+  item.audio.cancelDeviceTranscription();
+  expect(item.plugin.speech.cancel).toHaveBeenCalledOnce();
+});
+
+it("expires retained device-transcription cancellation jobs", () => {
+  const item = setup();
+  let retained!: AudioTranscriptionCancel;
+  item.audio.registerRecording(() => true, {
+    ...recordingHandler(),
+    cancelTranscription: (job) => {
+      retained = job;
+    },
+  });
+  item.audio.cancelDeviceTranscription();
+  expect(retained.current).toBe(false);
+  retained.cancel();
+  expect(item.plugin.speech.cancel).not.toHaveBeenCalled();
 });

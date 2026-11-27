@@ -2822,7 +2822,7 @@ export class InkView extends TextFileView {
       "transcribe-device": () => {
         this.plugin.runPluginCommand("audio/transcribe-device", this.pluginView);
       },
-      "transcribe-device-cancel": () => this.plugin.speech.cancel(),
+      "transcribe-device-cancel": () => this.audio?.cancelDeviceTranscription(),
       ask: () => this.openAsk(),
       "generate-image": () => this.openGenerateImage(),
       settings: () => this.plugin.openSettingsTab(),

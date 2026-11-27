@@ -797,6 +797,13 @@ coverage passed (93.75% statements, 87.78% branches, 93.96% functions, 95.56%
 lines). Full lint, review lint, formatting, notebook compatibility within the
 suite and diff checks passed.
 
+The device-transcription cancellation batch routes both the audio sidebar and
+notebook menu controls through the scoped audio plugin. The host retains the
+speech engine; disabled or expired bindings cannot cancel a later job. Six
+focused suites passed 151 tests; typecheck, changed-file lint, review lint and an
+isolated build passed. No microphone or speech job was started. Device UI
+verification and full gates remain open.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -815,7 +822,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the M8.4 audio orchestration audit, including
+Next: run full gates, then continue the M8.4 audio orchestration audit, including
 transcript opening and sidebar lifecycle; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent

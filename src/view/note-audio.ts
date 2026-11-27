@@ -69,6 +69,7 @@ import type {
   AudioRecordingStop,
   AudioRecordingDiscard,
   AudioRecordingRemove,
+  AudioTranscriptionCancel,
   Disposable,
   Resources,
 } from "../sdk";
@@ -610,7 +611,7 @@ export class NoteAudio {
       play: (recording) => this.play(recording),
       transcribe: (recording) => void this.transcribe(recording),
       transcribeOnDevice: (recording) => void this.transcribeOnDevice(recording),
-      stopDevice: () => this.host.plugin.speech.cancel(),
+      stopDevice: () => this.cancelDeviceTranscription(),
       openTranscript: (recording) => this.openTranscript(recording),
       remove: (recording) => this.remove(recording),
       record: () => this.toggleRecording(),
@@ -707,6 +708,30 @@ export class NoteAudio {
     };
     try {
       binding.handler.remove(job);
+    } finally {
+      active = false;
+    }
+  }
+
+  cancelDeviceTranscription(): void {
+    const binding = this.recordingBinding;
+    if (!binding?.current()) return;
+    let active = true;
+    let cancelled = false;
+    const current = () =>
+      active && this.alive && this.recordingBinding === binding && binding.current();
+    const job: AudioTranscriptionCancel = {
+      get current() {
+        return current();
+      },
+      cancel: () => {
+        if (!current() || cancelled) return;
+        cancelled = true;
+        this.host.plugin.speech.cancel();
+      },
+    };
+    try {
+      binding.handler.cancelTranscription(job);
     } finally {
       active = false;
     }

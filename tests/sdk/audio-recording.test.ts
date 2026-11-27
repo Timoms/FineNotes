@@ -131,3 +131,11 @@ it("removes only after authorization and stops if the view expires", () => {
   recordingHandler().remove(job);
   expect(calls).toEqual([]);
 });
+
+it("does not cancel transcription through a stale audio job", () => {
+  const cancel = vi.fn();
+  const handler = recordingHandler();
+  handler.cancelTranscription({ current: true, cancel });
+  handler.cancelTranscription({ current: false, cancel });
+  expect(cancel).toHaveBeenCalledOnce();
+});

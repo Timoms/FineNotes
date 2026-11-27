@@ -50,6 +50,12 @@ export interface AudioRecordingHandler {
   stop(job: AudioRecordingStop): Promise<void>;
   discard(job: AudioRecordingDiscard): Promise<void>;
   remove(job: AudioRecordingRemove): void;
+  cancelTranscription(job: AudioTranscriptionCancel): void;
+}
+
+export interface AudioTranscriptionCancel {
+  readonly current: boolean;
+  cancel(): void;
 }
 
 /** Remove a recording from this notebook without deleting its audio file. */
