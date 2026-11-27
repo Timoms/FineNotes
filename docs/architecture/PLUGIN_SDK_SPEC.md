@@ -168,6 +168,10 @@ deactivation. SDK menus mount in a separate
 surface using the shared expansion machinery, but still share legacy detail
 markup and styling; physical stylus and touch behavior remains unverified.
 
+The pen plugin chooses between highlighter text-mark and ink startup through a
+view-scoped job. The host owns calibrated samples, stroke rejoining and history;
+start jobs expire immediately after the decision.
+
 The `nativeTools` capability exposes host-controlled pen, shape, text, selection, laser and eraser tools,
 with per-view ownership that survives document changes. When an active owner
 stops, the host prefers an available non-writing tool if the pen is disabled.

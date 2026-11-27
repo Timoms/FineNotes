@@ -963,6 +963,7 @@ export default class GoodObsidianPlugin extends Plugin {
           },
         }),
         pen: penProvider({
+          registerStart: (view, current, run) => requireView(view).registerPenStart(current, run),
           registerGesturePolicy: (view, current, decide) =>
             requireView(view).registerPenGesturePolicy(current, decide),
           read: (view) => this.pluginViews.get(view)?.readPluginPen() ?? null,

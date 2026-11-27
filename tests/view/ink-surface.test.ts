@@ -27,6 +27,7 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
+import { startPen } from "../../src/plugins/pen";
 import {
   rulerPointerFinish,
   rulerPointerMove,
@@ -61,6 +62,7 @@ import type {
   RulerMoveJob,
   RulerFinishJob,
   RulerTouchJob,
+  PenStartJob,
 } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
@@ -411,6 +413,78 @@ describe("plugin selection editing", () => {
     });
     run(surface, "routeSelectionEdit", "cut");
     expect(removeSelection).not.toHaveBeenCalled();
+  });
+});
+
+describe("plugin pen start", () => {
+  it.each(["pen", "highlighter"] as const)("starts and rejoins %s ink once", (tool) => {
+    const box = { index: 0 };
+    const builder = { add: vi.fn() };
+    const resumeLifted = vi.fn(() => builder);
+    const drawWet = vi.fn();
+    let retained!: PenStartJob;
+    const surface = surfaceWith({
+      doc: {},
+      activePage: box,
+      toolState: { tool },
+      callbacks: {
+        penStart: (job: PenStartJob) => {
+          retained = job;
+          startPen(job);
+        },
+      },
+      startTextMark: () => false,
+      resumeLifted,
+      builderOpts: () => ({}),
+      restartHold: vi.fn(),
+      watchCircleHold: vi.fn(),
+      renderer: { clearWet: vi.fn() },
+      drawWet,
+    });
+    run(surface, "inkDown", box, { x: 10, y: 20 }, { pointerType: "pen" });
+    expect(resumeLifted).toHaveBeenCalledOnce();
+    expect(builder.add).toHaveBeenCalledExactlyOnceWith({ x: 10, y: 20, pointerType: "pen" });
+    expect(drawWet).toHaveBeenCalledOnce();
+    expect(retained.current).toBe(false);
+    retained.beginInk();
+    expect(resumeLifted).toHaveBeenCalledOnce();
+  });
+
+  it("rejects out-of-order and stale pen starts", () => {
+    const box = { index: 0 };
+    const resumeLifted = vi.fn();
+    const surface = surfaceWith({
+      doc: {},
+      activePage: box,
+      toolState: { tool: "pen" },
+      callbacks: {
+        penStart: (job: PenStartJob) => {
+          job.beginInk();
+          expect(job.textMark()).toBe(false);
+          surface.doc = {};
+          job.beginInk();
+        },
+      },
+      startTextMark: () => false,
+      resumeLifted,
+    });
+    run(surface, "inkDown", box, { x: 10, y: 20 }, {});
+    expect(resumeLifted).not.toHaveBeenCalled();
+  });
+
+  it("keeps a highlighter text mark instead of starting ink", () => {
+    const box = { index: 0 };
+    const resumeLifted = vi.fn();
+    const surface = surfaceWith({
+      doc: {},
+      activePage: box,
+      toolState: { tool: "highlighter" },
+      callbacks: { penStart: startPen },
+      startTextMark: () => true,
+      resumeLifted,
+    });
+    run(surface, "inkDown", box, { x: 10, y: 20 }, {});
+    expect(resumeLifted).not.toHaveBeenCalled();
   });
 });
 
@@ -2717,6 +2791,26 @@ describe("resumeLifted", () => {
     expect(w.surface.penDownAt).toBe(1234);
     expect((w.surface.diagSums as { rejoins: number }).rejoins).toBe(1);
     expect(w.surface.lastLift).toBeNull();
+  });
+
+  it("rejoins the real committed stroke through the pen plugin start", () => {
+    const { w, builder } = lifted();
+    const box = boxOf(w.doc, 0);
+    const drawWet = vi.fn();
+    Object.assign(w.surface, {
+      activePage: box,
+      toolState: { tool: "pen" },
+      callbacks: { ...(w.surface.callbacks as object), penStart: startPen },
+      startTextMark: () => false,
+      restartHold: vi.fn(),
+      watchCircleHold: vi.fn(),
+      drawWet,
+    });
+    run(w.surface, "inkDown", box, { x: 41, y: 11 }, { pressure: 0, pointerType: "pen" });
+    expect(w.surface.builder).toBe(builder);
+    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+    expect(w.history.canRedo()).toBe(false);
+    expect(drawWet).toHaveBeenCalledOnce();
   });
 
   it("leaves a stroke alone when the pen was off the glass for longer", () => {

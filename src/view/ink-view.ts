@@ -44,6 +44,7 @@ import type {
   PdfExportHandler,
   PdfImportHandler,
   PenGestureContext,
+  PenStartJob,
   EraserDabJob,
   EraserGestureJob,
   ShapePresetJob,
@@ -651,6 +652,7 @@ export class InkView extends TextFileView {
   private unwatchUpdates: (() => void) | null = null;
   /** This view's handle for SDK plugins, while it is open. */
   pluginView: string | null = null;
+  private penStart: { current: () => boolean; run: (job: PenStartJob) => void } | null = null;
   private penGesturePolicy: {
     current: () => boolean;
     decide: (context: PenGestureContext) => boolean;
@@ -1070,6 +1072,16 @@ export class InkView extends TextFileView {
     this.toolState.tool = next;
     this.surface.setTool(next);
     this.toolbar?.setState(this.toolState);
+  }
+
+  registerPenStart(current: () => boolean, run: (job: PenStartJob) => void): Disposable {
+    const binding = { current, run };
+    this.penStart = binding;
+    return {
+      dispose: () => {
+        if (this.penStart === binding) this.penStart = null;
+      },
+    };
   }
 
   registerPenGesturePolicy(
@@ -4351,6 +4363,10 @@ export class InkView extends TextFileView {
         paper: this.shownPaper(),
       },
       {
+        penStart: (job) => {
+          const binding = this.penStart;
+          if (binding?.current()) binding.run(job);
+        },
         penGesturePolicy: (context) => {
           const binding = this.penGesturePolicy;
           return !!binding?.current() && binding.decide(context);

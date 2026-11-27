@@ -5,7 +5,14 @@ import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { penProvider } from "../../src/plugin-host/pen";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import { penPlugin } from "../../src/plugins/pen";
-import type { Control, PenChange, PenService, PenSnapshot, ViewContext } from "../../src/sdk";
+import type {
+  Control,
+  PenChange,
+  PenService,
+  PenSnapshot,
+  PenStartJob,
+  ViewContext,
+} from "../../src/sdk";
 
 function snapshot(): PenSnapshot {
   return {
@@ -58,6 +65,7 @@ describe("production pen plugin", () => {
     const state = snapshot();
     const changes: PenChange[] = [];
     let active = false;
+    let start!: (job: PenStartJob) => void;
     let controls: readonly Control[] = [];
     let gesturePolicy!: (context: {
       kind:
@@ -75,6 +83,10 @@ describe("production pen plugin", () => {
       definitions: [penPlugin()],
       services: {
         pen: penProvider({
+          registerStart: (_view, _current, run) => {
+            start = run;
+            return { dispose() {} };
+          },
           registerGesturePolicy: (_view, _current, decide) => {
             gesturePolicy = decide;
             return { dispose() {} };
@@ -245,6 +257,11 @@ describe("production pen plugin", () => {
     expect(changes).toContainEqual({ kind: "select-saved", index: 0 });
     expect(button?.isActive?.("v")).toBe(false);
     await host.disable("pen");
+    const textMark = vi.fn(() => false);
+    const beginInk = vi.fn();
+    start({ current: true, textMark, beginInk });
+    expect(textMark).not.toHaveBeenCalled();
+    expect(beginInk).not.toHaveBeenCalled();
     expect(gesturePolicy({ kind: "auto-shape", enabled: true, practice: false })).toBe(false);
     expect(active).toBe(false);
     expect(toolbar.items()).toEqual([]);
@@ -279,6 +296,7 @@ describe("production pen plugin", () => {
       ],
       services: {
         pen: penProvider({
+          registerStart: () => ({ dispose() {} }),
           registerGesturePolicy: () => ({ dispose() {} }),
           read: () => state,
           change,

@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.5 import result integrity
+## Current batch: M9 pen start
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -951,6 +951,17 @@ and verifies that the completed notebook is reported in the stopped notice.
 Three focused suites passed 54 tests; changed-file lint and diff checks passed.
 The test uses a fake vault and does not modify a notebook.
 
+The pen-start batch moves the choice between highlighter text marks and ink
+startup into the view-scoped pen plugin. The host retains calibrated samples,
+stroke builders and rejoin/history operations; jobs expire on return and reject
+out-of-order or stale actions. Four focused suites passed 228 tests, including a
+real in-memory stroke rejoin, text-mark routing and disabled callbacks; typecheck,
+changed-file lint, review lint and an isolated build passed. A synthetic 500,000
+start benchmark measured 73.19 ms for plugin job sequencing versus 0.83 ms for
+a direct increment; it excludes host guards, geometry, rendering and real input.
+Physical pointer and Development UI acceptance remain open. Run full gates after
+this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -969,7 +980,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the import parity audit and the lifecycle and SDK stabilization audit, then
+Next: run full gates, then verify pen disable/rejoin safety and continue the
+import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.

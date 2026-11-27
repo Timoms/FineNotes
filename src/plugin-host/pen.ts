@@ -11,6 +11,7 @@ import { PluginHostError } from "../sdk/errors";
 import type {
   Disposable,
   PenGestureContext,
+  PenStartJob,
   PenChange,
   PenGestureSettings,
   PenService,
@@ -21,6 +22,11 @@ import type {
 import type { PluginSession } from "./host";
 
 export interface PenPorts {
+  registerStart(
+    view: ViewHandle,
+    current: () => boolean,
+    run: (job: PenStartJob) => void,
+  ): Disposable;
   registerGesturePolicy(
     view: ViewHandle,
     current: () => boolean,
@@ -57,6 +63,20 @@ export function penProvider(ports: PenPorts): (session: PluginSession) => PenSer
       };
     };
     return {
+      registerStart: (view, run) => {
+        if (!session.isCurrent(view))
+          throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+        const guarded = session.guard(run);
+        return view.resources.add(
+          ports.registerStart(
+            view.id,
+            () => session.isCurrent(view),
+            (job) => {
+              if (session.isCurrent(view)) guarded(job);
+            },
+          ),
+        );
+      },
       registerGesturePolicy: (view, decide) => {
         if (!session.isCurrent(view))
           throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");

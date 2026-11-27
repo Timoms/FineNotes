@@ -1245,7 +1245,15 @@ export interface PenGestureContext {
   readonly practice: boolean;
 }
 
+/** Start ink or an existing highlighter text mark on the current page. */
+export interface PenStartJob {
+  readonly current: boolean;
+  textMark(): boolean;
+  beginInk(): void;
+}
+
 export interface PenService {
+  registerStart(view: ViewContext, run: (job: PenStartJob) => void): Disposable;
   registerGesturePolicy(
     view: ViewContext,
     decide: (context: PenGestureContext) => boolean,

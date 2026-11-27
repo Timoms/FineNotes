@@ -1,11 +1,16 @@
 import type {
   Control,
   PenGestureSettings,
+  PenStartJob,
   PenKind,
   PenService,
   PluginDefinition,
   ViewContext,
 } from "../../sdk";
+
+export function startPen(job: PenStartJob): void {
+  if (job.current && !job.textMark() && job.current) job.beginInk();
+}
 
 const PEN_TYPES: readonly { id: PenKind; label: string }[] = [
   { id: "fountain", label: "Fountain pen" },
@@ -329,6 +334,7 @@ export function penPlugin(): PluginDefinition {
         const tools = context.service("nativeTools");
         context.onView((view) => {
           tools.own(view, "pen");
+          pen.registerStart(view, startPen);
           pen.registerGesturePolicy(
             view,
             (state) =>

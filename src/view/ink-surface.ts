@@ -23,6 +23,7 @@ import type {
   RulerFinishJob,
   RulerTouchJob,
   PenGestureContext,
+  PenStartJob,
   PenGestureKind,
   Resources,
 } from "../sdk";
@@ -693,6 +694,7 @@ export interface InkSurfaceCallbacks {
   straightenHighlighter?: () => boolean;
   /** Pen plugin decides which pen gestures may run. */
   penGesturePolicy?: (context: PenGestureContext) => boolean;
+  penStart: (job: PenStartJob) => void;
   /** The eraser plugin routes each dab while the host keeps calibrated geometry. */
   eraserDab: (job: EraserDabJob) => boolean;
   eraserGesture: (job: EraserGestureJob) => void;
@@ -6082,20 +6084,43 @@ export class InkSurface {
       });
       return;
     }
-    if (this.startTextMark(box, at)) return;
-    const resumed = this.resumeLifted(box, at);
-    const builder = resumed ?? new StrokeBuilder(this.builderOpts());
-    builder.add({ ...sample, ...at });
-    this.strokeInput = sample.pointerType ?? "";
-    this.builder = builder;
-    this.snap = null;
-    this.diagHold = { fired: false, verdict: "" };
-    this.restartHold(at);
-    this.watchCircleHold(box, at);
-    this.renderer?.clearWet();
-    // A carried-on stroke is drawn wet at once: its committed ink has just
-    // been taken back, and the dry layer drops it on the next frame.
-    if (resumed) this.drawWet();
+    const document = this.doc;
+    let active = true;
+    let checked = false;
+    let marked = false;
+    let begun = false;
+    const current = () => active && this.doc === document && this.activePage === box;
+    const job: PenStartJob = {
+      get current() {
+        return current();
+      },
+      textMark: () => {
+        if (!current() || checked) return true;
+        checked = true;
+        marked = this.startTextMark(box, at);
+        return marked;
+      },
+      beginInk: () => {
+        if (!current() || !checked || marked || begun) return;
+        begun = true;
+        const resumed = this.resumeLifted(box, at);
+        const builder = resumed ?? new StrokeBuilder(this.builderOpts());
+        builder.add({ ...sample, ...at });
+        this.strokeInput = sample.pointerType ?? "";
+        this.builder = builder;
+        this.snap = null;
+        this.diagHold = { fired: false, verdict: "" };
+        this.restartHold(at);
+        this.watchCircleHold(box, at);
+        this.renderer?.clearWet();
+        if (resumed) this.drawWet();
+      },
+    };
+    try {
+      this.callbacks.penStart(job);
+    } finally {
+      active = false;
+    }
   }
 
   /**
