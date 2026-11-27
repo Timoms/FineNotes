@@ -4490,12 +4490,26 @@ export class InkView extends TextFileView {
    */
   async openSearch(): Promise<void> {
     if (!this.file || !this.surface) return;
+    const surface = this.surface;
+    const file = this.file;
+    const epoch = this.pluginDocumentEpoch;
+    const revision = this.pluginRevision;
+    const current = (): boolean =>
+      this.surface === surface &&
+      this.file === file &&
+      this.pluginDocumentEpoch === epoch &&
+      this.pluginRevision === revision;
     const pages = await this.notebookTextIndex();
+    if (!current()) return;
     new NotebookSearchModal(this.app, {
       index: pages,
       initial: this.lastSearch,
-      onQuery: (query) => (this.lastSearch = query),
-      goTo: (index, query) => void this.showSearchHits(index, query),
+      onQuery: (query) => {
+        if (current()) this.lastSearch = query;
+      },
+      goTo: (index, query) => {
+        if (current()) void this.showSearchHits(index, query);
+      },
     }).open();
   }
 

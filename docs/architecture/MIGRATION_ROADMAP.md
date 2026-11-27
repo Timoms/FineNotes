@@ -965,3 +965,54 @@ selection; touch focus and mobile keyboard/layout; camera capture and scan
 gestures; and same-device input, frame, save and memory comparisons on dense
 and PDF-backed notebooks. These checks require physical hardware and are not
 inferred from desktop or headless tests. M8 work has not begun.
+
+### M8 preparation — parity inventory
+
+M8 is authorized. The following requirements describe the existing workflows
+to preserve before their respective migrations. All groups remain open.
+
+- **Search and recognition:** Search typed text, notebook and sidecar
+  transcripts and PDF text; preserve case/accent folding, query history,
+  snippets, page navigation and ink/text highlights. Search remains available
+  in protected notebooks. Preserve page hashes, stale-result checks, Tasks and
+  link suggestions; disabling a reader must not delete transcripts. Recognition
+  providers need typed, validated jobs and document-scoped cancellation.
+- **Local handwriting:** Preserve Grape model selection and licensing,
+  downloads, filtered ink, practice and training, corrections, spelling and
+  learned data. Keep pen-busy scheduling, page hashes, stale-result refusal,
+  worker cleanup and managed transcript persistence.
+- **Cloud AI:** Preserve provider and endpoint configuration, OpenRouter,
+  consent and secrets, handwriting requests, Ask conversations and
+  attachments, tool permissions and confirmations, generated images, errors
+  and document rebind guards. Plugins must not receive raw credentials or
+  unrestricted vault access.
+- **Audio and speech:** Preserve recording formats, microphone lifecycle,
+  chunk flushing, clock and ink synchronization, recording browser, replay,
+  seeking, local Whisper models, cloud transcription and transcript notes.
+  Preserve cancellation, upload limits, window overlap and deduplication.
+- **Import and export:** Preserve every existing format, sniff order, PDF page
+  ranges and recovered annotations, fidelity warnings, staged writes and
+  rollback. Export must preserve selected/current/all page ranges, cancellation,
+  streaming raster and vector PDF paths, annotations, sharing and source files.
+
+The current SDK provider interfaces in `PLUGIN_SDK_SPEC.md` are sketches, not
+implemented contracts. M8 must add consumer-backed public contracts, validate
+provider output, scope resources and cancel work on disable or document change.
+Each batch requires regression and lifecycle tests and verified fallback before
+removing its original orchestration. M9 remains unauthorized and blocked on
+M8 acceptance.
+
+### M8 search — started, migration incomplete
+
+Search index loading now refuses to open its modal if its originating file,
+view, document generation or revision changes while loading. Retained query and
+result callbacks also refuse a stale document or revision. The focused search
+lifetime and notebook-search suites pass (23 tests), as do typecheck and lint
+for the changed files. This is a lifecycle fix, not a completed SDK migration.
+
+Next: define a typed search service with document-scoped index and navigation
+operations; move query/result orchestration and command ownership into a
+bundled search plugin; preserve the existing modal, toolbar, command alias,
+read-only behavior, transcript/PDF sources and highlights. Add disable,
+document replacement and stale-result tests, then verify parity before starting
+the handwriting group. The six M8 groups remain open.
