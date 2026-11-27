@@ -1,5 +1,5 @@
 import { type App, FuzzySuggestModal, Modal, Notice, Setting, type TFile } from "obsidian";
-import { allPages, parsePageRange } from "../export/page-range";
+import type { PdfImportInsertJob } from "../sdk";
 import { DialogKeyboard } from "./dialog-keyboard";
 import { errorMessage } from "../util/errors";
 
@@ -27,6 +27,7 @@ export class PdfImportModal extends Modal {
   private range = "";
   private all = true;
   private busy = false;
+  private importDialogOpen = false;
   private keyboard: DialogKeyboard | null = null;
 
   constructor(
@@ -34,12 +35,15 @@ export class PdfImportModal extends Modal {
     private readonly name: string,
     private readonly total: number,
     private readonly insert: (indices: number[]) => Promise<boolean>,
+    private readonly runImport: (job: PdfImportInsertJob) => Promise<void>,
+    private readonly isPdfImportCurrent: () => boolean,
     private readonly onImportClosed: () => void = () => {},
   ) {
     super(app);
   }
 
   override onOpen(): void {
+    this.importDialogOpen = true;
     this.titleEl.setText("Import PDF");
     this.modalEl.addClass("finenotes-x-dialog");
     this.contentEl.createEl("p", {
@@ -72,25 +76,70 @@ export class PdfImportModal extends Modal {
           .setButtonText("Import")
           .setCta()
           .onClick(async () => {
-            if (this.busy) return;
-            const result = this.all
-              ? { ok: true as const, pages: allPages(this.total) }
-              : parsePageRange(this.range, this.total);
-            if (!result.ok) {
-              new Notice(result.error.replace(/export/g, "import").replace(/notebook/g, "PDF"));
-              return;
-            }
-            this.busy = true;
-            button.setDisabled(true);
-            try {
-              if (await this.insert(result.pages)) this.close();
-              else
-                new Notice("PDF import stopped: the notebook is no longer available for editing.");
-            } catch (error) {
-              new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
-            } finally {
+            let running = true;
+            let begun = false;
+            let started = false;
+            let finished = false;
+            const current = (): boolean =>
+              running && this.importDialogOpen && this.isPdfImportCurrent();
+            const finish = (): void => {
+              if (finished || !begun) return;
+              finished = true;
               this.busy = false;
               button.setDisabled(false);
+            };
+            try {
+              await this.runImport({
+                get current() {
+                  return current();
+                },
+                all: this.all,
+                range: this.range,
+                total: this.total,
+                invalid: (message) => {
+                  if (current())
+                    new Notice(message.replace(/export/g, "import").replace(/notebook/g, "PDF"));
+                },
+                begin: () => {
+                  if (!current() || this.busy || begun) return false;
+                  begun = true;
+                  this.busy = true;
+                  button.setDisabled(true);
+                  return true;
+                },
+                insert: async (indices) => {
+                  if (
+                    !current() ||
+                    !begun ||
+                    started ||
+                    indices.length === 0 ||
+                    new Set(indices).size !== indices.length ||
+                    indices.some(
+                      (index) => !Number.isInteger(index) || index < 0 || index >= this.total,
+                    )
+                  )
+                    throw new Error("The PDF import is unavailable.");
+                  started = true;
+                  return this.insert([...indices]);
+                },
+                success: () => {
+                  if (current()) this.close();
+                },
+                refused: () => {
+                  if (current())
+                    new Notice(
+                      "PDF import stopped: the notebook is no longer available for editing.",
+                    );
+                },
+                failure: (error) => {
+                  if (current())
+                    new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
+                },
+                finish,
+              });
+            } finally {
+              running = false;
+              finish();
             }
           }),
       )
@@ -104,6 +153,7 @@ export class PdfImportModal extends Modal {
       );
   }
   override onClose(): void {
+    this.importDialogOpen = false;
     this.keyboard?.end();
     this.contentEl.empty();
     this.onImportClosed();

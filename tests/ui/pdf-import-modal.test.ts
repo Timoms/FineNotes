@@ -1,4 +1,5 @@
 import type { Modal } from "../fakes/obsidian";
+import type { PdfImportInsertJob } from "../../src/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -39,13 +40,14 @@ vi.mock("../../src/view/dialog-keyboard", () => ({
 }));
 const { PdfImportModal, VaultPdfSuggestModal } = await import("../../src/view/pdf-import-modal");
 const { Setting } = await import("../fakes/obsidian");
+const { insertPdfPages } = await import("../../src/plugins/notebook-import");
 beforeEach(() => {
   Setting.created.length = 0;
   state.changes.length = 0;
   state.notices.length = 0;
 });
-function open(insert = vi.fn(async (_pages: number[]) => true)) {
-  const modal = new PdfImportModal({} as never, "Lecture.pdf", 6, insert);
+function open(insert = vi.fn(async (_pages: number[]) => true), run = insertPdfPages) {
+  const modal = new PdfImportModal({} as never, "Lecture.pdf", 6, insert, run, () => true);
   modal.open();
   return {
     modal: modal as unknown as InstanceType<typeof Modal>,
@@ -109,6 +111,27 @@ describe("PDF import dialog", () => {
     await retry;
     expect(modal.isOpen).toBe(false);
   });
+  it("rejects a retained insertion job after the handler returns", async () => {
+    let retained!: PdfImportInsertJob;
+    const { insert, buttons } = open(undefined, async (job) => {
+      retained = job;
+    });
+    await buttons.button("Import").click();
+    expect(retained.current).toBe(false);
+    expect(retained.begin()).toBe(false);
+    await expect(retained.insert([0])).rejects.toThrow("unavailable");
+    expect(insert).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate page indices supplied by a handler", async () => {
+    const { insert, buttons } = open(undefined, async (job) => {
+      expect(job.begin()).toBe(true);
+      await expect(job.insert([0, 0])).rejects.toThrow("unavailable");
+    });
+    await buttons.button("Import").click();
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("keeps the dialog open and shows an attachment error", async () => {
     const { modal, buttons } = open(
       vi.fn(async () => {

@@ -42,7 +42,7 @@ import type {
   AudioPlaybackHandler,
   AudioRecordingHandler,
   PdfExportHandler,
-  PdfImportReadJob,
+  PdfImportHandler,
   PenGestureContext,
   AskConversation,
   AskConversationFactory,
@@ -648,7 +648,7 @@ export class InkView extends TextFileView {
   } | null = null;
   private pdfImporter: {
     current: () => boolean;
-    run: (job: PdfImportReadJob) => Promise<void>;
+    handler: PdfImportHandler;
     dialogs: Set<PdfImportModal>;
   } | null = null;
   private pdfExporter: {
@@ -6915,11 +6915,8 @@ export class InkView extends TextFileView {
     }
   }
 
-  registerPdfImporter(
-    current: () => boolean,
-    run: (job: PdfImportReadJob) => Promise<void>,
-  ): Disposable {
-    const binding = { current, run, dialogs: new Set<PdfImportModal>() };
+  registerPdfImporter(current: () => boolean, handler: PdfImportHandler): Disposable {
+    const binding = { current, handler, dialogs: new Set<PdfImportModal>() };
     this.pdfImporter = binding;
     return {
       dispose: () => {
@@ -7061,7 +7058,7 @@ export class InkView extends TextFileView {
       finished = true;
     };
     try {
-      await binding.run({
+      await binding.handler.prepare({
         get current() {
           return active();
         },
@@ -7094,6 +7091,8 @@ export class InkView extends TextFileView {
               item.pages = indices.map((page) => ({ ...pages[page], page }));
               return this.insertScans([item], "Import PDF", canInsert);
             },
+            (job) => binding.handler.insert(job),
+            () => open && current(),
             () => {
               open = false;
               binding.dialogs.delete(modal);

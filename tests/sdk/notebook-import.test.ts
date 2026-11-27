@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { PluginHost } from "../../src/plugin-host/host";
 import { notebookImportProvider } from "../../src/plugin-host/notebook-import";
 import { notebookImportPlugin } from "../../src/plugins/notebook-import";
-import type { NotebookImportJob, PdfImportReadJob } from "../../src/sdk";
+import type { NotebookImportJob, PdfImportInsertJob, PdfImportReadJob } from "../../src/sdk";
 
 it("stops a batch after the current file when the plugin is disabled", async () => {
   let current!: () => boolean;
@@ -193,7 +193,7 @@ it("stops PDF preparation before measuring when the plugin is disabled", async (
         () => ({ dispose() {} }),
         (_view, active, callback) => {
           current = active;
-          run = callback;
+          run = callback.prepare;
           return { dispose };
         },
       ),
@@ -223,4 +223,39 @@ it("stops PDF preparation before measuring when the plugin is disabled", async (
   expect(finish).toHaveBeenCalledOnce();
   expect(dispose).toHaveBeenCalledOnce();
   await host.dispose();
+});
+
+it("does not present a PDF insertion result after its view ends", async () => {
+  const { insertPdfPages } = await import("../../src/plugins/notebook-import");
+  let active = true;
+  let finishInsert!: (inserted: boolean) => void;
+  const pendingInsert = new Promise<boolean>((resolve) => {
+    finishInsert = resolve;
+  });
+  const success = vi.fn();
+  const refused = vi.fn();
+  const finish = vi.fn();
+  const job: PdfImportInsertJob = {
+    get current() {
+      return active;
+    },
+    all: false,
+    range: "3, 1",
+    total: 3,
+    invalid: vi.fn(),
+    begin: () => true,
+    insert: vi.fn(() => pendingInsert),
+    success,
+    refused,
+    failure: vi.fn(),
+    finish,
+  };
+  const task = insertPdfPages(job);
+  expect(job.insert).toHaveBeenCalledWith([2, 0]);
+  active = false;
+  finishInsert(true);
+  await task;
+  expect(success).not.toHaveBeenCalled();
+  expect(refused).not.toHaveBeenCalled();
+  expect(finish).toHaveBeenCalledOnce();
 });

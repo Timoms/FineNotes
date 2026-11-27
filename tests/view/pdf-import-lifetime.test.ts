@@ -29,6 +29,8 @@ vi.mock("../../src/view/pdf-import-modal", () => ({
       _name: string,
       _total: number,
       insert: (pages: number[]) => Promise<boolean>,
+      _run: unknown,
+      _current: () => boolean,
       private readonly onClose: () => void,
     ) {
       state.insert = insert;
@@ -50,7 +52,7 @@ vi.mock("../../src/view/pdf-import-modal", () => ({
 }));
 const { InkView } = await import("../../src/view/ink-view");
 const { DEFAULT_SETTINGS } = await import("../../src/settings");
-const { preparePdfImport } = await import("../../src/plugins/notebook-import");
+const { preparePdfImport, insertPdfPages } = await import("../../src/plugins/notebook-import");
 
 function setup() {
   const view = new InkView(new WorkspaceLeaf({}) as never, { settings: DEFAULT_SETTINGS } as never);
@@ -67,7 +69,10 @@ function setup() {
   internal.surface = surface;
   vi.spyOn(internal, "isProtected").mockReturnValue(false);
   const insertScans = vi.spyOn(internal, "insertScans").mockResolvedValue(true);
-  const registration = view.registerPdfImporter(() => true, preparePdfImport);
+  const registration = view.registerPdfImporter(() => true, {
+    prepare: preparePdfImport,
+    insert: insertPdfPages,
+  });
   return { view, internal, surface, insertScans, registration };
 }
 

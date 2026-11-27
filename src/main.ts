@@ -689,7 +689,7 @@ export default class GoodObsidianPlugin extends Plugin {
               },
             };
           },
-          (view, current, run) => requireView(view).registerPdfImporter(current, run),
+          (view, current, handler) => requireView(view).registerPdfImporter(current, handler),
         ),
         audio: audioProvider({
           registerCloudTranscriber: (view, current, run) =>

@@ -58,7 +58,27 @@ export interface PdfImportReadJob {
   finish(): void;
 }
 
+/** One dialog's selected-page insertion, with host-owned document mutation. */
+export interface PdfImportInsertJob {
+  readonly current: boolean;
+  readonly all: boolean;
+  readonly range: string;
+  readonly total: number;
+  invalid(message: string): void;
+  begin(): boolean;
+  insert(indices: readonly number[]): Promise<boolean>;
+  success(): void;
+  refused(): void;
+  failure(error: unknown): void;
+  finish(): void;
+}
+
+export interface PdfImportHandler {
+  prepare(job: PdfImportReadJob): Promise<void>;
+  insert(job: PdfImportInsertJob): Promise<void>;
+}
+
 export interface NotebookImportService {
-  registerPdf(view: ViewContext, run: (job: PdfImportReadJob) => Promise<void>): Disposable;
+  registerPdf(view: ViewContext, handler: PdfImportHandler): Disposable;
   register(run: (job: NotebookImportJob) => Promise<void>): Disposable;
 }

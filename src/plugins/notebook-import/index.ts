@@ -1,8 +1,10 @@
+import { allExportPages, parsePageRange } from "../../sdk";
 import type {
   ArchiveNotebookFormat,
   NotebookImportBackup,
   NotebookImportJob,
   PdfImportReadJob,
+  PdfImportInsertJob,
   PluginDefinition,
   SingleNotebookFormat,
 } from "../../sdk";
@@ -73,6 +75,29 @@ export async function preparePdfImport(job: PdfImportReadJob): Promise<void> {
   }
 }
 
+export async function insertPdfPages(job: PdfImportInsertJob): Promise<void> {
+  if (!job.current) return;
+  const result = job.all
+    ? { ok: true as const, pages: allExportPages(job.total) }
+    : parsePageRange(job.range, job.total);
+  if (!result.ok) {
+    job.invalid(result.error);
+    return;
+  }
+  if (!job.begin()) return;
+  try {
+    const inserted = await job.insert(result.pages);
+    if (job.current) {
+      if (inserted) job.success();
+      else job.refused();
+    }
+  } catch (error) {
+    if (job.current) job.failure(error);
+  } finally {
+    job.finish();
+  }
+}
+
 export function notebookImportPlugin(): PluginDefinition {
   return {
     manifest: {
@@ -87,7 +112,7 @@ export function notebookImportPlugin(): PluginDefinition {
         const service = context.service("notebookImport");
         service.register(runNotebookImport);
         context.onView((view) => {
-          service.registerPdf(view, preparePdfImport);
+          service.registerPdf(view, { prepare: preparePdfImport, insert: insertPdfPages });
         });
       },
     }),

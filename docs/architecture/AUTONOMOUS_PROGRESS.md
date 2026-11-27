@@ -395,13 +395,16 @@ tests, including fake picker and delayed attachment tests; typecheck,
 changed-file lint, review lint and an isolated build passed. This fixes a
 lifetime gap.
 
-PDF insertion preparation now runs through a view-scoped import plugin job;
+Commit `7d93a27` moves PDF insertion preparation through a view-scoped import plugin job;
 the plugin sequences reading, measurement and dialog opening. The host retains
 PDF bytes, measurement, attachment saving and document history. Stopping the
 plugin closes its PDF dialogs and blocks pending or retained actions. Six
 focused suites passed 146 tests; typecheck, changed-file lint, review lint and
-an isolated build passed. PDF range and insertion-dialog decisions remain in
-the host and have not been verified in the Development UI for this batch.
+an isolated build passed. PDF insertion dialog range parsing and sequencing now also run in the plugin.
+The host validates page indices, retains attachment writes and history, and expires
+retained jobs when the dialog, view or plugin closes. Six focused suites passed
+149 tests; typecheck, changed-file lint, review lint and an isolated build passed.
+These PDF insertion changes have not been verified in the Development UI.
 
 ## Pending acceptance
 
@@ -421,9 +424,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue migrating PDF insertion by moving page-range selection and
-insertion-dialog sequencing from `PdfImportModal` into the built-in import
-plugin through view-scoped jobs. Preserve picker gesture timing, cancellation,
+Next: audit PDF insertion picker choices and remaining import entry points for
+workflow decisions to migrate through view-scoped jobs. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
