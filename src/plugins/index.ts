@@ -11,6 +11,7 @@ import type { PluginDefinition } from "../sdk";
 import { changelogPlugin } from "./changelog";
 import { searchPlugin } from "./search";
 import { handwritingPlugin } from "./handwriting";
+import { cloudAiPlugin } from "./cloud-ai";
 import { pageBookmarksPlugin } from "./page-bookmarks";
 import { pageLinksPlugin } from "./page-links";
 import { pageTabsPlugin } from "./page-tabs";
@@ -61,6 +62,7 @@ export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
     changelogPlugin(data.releaseNotes),
     searchPlugin(),
     handwritingPlugin(),
+    cloudAiPlugin(),
     pageBookmarksPlugin(),
     pageLinksPlugin(),
     pageContentsPlugin(),

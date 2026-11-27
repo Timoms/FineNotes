@@ -166,9 +166,6 @@ export const ERASER_SIZES = [10, 24, 48] as const;
 /** Default eraser diameter (medium). */
 export const DEFAULT_ERASER_SIZE = ERASER_SIZES[1];
 
-/** How long the ink must be left alone before automatic transcription runs. */
-export const AUTO_RECOGNIZE_IDLE_MS = 30_000;
-
 /**
  * Icons, by the names of the Lucide icons Obsidian ships (checked against
  * the icon table in Obsidian's own `app.js`). The ink view's tab icon, and

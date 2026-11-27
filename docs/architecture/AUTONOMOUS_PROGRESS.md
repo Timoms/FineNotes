@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.2 handwriting acceptance
+## Current batch: M8.3 cloud AI
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -12,6 +12,20 @@ correction survives a new instance, suppresses the corresponding flag, and
 supplies labeled ink to training. The focused handwriting suites passed 28
 tests. Typecheck, changed-file lint, formatting and diff checks passed. This is
 automated coverage, not a substitute for the remaining UI checks.
+
+On 2026-11-27 the active Obsidian window and vault label both showed
+Development. In the disposable semantic-verification notebook, the learning
+command reported that at least 10 copied or corrected examples are needed and
+that this vault had none. No training was started. Suitable handwriting for
+the correction and semantic-selection journey is still needed.
+
+The cloud AI plugin now owns automatic transcription's 30-second idle timer
+and its view lifetime. The host retains provider selection, destination consent,
+credentials and transcription execution. Consent and the setting are checked
+again before starting; view replacement or plugin shutdown prevents late sends
+and writes. Focused cloud, lifecycle and view suites passed 191 tests;
+typecheck, changed-file lint, review lint and diff checks passed. No external
+request was made. This is a scheduling batch, not completion of cloud AI.
 
 ## Pending acceptance
 
@@ -28,12 +42,10 @@ automated coverage, not a substitute for the remaining UI checks.
 
 The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
 The configured `.deploy-target` points to its plugin directory; recheck its
-canonical destination before each deployment. The currently focused Obsidian
-window was the primary vault. Automatic approval review rejected opening its
-window menu because it could expose private content, so this batch did not
-operate that window. Continue without bypassing that rejection.
+canonical destination before each deployment. Before UI actions, verify the
+active window still belongs to Development.
 
-Next: continue M8.3 cloud AI while the desktop route is unavailable. The
+Next: continue M8.3 cloud AI. The
 `recognize-handwriting` command and `runRecognition` in `src/main.ts`, and
 `recognize`, `transcribe` and `scheduleAutoTranscription` in
 `src/view/ink-view.ts`, are the starting points for the transcription workflow.

@@ -6,7 +6,7 @@
  * must be written back byte for byte, and the note must refuse edits until
  * a clean load. This only happens for real on the iPad, so it is pinned here.
  *
- * Also: automatic transcription's idle timer, and "Clear page" dropping only
+ * Also: "Clear page" dropping only
  * that page's transcription. Written against the view as it stood at 0.9.0,
  * before it was rewritten.
  */
@@ -34,7 +34,6 @@ interface Inside {
   saveRequests: number;
   doc: { recognizedHash?: string; pages: { id: string }[] };
   surface: unknown;
-  scheduleAutoTranscription(): void;
   clearPage(): void;
   isProtected(): boolean;
 }
@@ -297,69 +296,39 @@ describe("clear()", () => {
   });
 });
 
-describe("automatic transcription", () => {
-  function armed(settings: Record<string, unknown>): View {
-    vi.useFakeTimers();
-    vi.stubGlobal("window", globalThis);
-    const view = openView(100, settings);
+describe("transcription lifetime", () => {
+  it("does not send or save a result after its view becomes stale", async () => {
+    const view = openView();
     view.setViewData(notebookFile(), true);
-    return view;
-  }
+    let live = true;
+    let finish!: (value: null) => void;
+    const render = new Promise<null>((resolve) => {
+      finish = resolve;
+    });
+    const save = vi.fn();
+    Object.assign(view, { mounted: true, renderForAi: () => render, writeTranscripts: save });
+    const provider = { id: "llm-byok", requiresNetwork: true, recognize: vi.fn() };
+    const pending = view.transcribe(provider as never, "page", true, () => live);
+    live = false;
+    finish(null);
+    await pending;
+    expect(provider.recognize).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
 
-  it("runs once the ink has been idle for 30 s", () => {
-    const view = armed({ autoRecognize: true, cloudConsentGiven: true });
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(29_999);
-    expect(plugin.runRecognition).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1);
-    expect(plugin.runRecognition).toHaveBeenCalledWith(view, true);
-  });
-
-  it("starts the wait again on every change", () => {
-    const view = armed({ autoRecognize: true, cloudConsentGiven: true });
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(20_000);
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(20_000);
-    expect(plugin.runRecognition).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(10_000);
-    expect(plugin.runRecognition).toHaveBeenCalledTimes(1);
-  });
-
-  it("runs for the user's own endpoint once that is agreed to", () => {
-    const view = armed({ autoRecognize: true, llmVendor: "custom", customConsentGiven: true });
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(30_000);
-    expect(plugin.runRecognition).toHaveBeenCalledWith(view, true);
-  });
-
-  it.each([
-    [{ autoRecognize: false, cloudConsentGiven: true }],
-    [{ autoRecognize: true, cloudConsentGiven: false }],
-    [{ autoRecognize: true, cloudConsentGiven: false, customConsentGiven: true }],
-    [{ autoRecognize: true, llmVendor: "custom", cloudConsentGiven: true }],
-  ])("does not run with %j", (settings) => {
-    const view = armed(settings);
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(60_000);
-    expect(plugin.runRecognition).not.toHaveBeenCalled();
-  });
-
-  it("does not run for a provider that stays on the device", () => {
-    const view = armed({ autoRecognize: true, cloudConsentGiven: true });
-    plugin.activeProvider = () => ({ id: "manual", requiresNetwork: false });
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(60_000);
-    expect(plugin.runRecognition).not.toHaveBeenCalled();
-  });
-
-  it("a change with the setting off cancels a pending run", () => {
-    const view = armed({ autoRecognize: true, cloudConsentGiven: true });
-    inside(view).scheduleAutoTranscription();
-    plugin.settings.autoRecognize = false;
-    inside(view).scheduleAutoTranscription();
-    vi.advanceTimersByTime(60_000);
-    expect(plugin.runRecognition).not.toHaveBeenCalled();
+    live = true;
+    let reply!: (result: { text: string }) => void;
+    const response = new Promise<{ text: string }>((resolve) => {
+      reply = resolve;
+    });
+    Object.assign(view, { renderForAi: async () => null });
+    provider.recognize.mockReturnValue(response);
+    const reading = view.transcribe(provider as never, "page", true, () => live);
+    await Promise.resolve();
+    expect(provider.recognize).toHaveBeenCalledOnce();
+    live = false;
+    reply({ text: "late" });
+    await reading;
+    expect(save).not.toHaveBeenCalled();
   });
 });
 

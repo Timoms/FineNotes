@@ -13,6 +13,8 @@ export type * from "./templates";
 export type * from "./calculator";
 export type * from "./search";
 export type * from "./handwriting";
+export type * from "./cloud-ai";
+export { AUTO_TRANSCRIPTION_IDLE_MS } from "./cloud-ai";
 export {
   DEVICE_READ_IDLE_MS,
   DEVICE_READ_OPEN_MS,

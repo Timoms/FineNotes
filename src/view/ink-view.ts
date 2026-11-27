@@ -84,7 +84,6 @@ import {
   normalizePath,
 } from "obsidian";
 import {
-  AUTO_RECOGNIZE_IDLE_MS,
   DEFAULT_ERASER_SIZE,
   ERASER_SIZES,
   ICON_INK_VIEW,
@@ -610,8 +609,6 @@ export class InkView extends TextFileView {
   /** Whether the text layer is open; outlives the DOM, so a reopened view keeps it. */
   private textPanelOpen = false;
 
-  /** The wait before an automatic transcription (see `scheduleAutoTranscription`). */
-  private transcribeTimer = 0;
   /** A page is being read on the device right now. */
   private deviceBusy = false;
   /**
@@ -1981,7 +1978,6 @@ export class InkView extends TextFileView {
     this.recordLastPage();
     this.audio?.destroy();
     this.audio = null;
-    window.clearTimeout(this.transcribeTimer);
     window.clearTimeout(this.calculationTimer);
     this.calculationTimer = 0;
     this.pendingCalculation = null;
@@ -2203,8 +2199,12 @@ export class InkView extends TextFileView {
    * only the page in view, so that a background pass can never send a
    * request for every page of a long notebook.
    */
-  async recognize(engine: RecognitionProvider, background = false): Promise<void> {
-    await this.transcribe(engine, background ? "page" : "notebook", background);
+  async recognize(
+    engine: RecognitionProvider,
+    background = false,
+    current: () => boolean = () => true,
+  ): Promise<void> {
+    await this.transcribe(engine, background ? "page" : "notebook", background, current);
   }
 
   /**
@@ -2223,7 +2223,9 @@ export class InkView extends TextFileView {
     provider: RecognitionProvider,
     scope: "page" | "notebook",
     auto = false,
+    current: () => boolean = () => true,
   ): Promise<void> {
+    if (!current()) return;
     if (this.guard.locked) {
       if (!auto) new Notice(READ_ONLY_NOTICE);
       return;
@@ -2241,8 +2243,8 @@ export class InkView extends TextFileView {
     }
 
     const doc = this.doc;
-    const current = doc.pages[this.surface?.currentPage ?? 0];
-    const pages = scope === "page" ? (current ? [current] : []) : [...doc.pages];
+    const currentPage = doc.pages[this.surface?.currentPage ?? 0];
+    const pages = scope === "page" ? (currentPage ? [currentPage] : []) : [...doc.pages];
     const keys = pageKeys(doc.pages);
     const recorded = transcriptHashes(readTextSection(this.noteBody));
     const cleared: TranscriptUpdate[] = [];
@@ -2286,7 +2288,7 @@ export class InkView extends TextFileView {
     let failure: { page: number; message: string } | null = null;
     try {
       for (const page of work) {
-        if (run.cancelled) break;
+        if (run.cancelled || !current()) break;
         const index = this.doc.pages.indexOf(page);
         if (index < 0) continue; // deleted while the others were transcribed
         const count = work.length > 1 ? ` (${done + 1} of ${work.length})` : "";
@@ -2294,13 +2296,14 @@ export class InkView extends TextFileView {
         const hash = pageContentHash(page);
         try {
           const image = provider.requiresNetwork ? await this.renderForAi(page) : null;
+          if (!current()) break;
           const result = await provider.recognize({
             strokes: page.strokes,
             pageImage: image ?? undefined,
             onProgress: (message) => progress?.setMessage(`FineNotes: ${message}`),
           });
           // The note was closed meanwhile: there is no body left to write into.
-          if (!this.mounted) break;
+          if (!this.mounted || !current()) break;
           // A result that arrives after "stop" is kept: it is already paid for.
           this.writeTranscripts([{ page, text: result.text, hash }]);
           done++;
@@ -2317,6 +2320,7 @@ export class InkView extends TextFileView {
       this.transcription = null;
     }
 
+    if (!current()) return;
     if (failure) {
       new Notice(
         `FineNotes: transcription failed on page ${failure.page}: ${failure.message}` +
@@ -3795,19 +3799,6 @@ export class InkView extends TextFileView {
     };
   }
 
-  /** Schedule cloud transcription only when its configured destination has consent. */
-  private scheduleAutoTranscription(): void {
-    window.clearTimeout(this.transcribeTimer);
-    const { autoRecognize, llmVendor } = this.settings;
-    const armed =
-      autoRecognize &&
-      this.plugin.activeProvider().requiresNetwork &&
-      this.plugin.consentedTo(llmVendor);
-    if (!armed) return;
-    const transcribeNow = (): void => void this.plugin.runRecognition(this, true);
-    this.transcribeTimer = window.setTimeout(transcribeNow, AUTO_RECOGNIZE_IDLE_MS);
-  }
-
   /**
    * Open or close the text layer. Opening shows the body as it is now and
    * puts the cursor in it; the pages then lay out in the height that is left.
@@ -4087,7 +4078,6 @@ export class InkView extends TextFileView {
           this.syncSingle();
           // …and undo can take a recording off the note, or bring one back.
           this.audio?.syncChrome();
-          this.scheduleAutoTranscription();
           this.requestSaveOf(pages);
           const relinked = this.relinkMovedFiles(false);
           this.pluginDocumentChanged(relinked ? undefined : pages, cause);

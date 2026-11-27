@@ -196,6 +196,7 @@ import { drawMath } from "./view/math-box";
 import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugin-host/content";
 import { searchProvider } from "./plugin-host/search";
 import { handwritingProvider } from "./plugin-host/handwriting";
+import { cloudAiProvider } from "./plugin-host/cloud-ai";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
 import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
@@ -679,6 +680,23 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        cloudAi: cloudAiProvider({
+          automaticEnabled: () =>
+            this.settings.autoRecognize &&
+            this.activeProvider().requiresNetwork &&
+            this.consentedTo(this.settings.llmVendor),
+          transcribeAutomatically: async (view, current) => {
+            const target = requireView(view);
+            await this.runRecognition(
+              {
+                recognize: async (engine, background) => {
+                  if (current()) await target.recognize(engine, background, current);
+                },
+              },
+              true,
+            );
+          },
+        }),
         handwriting: handwritingProvider({
           background: (view, current) => requireView(view).prepareBackgroundReading(current),
           wordCheck: (view, current) => requireView(view).prepareWordCheck(current),

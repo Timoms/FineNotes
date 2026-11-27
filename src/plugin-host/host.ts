@@ -116,6 +116,7 @@ export interface PluginHostOptions {
 
 /** Every capability the SDK defines; the type makes it complete. */
 const KNOWN_CAPABILITIES: Record<Capability, true> = {
+  cloudAi: true,
   handwriting: true,
   search: true,
   pickers: true,
