@@ -36,6 +36,7 @@ import type {
   SemanticEdits,
   ImageGeneration,
   AudioCloudJob,
+  AudioDeviceJob,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -2397,6 +2398,13 @@ export class InkView extends TextFileView {
     run: (job: AudioCloudJob) => Promise<void>,
   ): Disposable {
     return this.audio?.registerCloudTranscriber(current, run) ?? { dispose() {} };
+  }
+
+  registerAudioDeviceTranscriber(
+    current: () => boolean,
+    run: (job: AudioDeviceJob) => Promise<void>,
+  ): Disposable {
+    return this.audio?.registerDeviceTranscriber(current, run) ?? { dispose() {} };
   }
 
   runPluginAssistance(id: string): void {

@@ -17,4 +17,16 @@ export interface AudioService {
     view: ViewContext,
     run: (job: AudioCloudJob) => Promise<void>,
   ): Disposable;
+  registerDeviceTranscriber(
+    view: ViewContext,
+    run: (job: AudioDeviceJob) => Promise<void>,
+  ): Disposable;
+}
+
+/** Host-owned speech work may finish saving after the view closes. */
+export interface AudioDeviceJob {
+  readonly current: boolean;
+  confirmRepeat(): Promise<boolean>;
+  start(): Promise<void>;
+  failure(error: unknown): void;
 }

@@ -1221,3 +1221,15 @@ lint, review lint, formatting, the eight-suite notebook/SDK compatibility set
 (93 tests), and an isolated production build passed. No external AI request or
 generated output was tested. M8.3 external-service and configured desktop
 acceptance remain open while independent M8.4 work proceeds.
+
+### M8.4 audio — transcription batches
+
+The audio plugin sequences cloud and on-device transcription through
+view-scoped SDK jobs. The host retains audio bytes, consent, model and speech
+engines, progress UI and transcript storage. View changes cannot start stale
+uploads or speech preparation; already-started results can still be saved to
+their original destination. Focused audio, view and SDK suites passed 243 tests;
+typecheck and review lint passed. In Development the recordings sidebar showed
+its empty state. No microphone, external speech service or real-device speech
+recognition was exercised. Recording, playback, picker and remaining audio
+orchestration and milestone gates remain open.

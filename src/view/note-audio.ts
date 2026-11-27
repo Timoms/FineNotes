@@ -60,7 +60,7 @@ import { buildTimedTranscript } from "../audio/speech-chunks";
 import { speechModelInfo } from "../audio/speech-models";
 import { ConfirmModal } from "../ui/confirm-modal";
 import type GoodObsidianPlugin from "../main";
-import type { AudioCloudJob, Disposable } from "../sdk";
+import type { AudioCloudJob, AudioDeviceJob, Disposable } from "../sdk";
 import { AudioRecorder, type RecorderInterruption, type RecorderResult } from "./audio-recorder";
 import {
   AudioPlayerBar,
@@ -132,6 +132,10 @@ export class NoteAudio {
   };
   private panel: RecordingsPanel | null = null;
   private transcribing = false;
+  private deviceTranscriber: {
+    current: () => boolean;
+    run: (job: AudioDeviceJob) => Promise<void>;
+  } | null = null;
   private cloudTranscriber: {
     current: () => boolean;
     run: (job: AudioCloudJob) => Promise<void>;
@@ -647,60 +651,105 @@ export class NoteAudio {
    * of its own, with times. Where it goes is settled now, so the job can
    * finish after this note has closed.
    */
+  registerDeviceTranscriber(
+    current: () => boolean,
+    run: (job: AudioDeviceJob) => Promise<void>,
+  ): Disposable {
+    const binding = { current, run };
+    this.deviceTranscriber = binding;
+    return {
+      dispose: () => {
+        if (this.deviceTranscriber === binding) this.deviceTranscriber = null;
+      },
+    };
+  }
+
   async transcribeOnDevice(recording: Recording): Promise<void> {
+    const binding = this.deviceTranscriber;
+    if (!binding?.current()) return;
+    const job = this.prepareDeviceTranscription(recording, binding.current);
+    if (job) await binding.run(job);
+  }
+
+  private prepareDeviceTranscription(
+    recording: Recording,
+    active: () => boolean,
+  ): AudioDeviceJob | null {
     const { app, plugin } = this.host;
     if (this.host.isLocked()) {
       new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
-      return;
+      return null;
     }
     const note = this.host.file();
     const originalSurface = this.host.surface();
     const document = originalSurface?.document;
     const folder = this.folderFor("transcripts");
     const current = (): boolean =>
+      active() &&
       !!note &&
       !!originalSurface &&
       this.alive &&
       this.host.file() === note &&
       this.host.surface() === originalSurface &&
-      originalSurface?.document === document &&
+      originalSurface.document === document &&
       !this.host.isLocked();
     const audio = app.vault.getFileByPath(recording.path);
     if (!audio) {
       new Notice(`FineNotes: the audio file is missing — ${recording.path}.`);
-      return;
+      return null;
     }
-    if (recording.transcript && app.vault.getFileByPath(recording.transcript)) {
-      const again = await ConfirmModal.confirm(app, {
-        title: "Transcribe again?",
-        message:
-          "This recording already has a transcript. A new one is written as a separate " +
-          "note; the old one stays.",
-        cta: "Transcribe",
-      });
-      if (!again || !current()) return;
-    }
-    if (!current()) return;
-    const model = speechModelInfo(plugin.speech.modelId()).label;
-    await plugin.speech.start({
-      path: recording.path,
-      durationMs: recording.duration,
-      read: () => app.vault.readBinary(audio),
-      finish: async (segments, language) => {
-        const text = buildTimedTranscript(segments);
-        const named = language && language !== "auto" ? ` (${language})` : "";
-        const via = `Transcribed on this device with ${model}${named}.`;
-        const path = await this.writeTranscript(recording, audio, text, note, folder, via);
-        // Linked only while this note is open and still holds the recording.
-        const held = current()
-          ? originalSurface?.document.recordings?.find((r) => sameRecording(r, recording))
-          : null;
-        if (originalSurface && held) {
-          originalSurface.applyCommand(new SetRecordingTranscript(held, path));
-        }
-        return path;
+    let confirmed = false;
+    let started = false;
+    return {
+      get current() {
+        return current();
       },
-    });
+      confirmRepeat: async () => {
+        if (!current() || started) return false;
+        if (!recording.transcript || !app.vault.getFileByPath(recording.transcript)) {
+          confirmed = true;
+          return true;
+        }
+        const again = await ConfirmModal.confirm(app, {
+          title: "Transcribe again?",
+          message:
+            "This recording already has a transcript. A new one is written as a separate " +
+            "note; the old one stays.",
+          cta: "Transcribe",
+        });
+        confirmed = again && current();
+        return confirmed;
+      },
+      start: async () => {
+        if (!current() || !confirmed || started) return;
+        started = true;
+        const model = speechModelInfo(plugin.speech.modelId()).label;
+        await plugin.speech.start({
+          path: recording.path,
+          durationMs: recording.duration,
+          current,
+          read: () => app.vault.readBinary(audio),
+          finish: async (segments, language) => {
+            const text = buildTimedTranscript(segments);
+            const named = language && language !== "auto" ? ` (${language})` : "";
+            const via = `Transcribed on this device with ${model}${named}.`;
+            const path = await this.writeTranscript(recording, audio, text, note, folder, via);
+            const held = current()
+              ? originalSurface?.document.recordings?.find((r) => sameRecording(r, recording))
+              : null;
+            if (originalSurface && held)
+              originalSurface.applyCommand(new SetRecordingTranscript(held, path));
+            return path;
+          },
+        });
+      },
+      failure: (error) => {
+        new Notice(
+          `FineNotes: transcription on this device failed — ${errorMessage(error)}`,
+          12000,
+        );
+      },
+    };
   }
 
   /**

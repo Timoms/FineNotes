@@ -672,6 +672,8 @@ export default class GoodObsidianPlugin extends Plugin {
         audio: audioProvider({
           registerCloudTranscriber: (view, current, run) =>
             requireView(view).registerAudioCloudTranscriber(current, run),
+          registerDeviceTranscriber: (view, current, run) =>
+            requireView(view).registerAudioDeviceTranscriber(current, run),
         }),
         cloudAi: cloudAiProvider({
           automaticEnabled: () =>

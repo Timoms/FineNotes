@@ -1,10 +1,10 @@
 import { expect, it, vi } from "vitest";
 import type { Recording } from "../../src/model/document";
-import type { AudioCloudJob } from "../../src/sdk";
+import type { AudioCloudJob, AudioDeviceJob } from "../../src/sdk";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { NoteAudio } = await import("../../src/view/note-audio");
-const { transcribeCloud } = await import("../../src/plugins/audio");
+const { transcribeCloud, transcribeDevice } = await import("../../src/plugins/audio");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -69,6 +69,7 @@ function setup() {
     isLocked: () => false,
   } as never);
   controller.registerCloudTranscriber(() => true, transcribeCloud);
+  controller.registerDeviceTranscriber(() => true, transcribeDevice);
   const write = vi.fn(async () => "transcript.md");
   Object.assign(controller, { writeTranscript: write });
   const switchView = () => {
@@ -180,4 +181,22 @@ it("requires the cloud job steps in order and saves at most once", async () => {
   job.finish();
   expect(item.send).toHaveBeenCalledOnce();
   expect(item.write).toHaveBeenCalledOnce();
+});
+
+it("requires confirmation and starts a device job at most once", async () => {
+  const item = setup();
+  let job!: AudioDeviceJob;
+  item.controller.registerDeviceTranscriber(
+    () => true,
+    async (created) => {
+      job = created;
+    },
+  );
+  await item.controller.transcribeOnDevice(item.recording);
+  await job.start();
+  expect(item.speech.start).not.toHaveBeenCalled();
+  expect(await job.confirmRepeat()).toBe(true);
+  await job.start();
+  await job.start();
+  expect(item.speech.start).toHaveBeenCalledOnce();
 });

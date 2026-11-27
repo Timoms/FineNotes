@@ -1,4 +1,4 @@
-import type { AudioCloudJob, PluginDefinition } from "../../sdk";
+import type { AudioCloudJob, AudioDeviceJob, PluginDefinition } from "../../sdk";
 
 export async function transcribeCloud(job: AudioCloudJob): Promise<void> {
   let started = false;
@@ -16,6 +16,14 @@ export async function transcribeCloud(job: AudioCloudJob): Promise<void> {
   }
 }
 
+export async function transcribeDevice(job: AudioDeviceJob): Promise<void> {
+  try {
+    if (job.current && (await job.confirmRepeat()) && job.current) await job.start();
+  } catch (error) {
+    job.failure(error);
+  }
+}
+
 export function audioPlugin(): PluginDefinition {
   return {
     manifest: {
@@ -30,6 +38,7 @@ export function audioPlugin(): PluginDefinition {
         const audio = context.service("audio");
         context.onView((view) => {
           audio.registerCloudTranscriber(view, transcribeCloud);
+          audio.registerDeviceTranscriber(view, transcribeDevice);
         });
       },
     }),

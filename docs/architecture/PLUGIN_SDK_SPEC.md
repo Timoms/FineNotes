@@ -996,8 +996,9 @@ The draft `audio` capability registers a view-scoped cloud transcriber. Its
 job keeps audio bytes, consent and transcript storage in the host while the
 plugin sequences confirmation, reading, sending and saving. A stopped plugin
 cannot start an upload; a request already in flight can finish saving to its
-original destination. Recording, playback and on-device speech remain to be
-migrated.
+original destination. On-device transcription also uses a view-scoped job;
+the host retains model and speech execution and may finish saving an already
+started job. Recording and playback remain to be migrated.
 
 ```ts
 export interface ImportedNotebook {

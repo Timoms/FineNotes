@@ -48,6 +48,8 @@ export interface DeviceJob {
   path: string;
   /** Its length, ms (from the note's recording entry). */
   durationMs: number;
+  /** Required only until the job starts; running work may finish after view close. */
+  current?: () => boolean;
   read: () => Promise<ArrayBuffer>;
   /** Write the transcript; returns where it went. */
   finish: (segments: SpeechSegment[], language: string) => Promise<string>;
@@ -97,6 +99,7 @@ export class DeviceTranscriber {
 
   /** Transcribe a recording. Resolves once it is done, declined, refused or stopped. */
   async start(job: DeviceJob): Promise<void> {
+    if (job.current && !job.current()) return;
     if (this.current) {
       new Notice("FineNotes: a recording is already being transcribed on this device.");
       return;
@@ -121,10 +124,11 @@ export class DeviceTranscriber {
           "Keep Obsidian open meanwhile; you can go on writing, and stop it at any time.",
         cta: "Transcribe",
       });
-      if (!ok) return;
+      if (!ok || (job.current && !job.current())) return;
     }
     const store = this.store(id);
     await store.check();
+    if (job.current && !job.current()) return;
     if (store.state.kind !== "ready") {
       const ok = await ConfirmModal.confirm(app, {
         title: `Download ${info.label}?`,
@@ -134,7 +138,7 @@ export class DeviceTranscriber {
           "FineNotes' folder in this vault, so it syncs with it. Nothing you record is sent anywhere.",
         cta: "Download",
       });
-      if (!ok) return;
+      if (!ok || (job.current && !job.current())) return;
     }
 
     this.cancelled = false;
