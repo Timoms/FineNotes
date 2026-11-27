@@ -137,11 +137,11 @@ export interface ImportBatch {
 
 export interface ImportOptions {
   /** Choose the first matching single-file format without receiving its bytes. */
-  selectSingle?: SelectSingleNotebookFormat;
+  selectSingle: SelectSingleNotebookFormat;
   /** Choose the archive reader without receiving its entries. */
-  selectArchive?: SelectArchiveNotebookFormat;
+  selectArchive: SelectArchiveNotebookFormat;
   /** Sequence the notebooks in one backup. */
-  visitBackup?: (backup: NotebookImportBackup) => Promise<void>;
+  visitBackup: (backup: NotebookImportBackup) => Promise<void>;
   /**
    * The page sizes of a PDF (pdf.js, in the plugin). Without it, or when it
    * fails, a Notability note's PDF pages are taken for Letter.
@@ -178,7 +178,7 @@ const EMPTY = new Uint8Array();
 export async function importNotebooks(
   bytes: Uint8Array,
   fileName: string,
-  options: ImportOptions = {},
+  options: ImportOptions,
 ): Promise<ImportBatch> {
   const batch: ImportBatch = { results: [], failures: [] };
   await fromBytes(bytes, fileName, batch, 0, options);
@@ -210,9 +210,7 @@ async function fromBytes(
   };
   let single: SingleFile | undefined;
   try {
-    const chosen = options.selectSingle
-      ? options.selectSingle(matches)
-      : (SINGLE_FILES.find((format) => matches(format.id))?.id ?? null);
+    const chosen = options.selectSingle(matches);
     if (chosen !== null) {
       single = SINGLE_FILES.find((format) => format.id === chosen);
       if (!single || !matches(chosen)) throw new Error("Invalid import format selection");
@@ -365,13 +363,7 @@ async function collect(
     },
   };
   try {
-    if (options.visitBackup) await options.visitBackup(backup);
-    else {
-      for (let index = 0; index < backup.packedCount && backup.current; index++)
-        await backup.importPacked(index);
-      for (let index = 0; index < backup.folderCount && backup.current; index++)
-        await backup.importFolder(index);
-    }
+    await options.visitBackup(backup);
   } catch (error) {
     batch.failures.push({ name: fileName, reason: `It could not be read (${errorText(error)}).` });
   } finally {
@@ -397,18 +389,8 @@ async function convert(
       remarkable: () => safely(() => isRemarkableDocument(files)),
       notability: () => isNotability(files),
     };
-    const order: readonly ArchiveNotebookFormat[] = [
-      "template",
-      "goodnotes",
-      "freenotes",
-      "saber",
-      "remarkable",
-      "notability",
-    ];
     const matches = (format: ArchiveNotebookFormat): boolean => tests[format]?.() === true;
-    const selected = options.selectArchive
-      ? options.selectArchive(matches)
-      : (order.find(matches) ?? null);
+    const selected = options.selectArchive(matches);
     if (!selected || !matches(selected)) throw new Error("Invalid import archive selection");
     if (selected === "template") {
       result = readTemplatePackage(files, title || "Template");

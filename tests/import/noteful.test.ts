@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isNoteful, NOTEFUL_SCALE, NotefulError, readNoteful } from "../../src/import/noteful";
 import { NotefulMessage, readFields } from "../../src/import/noteful-fields";
-import { importNotebooks } from "../../src/import/import-notebook";
+import { importNotebooks } from "./import-with-plugin";
 import { buildInkFile, parseInkFile } from "../../src/model/serialize";
 import { JPEG, PDF, zip } from "./builders";
 import {

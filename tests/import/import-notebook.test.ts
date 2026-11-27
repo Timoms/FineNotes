@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { unzipSync, zipSync } from "fflate";
-import {
-  IMPORT_EXTENSIONS,
-  importNotebooks,
-  relinkAttachments,
-} from "../../src/import/import-notebook";
+import { importNotebooks } from "./import-with-plugin";
+import { IMPORT_EXTENSIONS, relinkAttachments } from "../../src/import/import-notebook";
 import {
   sniffFile,
   hexColor,

@@ -10,6 +10,8 @@ import type {
   PdfImportReadJob,
   PdfImportInsertJob,
   PluginDefinition,
+  SelectArchiveNotebookFormat,
+  SelectSingleNotebookFormat,
   SingleNotebookFormat,
 } from "../../sdk";
 
@@ -29,6 +31,12 @@ const ARCHIVE_FORMATS: readonly ArchiveNotebookFormat[] = [
   "remarkable",
   "notability",
 ];
+
+export const selectSingleFormat: SelectSingleNotebookFormat = (matches) =>
+  SINGLE_FORMATS.find(matches) ?? null;
+
+export const selectArchiveFormat: SelectArchiveNotebookFormat = (matches) =>
+  ARCHIVE_FORMATS.find(matches) ?? null;
 
 const SOURCE_NAMES: Readonly<Record<string, string>> = {
   goodnotes: "Goodnotes",
@@ -116,8 +124,8 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
         }
       } else {
         await file.convertNotebook(
-          (matches) => SINGLE_FORMATS.find(matches) ?? null,
-          (matches) => ARCHIVE_FORMATS.find(matches) ?? null,
+          selectSingleFormat,
+          selectArchiveFormat,
           visitBackup,
           async (result) => {
             if (job.current) await result.save();

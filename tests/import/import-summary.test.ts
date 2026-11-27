@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importNotebooks } from "../../src/import/import-notebook";
+import { importNotebooks } from "./import-with-plugin";
 import { isImportFileName, withPageText } from "../../src/import/import-summary";
 import { readTextSection } from "../../src/recognition/text-layer";
 import { parsePageTranscripts } from "../../src/recognition/page-transcripts";

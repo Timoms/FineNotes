@@ -1015,7 +1015,8 @@ The draft `notebookImport` capability registers a lifecycle-scoped batch
 handler. The built-in plugin sequences picked files, reports per-file progress, selects dropped and system-picked files, formats results and sequences result actions through scoped jobs, routes PDF and notebook
 conversion, chooses single-file and archive sniff precedence, and decides when
 each converted result is saved. It also sequences packed notebooks and package
-folders in backups through scoped, ordered host jobs. The host owns the
+folders in backups through scoped, ordered host jobs. The host importer requires
+these plugin-supplied format and traversal policies. The host owns the
 dialog, parsers, staged writes and rollback. Closing the dialog or stopping the
 plugin prevents the next operation from starting; retained file jobs cannot
 write after the handler ends. PDF insertion preparation is separately bound to

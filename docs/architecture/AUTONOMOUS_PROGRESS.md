@@ -481,10 +481,17 @@ coverage thresholds passed (93.8% statements, 87.8% branches, 94.1% functions,
 95.57% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
-Rollback regression tests now cover a later attachment write failure and an
+Commit `438439f` adds rollback regression tests covering a later attachment write failure and an
 additional cleanup failure, including reporting both errors and refusing to
 create the notebook. Three focused suites passed 47 tests; typecheck,
 changed-file lint and diff checks passed. These are automated fake-vault tests.
+
+The host importer no longer has duplicate single-format precedence, archive
+precedence or backup-traversal fallbacks: its only production caller already
+supplies these policies from the plugin. Existing format tests now exercise
+the same plugin policies. Six focused suites passed 79 tests; typecheck,
+changed-file lint, review lint and an isolated build passed. Re-run full gates
+after this batch. Format and desktop acceptance remain open.
 
 ## Pending acceptance
 
@@ -504,9 +511,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit all existing import formats and remaining picker workflow decisions
-for parity; migrate remaining orchestration through scoped SDK jobs before
-M8.5 acceptance. Exercise real import outputs in Development when its window
+Next: audit remaining archive/package conversion decisions and all existing
+import formats for parity; migrate remaining orchestration through scoped SDK
+jobs before M8.5 acceptance. Exercise real import outputs in Development when its window
 is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run

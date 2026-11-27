@@ -6,7 +6,8 @@
 
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { importNotebooks, isImportFileName } from "../../src/import/import-notebook";
+import { isImportFileName } from "../../src/import/import-notebook";
+import { importNotebooks } from "./import-with-plugin";
 import {
   TEMPLATE_EXTENSION,
   buildTemplatePackage,
