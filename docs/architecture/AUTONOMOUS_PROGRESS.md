@@ -898,6 +898,12 @@ review lint and an isolated build passed. No third-party loader was added. At
 lint, review lint, formatting, notebook compatibility within the suite and diff
 checks passed.
 
+The plugin lifecycle batch catches rejected cross-realm promises and thenables
+from guarded callbacks, rather than relying on same-realm `instanceof Promise`.
+Only the failing plugin is stopped. Three focused suites passed 57 tests;
+typecheck, changed-file lint, review lint and an isolated production build
+passed. Run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -916,7 +922,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the lifecycle and SDK stabilization audit, then
+Next: run full gates, then continue the lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.

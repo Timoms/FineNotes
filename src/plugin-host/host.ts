@@ -684,8 +684,12 @@ export class PluginHost {
     if (!this.isLive(record, activation)) return undefined;
     try {
       const result = call();
-      if (result instanceof Promise) {
-        return result.catch((error: unknown) => {
+      if (
+        result !== null &&
+        (typeof result === "object" || typeof result === "function") &&
+        typeof (result as { then?: unknown }).then === "function"
+      ) {
+        return Promise.resolve(result).catch((error: unknown) => {
           this.fail(record, activation, phase, error);
           return undefined;
         }) as Result;

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { runInNewContext } from "node:vm";
 import {
   PluginHost,
   type PluginHostOptions,
@@ -412,6 +413,31 @@ describe("error isolation", () => {
     expect(state(host, "bad")).toBe("failed");
     await host.enable("bad");
     expect(state(host, "bad")).toBe("active");
+  });
+
+  it("isolates rejected promises from another JavaScript realm", async () => {
+    const { host, problems, commands } = setUp([
+      definition({ id: "bad" }, () => ({
+        activate: (context) =>
+          void context
+            .service("commands")
+            .register(
+              command(
+                "bad/run",
+                () => runInNewContext('Promise.reject(new Error("cross-realm"))') as Promise<void>,
+              ),
+            ),
+      })),
+      definition({ id: "good" }, () => ({ activate: () => {} })),
+    ]);
+    await host.start();
+    await commands.get("bad/run")!.run(null);
+    await host.disable("nobody");
+    expect(problems.map((problem) => [problem.pluginId, problem.phase])).toEqual([
+      ["bad", "callback"],
+    ]);
+    expect(state(host, "bad")).toBe("failed");
+    expect(state(host, "good")).toBe("active");
   });
 
   it("survives a throwing reporter", async () => {
