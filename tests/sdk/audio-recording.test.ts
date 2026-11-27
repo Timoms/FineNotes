@@ -1,6 +1,11 @@
 import { expect, it, vi } from "vitest";
 import { recordingHandler } from "../../src/plugins/audio/recording";
-import type { AudioRecordingControls, AudioRecordingStart } from "../../src/sdk";
+import type {
+  AudioRecordingControls,
+  AudioRecordingDiscard,
+  AudioRecordingStart,
+  AudioRecordingStop,
+} from "../../src/sdk";
 
 it("starts synchronously in the tap and abandons a stale permission result", async () => {
   let active = true;
@@ -56,4 +61,42 @@ it("stops an active recording and ignores busy or stale controls", () => {
   handler.toggle({ ...controls, current: false });
   expect(stop).toHaveBeenCalledOnce();
   expect(start).not.toHaveBeenCalled();
+});
+
+it("commits a stopped recording and always releases the job", async () => {
+  const stop = vi.fn(async () => {});
+  const commit = vi.fn();
+  const finish = vi.fn();
+  const job: AudioRecordingStop = { stop, commit, finish, failure() {} };
+  await recordingHandler().stop(job);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(commit).toHaveBeenCalledOnce();
+  expect(finish).toHaveBeenCalledOnce();
+});
+
+it("does not discard if the view goes stale during confirmation", async () => {
+  let active = true;
+  let finishConfirm!: (confirmed: boolean) => void;
+  const begin = vi.fn(() => true);
+  const discard = vi.fn(async () => {});
+  const job: AudioRecordingDiscard = {
+    get current() {
+      return active;
+    },
+    confirm: () =>
+      new Promise((resolve) => {
+        finishConfirm = resolve;
+      }),
+    begin,
+    stop: async () => {},
+    discard,
+    failure() {},
+    finish() {},
+  };
+  const pending = recordingHandler().discard(job);
+  active = false;
+  finishConfirm(true);
+  await pending;
+  expect(begin).not.toHaveBeenCalled();
+  expect(discard).not.toHaveBeenCalled();
 });

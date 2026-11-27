@@ -39,8 +39,13 @@ function setup() {
       exportsFolder: "",
     },
   };
+  const trash = vi.fn(async () => {});
+  const app = {
+    vault: { getFileByPath: (path: string) => (path === "audio.m4a" ? { path } : null) },
+    fileManager: { trashFile: trash },
+  };
   const audio = new NoteAudio({
-    app: {},
+    app,
     plugin,
     file: () => note,
     surface: () => surface,
@@ -49,7 +54,7 @@ function setup() {
   } as never);
   Object.assign(audio, { showPill() {}, explainLimit() {} });
   const binding = audio.registerRecording(() => true, recordingHandler());
-  return { audio, binding, surface, toolbar, replacement };
+  return { audio, binding, surface, toolbar, replacement, trash };
 }
 
 beforeEach(() => {
@@ -97,4 +102,97 @@ it("attaches a fake recording when the original notebook remains open", async ()
   item.audio.toggleRecording();
   await vi.waitFor(() => expect(item.surface.applyCommand).toHaveBeenCalledOnce());
   expect(recorder.stop).toHaveBeenCalledOnce();
+});
+
+it("flushes and attaches a fake recording when its plugin stops", async () => {
+  recorder.start.mockResolvedValue(undefined);
+  const item = setup();
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
+  item.binding.dispose();
+  await vi.waitFor(() => expect(item.surface.applyCommand).toHaveBeenCalledOnce());
+  expect(recorder.stop).toHaveBeenCalledOnce();
+});
+
+it("falls back to the host flush if the plugin does not stop the recorder", async () => {
+  recorder.start.mockResolvedValue(undefined);
+  const item = setup();
+  item.audio.registerRecording(() => true, { ...recordingHandler(), stop: async () => {} });
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.surface.applyCommand).toHaveBeenCalledOnce());
+  expect(recorder.stop).toHaveBeenCalledOnce();
+});
+
+it("finishes the host flush if the plugin returns before the recorder stops", async () => {
+  recorder.start.mockResolvedValue(undefined);
+  let finish!: (value: unknown) => void;
+  recorder.stop.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const item = setup();
+  item.audio.registerRecording(() => true, {
+    ...recordingHandler(),
+    stop: async (job) => {
+      void job.stop();
+    },
+  });
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(recorder.stop).toHaveBeenCalledOnce());
+  finish({ saved: { path: "audio.m4a", start: 1, duration: 1000 } });
+  await vi.waitFor(() => expect(item.surface.applyCommand).toHaveBeenCalledOnce());
+});
+
+it("discards only the fake recording after the user's discard action", async () => {
+  recorder.start.mockResolvedValue(undefined);
+  const item = setup();
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
+  await (item.audio as unknown as { discardRecording(): Promise<void> }).discardRecording();
+  expect(recorder.stop).toHaveBeenCalledOnce();
+  expect(item.trash).toHaveBeenCalledExactlyOnceWith({ path: "audio.m4a" });
+  expect(item.surface.applyCommand).not.toHaveBeenCalled();
+});
+
+it("keeps the fake recording if the plugin stops while discard is finishing", async () => {
+  recorder.start.mockResolvedValue(undefined);
+  let finish!: (value: unknown) => void;
+  recorder.stop.mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const item = setup();
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
+  const pending = (
+    item.audio as unknown as { discardRecording(): Promise<void> }
+  ).discardRecording();
+  await vi.waitFor(() => expect(recorder.stop).toHaveBeenCalledOnce());
+  item.binding.dispose();
+  finish({ saved: { path: "audio.m4a", start: 1, duration: 1000 } });
+  await pending;
+  expect(item.trash).not.toHaveBeenCalled();
+  expect(item.surface.applyCommand).not.toHaveBeenCalled();
+});
+
+it("saves instead of deleting if a plugin abandons an in-progress discard", async () => {
+  recorder.start.mockResolvedValue(undefined);
+  const item = setup();
+  item.audio.registerRecording(() => true, {
+    ...recordingHandler(),
+    discard: async (job) => {
+      if (await job.confirm()) job.begin();
+    },
+  });
+  item.audio.toggleRecording();
+  await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
+  await (item.audio as unknown as { discardRecording(): Promise<void> }).discardRecording();
+  expect(recorder.stop).toHaveBeenCalledOnce();
+  expect(item.trash).not.toHaveBeenCalled();
 });

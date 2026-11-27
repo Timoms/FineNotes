@@ -998,7 +998,7 @@ plugin sequences confirmation, reading, sending and saving. A stopped plugin
 cannot start an upload; a request already in flight can finish saving to its
 original destination. On-device transcription also uses a view-scoped job;
 the host retains model and speech execution and may finish saving an already
-started job. Recording and playback remain to be migrated.
+started job.
 The plugin also chooses the transcription recording; the host owns and scopes
 the picker and rejects a recording removed before selection.
 Replay timing and page-follow decisions run in the audio plugin; the host
@@ -1008,7 +1008,8 @@ Playback and tap-to-seek choices also use scoped audio jobs; the host keeps
 recording lookup and player operations.
 Recording startup is sequenced by the plugin without deferring the synchronous
 microphone request; the host owns and flushes the recorder. Stop and discard
-sequencing remain in Core.
+are sequenced by the plugin, with a host fallback that saves the recording if
+the handler is interrupted. Interrupted discard preserves the saved file.
 
 ```ts
 export interface ImportedNotebook {

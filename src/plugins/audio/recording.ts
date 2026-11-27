@@ -24,5 +24,29 @@ export function recordingHandler(): AudioRecordingHandler {
       const job = controls.start();
       if (job) void startRecording(job);
     },
+    async stop(job) {
+      try {
+        await job.stop();
+        job.commit();
+      } catch (error) {
+        job.failure(error);
+      } finally {
+        job.finish();
+      }
+    },
+    async discard(job) {
+      let started = false;
+      try {
+        if (!job.current || !(await job.confirm()) || !job.current) return;
+        started = job.begin();
+        if (!started) return;
+        await job.stop();
+        await job.discard();
+      } catch (error) {
+        job.failure(error);
+      } finally {
+        if (started) job.finish();
+      }
+    },
   };
 }

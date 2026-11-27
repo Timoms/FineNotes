@@ -47,6 +47,26 @@ export interface AudioRecordingStart {
 
 export interface AudioRecordingHandler {
   toggle(controls: AudioRecordingControls): void;
+  stop(job: AudioRecordingStop): Promise<void>;
+  discard(job: AudioRecordingDiscard): Promise<void>;
+}
+
+/** Host-owned stop work may complete after the plugin is disabled. */
+export interface AudioRecordingStop {
+  stop(): Promise<void>;
+  commit(): void;
+  failure(error: unknown): void;
+  finish(): void;
+}
+
+export interface AudioRecordingDiscard {
+  readonly current: boolean;
+  confirm(): Promise<boolean>;
+  begin(): boolean;
+  stop(): Promise<void>;
+  discard(): Promise<void>;
+  failure(error: unknown): void;
+  finish(): void;
 }
 
 export interface AudioPlaybackJob {

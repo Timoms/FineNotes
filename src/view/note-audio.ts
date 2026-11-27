@@ -66,6 +66,8 @@ import type {
   AudioRecordingHandler,
   AudioRecordingControls,
   AudioRecordingStart,
+  AudioRecordingStop,
+  AudioRecordingDiscard,
   Disposable,
   Resources,
 } from "../sdk";
@@ -272,7 +274,7 @@ export class NoteAudio {
     };
   }
 
-  /** Stop the running recording, save it, and add it to the note. */
+  /** Stop and flush a recording even if the plugin has already stopped. */
   private stopRecording(reason: StopReason): Promise<void> {
     const recorder = this.recorder;
     if (!recorder) return this.finishing ?? Promise.resolve();
@@ -282,58 +284,162 @@ export class NoteAudio {
     this.hidePill();
     this.host.toolbar()?.setRecording(false);
     this.panel?.setRecording(false);
-    const finishing: Promise<void> = recorder
-      .stop()
-      .then((result) => this.finishRecording(result, reason, origin))
-      .catch((error) => {
+    let result: RecorderResult | null = null;
+    const operation: { promise: Promise<RecorderResult> | null } = { promise: null };
+    let started = false;
+    let committed = false;
+    let failed = false;
+    const job: AudioRecordingStop = {
+      stop: async () => {
+        if (started) throw new Error("The recording is already stopping.");
+        started = true;
+        operation.promise = recorder.stop();
+        result = await operation.promise;
+      },
+      commit: () => {
+        if (!result || committed) throw new Error("The recording is unavailable.");
+        committed = true;
+        this.finishRecording(result, reason, origin);
+      },
+      failure: (error) => {
+        failed = true;
         new Notice(`FineNotes: the recording could not be saved — ${errorMessage(error)}.`, 0);
-      })
-      .finally(() => {
-        // Never left set: the mic would refuse every tap after this one.
-        if (this.finishing === finishing) this.finishing = null;
-      });
+      },
+      finish: () => {},
+    };
+    const binding = this.recordingBinding;
+    const finishing = (async () => {
+      try {
+        if (binding?.current()) await binding.handler.stop(job);
+      } catch (error) {
+        job.failure(error);
+      }
+      if (!started) await this.flushRecordingStop(job);
+      else if (!committed && !failed) {
+        try {
+          if (!result && operation.promise) result = await operation.promise;
+          if (result) job.commit();
+        } catch (error) {
+          job.failure(error);
+        } finally {
+          job.finish();
+        }
+      }
+    })().finally(() => {
+      if (this.finishing === finishing) this.finishing = null;
+    });
     this.finishing = finishing;
     return finishing;
   }
 
-  /**
-   * The bin on the pill: stop the running recording and throw it away. It
-   * never joins the note, and its file goes to the trash (the user's own
-   * trash setting decides which). A long recording asks first, since a stray
-   * tap would otherwise lose a lecture.
-   */
-  private async discardRecording(): Promise<void> {
-    const recorder = this.recorder;
-    if (!recorder) return;
-    if (this.clock.elapsed() >= DISCARD_CONFIRM_MS) {
-      const sure = await ConfirmModal.confirm(this.host.app, {
-        title: "Discard this recording?",
-        message: `${formatClock(this.clock.elapsed())} of audio will be deleted and not added to the note.`,
-        cta: "Discard",
-      });
-      // Stopped or discarded some other way while the question was up.
-      if (!sure || this.recorder !== recorder) return;
+  /** The host must retain a flush path when no plugin callback is available. */
+  private async flushRecordingStop(job: AudioRecordingStop): Promise<void> {
+    try {
+      await job.stop();
+      job.commit();
+    } catch (error) {
+      job.failure(error);
+    } finally {
+      job.finish();
     }
-    this.recorder = null;
-    this.recordingOrigin = null;
-    this.hidePill();
-    this.host.toolbar()?.setRecording(false);
-    this.panel?.setRecording(false);
-    const finishing: Promise<void> = recorder
-      .stop()
-      .then(async ({ saved }) => {
-        const file = saved ? this.host.app.vault.getFileByPath(saved.path) : null;
+  }
+
+  /** The bin requests an explicitly confirmed discard through the audio plugin. */
+  private async discardRecording(): Promise<void> {
+    const binding = this.recordingBinding;
+    const recorder = this.recorder;
+    if (!binding?.current() || !recorder) return;
+    const current = (): boolean =>
+      binding.current() &&
+      this.alive &&
+      this.recordingBinding === binding &&
+      this.recorder === recorder;
+    let complete!: () => void;
+    const finishing = new Promise<void>((resolve) => {
+      complete = resolve;
+    });
+    let result: RecorderResult | null = null;
+    const operation: { promise: Promise<RecorderResult> | null } = { promise: null };
+    let begun = false;
+    let stopped = false;
+    let discarded = false;
+    let failed = false;
+    const job: AudioRecordingDiscard = {
+      get current() {
+        return current();
+      },
+      confirm: async () => {
+        if (!current()) return false;
+        if (this.clock.elapsed() < DISCARD_CONFIRM_MS) return true;
+        const sure = await ConfirmModal.confirm(this.host.app, {
+          title: "Discard this recording?",
+          message: `${formatClock(this.clock.elapsed())} of audio will be deleted and not added to the note.`,
+          cta: "Discard",
+        });
+        return sure && current();
+      },
+      begin: () => {
+        if (!current() || begun) return false;
+        begun = true;
+        this.recorder = null;
+        this.recordingOrigin = null;
+        this.hidePill();
+        this.host.toolbar()?.setRecording(false);
+        this.panel?.setRecording(false);
+        this.finishing = finishing;
+        return true;
+      },
+      stop: async () => {
+        if (!begun || stopped) throw new Error("The recording is unavailable.");
+        stopped = true;
+        operation.promise = recorder.stop();
+        result = await operation.promise;
+      },
+      discard: async () => {
+        if (!stopped || !result || discarded) throw new Error("The recording is unavailable.");
+        discarded = true;
+        if (!binding.current() || !this.alive || this.recordingBinding !== binding) {
+          if (result.saved)
+            new Notice(
+              `FineNotes: recording saved to ${result.saved.path}; discard was interrupted.`,
+              8000,
+            );
+          return;
+        }
+        const file = result.saved ? this.host.app.vault.getFileByPath(result.saved.path) : null;
         if (file) await this.host.app.fileManager.trashFile(file);
         new Notice("FineNotes: recording discarded.");
-      })
-      .catch((error) => {
+      },
+      failure: (error) => {
+        failed = true;
         new Notice(`FineNotes: the recording could not be discarded — ${errorMessage(error)}.`, 0);
-      })
-      .finally(() => {
+      },
+      finish: () => {
+        if (!begun) return;
         if (this.finishing === finishing) this.finishing = null;
-      });
-    this.finishing = finishing;
-    await finishing;
+        complete();
+      },
+    };
+    try {
+      await binding.handler.discard(job);
+    } catch (error) {
+      job.failure(error);
+    }
+    if (begun && this.finishing === finishing) {
+      try {
+        if (!stopped) await job.stop();
+        else if (!result && operation.promise && !failed) result = await operation.promise;
+        if (result?.saved && !discarded)
+          new Notice(
+            `FineNotes: recording saved to ${result.saved.path}; discard was interrupted.`,
+            8000,
+          );
+      } catch (error) {
+        job.failure(error);
+      } finally {
+        job.finish();
+      }
+    }
   }
 
   private finishRecording(

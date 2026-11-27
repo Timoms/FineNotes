@@ -143,14 +143,20 @@ SDK jobs. The host retains audio loading, timestamp/recording lookup and player
 controls. Focused audio, replay, view and SDK suites passed 229 tests; typecheck
 and changed-file lint passed. Real playback has not yet been tested.
 
-Recording toggle and startup decisions now run in the audio plugin. The host
+Commit `4268606` moves recording toggle and startup decisions into the audio plugin. The host
 still invokes the microphone synchronously inside the original tap, owns the
 recorder and flushes it when the plugin stops. A late permission result is
 stopped, and a recording that finishes after document replacement is saved but
 not attached to the replacement notebook. Focused fake-recorder, audio, view
 and SDK suites passed 147 tests; typecheck, changed-file lint and review lint
-passed. No microphone was activated. Stop/interruption and discard sequencing
-remain in the host and need migration without weakening its critical flush.
+passed. No microphone was activated.
+
+Recording stop and discard decisions now run in the audio plugin through scoped
+jobs. The host independently flushes an active recorder if the handler stops or
+returns early. If discard is interrupted after stopping, the saved file is kept
+and the user is notified. Nine focused suites passed 154 tests with fake
+recorders and fake trash; typecheck, changed-file lint and review lint passed.
+Actual recording and deletion were not exercised.
 
 ## Pending acceptance
 
@@ -170,10 +176,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.4 with recording stop, interruption and discard
-workflows in `src/view/note-audio.ts`
-through view-scoped SDK services. Keep media engines and storage in the host,
-and preserve the original-document guards and in-flight result handling.
+Next: audit remaining M8.4 recording, playback and transcription behavior for
+parity and lifecycle gaps, address any gaps, then run the full milestone quality
+gates before proceeding to M8.5 import. Keep media engines and storage in the
+host, and preserve original-document guards and in-flight result handling.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,
 permissions, cancellation and synchronization. Do not start a microphone
 recording. Deploy a fresh verified build to Development before further desktop

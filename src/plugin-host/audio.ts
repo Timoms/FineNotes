@@ -10,6 +10,8 @@ import type {
   AudioTapJob,
   AudioRecordingHandler,
   AudioRecordingControls,
+  AudioRecordingStop,
+  AudioRecordingDiscard,
   Disposable,
   Resources,
   ViewHandle,
@@ -122,10 +124,18 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
       const toggle = session.guard((controls: AudioRecordingControls) =>
         recording.toggle(controls),
       );
+      const stop = session.guard((job: AudioRecordingStop) => recording.stop(job));
+      const discard = session.guard((job: AudioRecordingDiscard) => recording.discard(job));
       return view.resources.add(
         ports.registerRecording(view.id, () => session.isCurrent(view), {
           toggle: (controls) => {
             toggle(controls);
+          },
+          stop: async (job) => {
+            await stop(job);
+          },
+          discard: async (job) => {
+            await discard(job);
           },
         }),
       );
