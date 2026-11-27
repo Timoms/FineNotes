@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { type Page, type Stroke, blankPage } from "../../src/model/document";
 import { type GuardStore, ReadingGuard } from "../../src/recognition/reading-guard";
 import type { InkView as InkViewClass } from "../../src/view/ink-view";
+import { pageContentHash } from "../../src/recognition/page-transcripts";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 
@@ -127,6 +128,45 @@ describe("reading pages on the device", () => {
     expect(guard.skipped("A.notebook.md").size).toBe(0);
     expect(store.value).toBeUndefined();
     expect(v.deviceBusy).toBe(false);
+  });
+
+  it("does not start reading a page edited while the model loads", async () => {
+    const { v, next } = view(async () => reading, new ReadingGuard(storage(), "1"));
+    let finish!: (value: object) => void;
+    const pending = new Promise<object>((resolve) => {
+      finish = resolve;
+    });
+    v.plugin.handwriting.model.mockReturnValueOnce(pending);
+    const task = next();
+    v.doc.pages[0].strokes.push(ink("later"));
+    finish({});
+    await task;
+    expect(v.plugin.handwriting.readPage).not.toHaveBeenCalled();
+    expect(v.writeTranscripts).not.toHaveBeenCalled();
+    expect(v.deviceBusy).toBe(false);
+    expect(v.scheduleDeviceReading).toHaveBeenCalled();
+  });
+
+  it("does not apply word flags after the page changes while checking", async () => {
+    const { v } = view(async () => reading, new ReadingGuard(storage(), "1"));
+    const page = v.doc.pages[0];
+    let finish!: (words: never[]) => void;
+    const pending = new Promise<never[]>((resolve) => {
+      finish = resolve;
+    });
+    const flags = vi.fn(() => pending);
+    const setWordFlags = vi.fn();
+    Object.assign(v.surface, { setWordFlags });
+    Object.assign(v.plugin, { settings: { checkHandwrittenWords: true }, wordCheck: { flags } });
+    Object.assign(v, { keepReading: vi.fn(), suggestFor: vi.fn(), checkedWords: new Map() });
+    const task = (
+      v as unknown as { checkWords(page: Page, hash: string, value: typeof reading): Promise<void> }
+    ).checkWords(page, pageContentHash(page), reading);
+    page.strokes.push(ink("later"));
+    finish([]);
+    await task;
+    expect(setWordFlags).not.toHaveBeenCalled();
+    expect(v.checkedWords.size).toBe(0);
   });
 
   it("reads nothing while reading is paused after a crash", async () => {

@@ -1089,3 +1089,13 @@ preparation cancellation and plugin shutdown; typecheck, changed-file lint and
 diff checks passed. M8.2 remains open: background recognition, word checking,
 corrections and semantic selection workflows still use host paths, and full
 milestone and desktop/device verification have not been performed.
+
+### M8.2 handwriting — stale background results
+
+The existing background reader now rechecks the original file, surface,
+document, page and content hash after model loading before starting a read.
+Word flags and handwritten-link suggestions also refuse results after their
+page changes. Focused device-reading and transcript suites passed 29 tests;
+typecheck, changed-file lint and diff checks passed. These checks harden the
+existing host path; background recognition and semantic orchestration have
+not yet been migrated to the plugin SDK.

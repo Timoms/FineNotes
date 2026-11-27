@@ -3391,8 +3391,10 @@ export class InkView extends TextFileView {
   private async readNextPageOnDevice(): Promise<void> {
     this.deviceTimer = 0;
     const guard = this.plugin.readingGuard;
-    const path = this.file?.path;
-    if (this.deviceBusy || !this.surface || !path || guard.paused) return;
+    const file = this.file;
+    const surface = this.surface;
+    const path = file?.path;
+    if (this.deviceBusy || !surface || !path || guard.paused) return;
     if (this.penIsDown) {
       this.scheduleDeviceReading();
       return;
@@ -3406,7 +3408,7 @@ export class InkView extends TextFileView {
       hashOf: pageContentHash,
       read: this.deviceRead,
       skip: guard.skipped(path),
-      current: this.surface.currentPage,
+      current: surface.currentPage,
     });
     if (!step) return;
     if (step.kind === "clear") {
@@ -3421,6 +3423,17 @@ export class InkView extends TextFileView {
       // The model failed to load, which is no fault of the page: try again
       // after the next edit.
       this.deviceBusy = false;
+      return;
+    }
+    if (
+      this.doc !== doc ||
+      this.file !== file ||
+      this.surface !== surface ||
+      !doc.pages.includes(step.page) ||
+      pageContentHash(step.page) !== step.hash
+    ) {
+      this.deviceBusy = false;
+      this.scheduleDeviceReading();
       return;
     }
     // Marked until the reading and the link check are over: a mark left at
@@ -3438,7 +3451,13 @@ export class InkView extends TextFileView {
         return;
       }
       // The page may have changed, moved or gone, or been transcribed, meanwhile.
-      if (this.doc !== doc || !doc.pages.includes(step.page)) return;
+      if (
+        this.doc !== doc ||
+        this.file !== file ||
+        this.surface !== surface ||
+        !doc.pages.includes(step.page)
+      )
+        return;
       if (pageContentHash(step.page) !== step.hash) {
         this.scheduleDeviceReading();
         return;
@@ -3528,6 +3547,14 @@ export class InkView extends TextFileView {
     const file = this.file;
     const surface = this.surface;
     if (!file || !surface) return;
+    const doc = this.doc;
+    const current = (): boolean =>
+      this.file === file &&
+      this.surface === surface &&
+      this.doc === doc &&
+      doc.pages.includes(page) &&
+      pageContentHash(page) === hash;
+    if (!current()) return;
     this.keepReading(page, hash, reading);
     if (!this.wordsChecked) {
       // Turned off since this page was checked: take its underlines away.
@@ -3538,11 +3565,14 @@ export class InkView extends TextFileView {
     const checked: CheckedPage = { hash, words };
     this.checkedWords.set(page.id, checked);
     const flagged = await this.plugin.wordCheck.flags(file.path, page.id, words);
-    if (this.surface === surface)
-      surface.setWordFlags(
-        page.id,
-        flagged.map((w) => w.strokeIds),
-      );
+    if (!current() || !this.wordsChecked || this.checkedWords.get(page.id) !== checked) {
+      if (this.checkedWords.get(page.id) === checked) this.checkedWords.delete(page.id);
+      return;
+    }
+    surface.setWordFlags(
+      page.id,
+      flagged.map((w) => w.strokeIds),
+    );
     checked.suggestions = await this.suggestFor(reading, flagged);
   }
 
@@ -3632,6 +3662,8 @@ export class InkView extends TextFileView {
   private async offerHandwrittenLinks(page: Page, reading: PageReading): Promise<void> {
     const surface = this.surface;
     if (!surface) return;
+    const doc = this.doc;
+    const hash = pageContentHash(page);
     const bracketed = reading.lines.filter(
       (line) => line.text.includes("[") || line.greedy.includes("["),
     );
@@ -3661,7 +3693,12 @@ export class InkView extends TextFileView {
         }
       }
     }
-    if (this.surface === surface && this.doc.pages.includes(page)) {
+    if (
+      this.surface === surface &&
+      this.doc === doc &&
+      doc.pages.includes(page) &&
+      pageContentHash(page) === hash
+    ) {
       surface.setLinkSuggestions(page.id, found);
     }
   }
