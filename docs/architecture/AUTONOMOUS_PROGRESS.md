@@ -730,13 +730,15 @@ touch movement. Six focused suites passed 255 tests, with additional stale-handl
 checks; typecheck, changed-file lint, review lint and an isolated build passed.
 Actual touch hardware and Development UI have not been verified.
 
-The following ruler pointer-drag batch routes movement through the plugin while
+Commit `606f31a` routes ruler pointer-drag movement through the plugin while
 the host retains calibrated coordinates and instrument transforms. Move jobs
 expire immediately, and disabling the plugin cancels an unfinished drag. Six
 focused suites passed 256 tests; typecheck, changed-file lint, review lint and an
 isolated build passed. Development UI and physical pointer testing remain open.
-The full gates must be rerun on this exact batch: an earlier run overlapped
-source edits and is not used as verification.
+At `606f31a`, the full suite passed 6,192 tests with 9 skipped; coverage passed
+(93.76% statements, 87.79% branches, 94.01% functions, 95.56% lines). Full
+lint, review lint, formatting, notebook compatibility within the suite and diff
+checks passed. An earlier run overlapped source edits and is not counted.
 
 ## Pending acceptance
 
@@ -756,8 +758,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full quality gates on the ruler pointer-drag batch, then audit
-remaining ruler accessory workflows and migrate remaining selection editing
+Next: audit remaining ruler accessory workflows and migrate remaining selection editing
 decisions and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
