@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
 import type { Recording } from "../../src/model/document";
+import type { AudioCloudJob } from "../../src/sdk";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { NoteAudio } = await import("../../src/view/note-audio");
+const { transcribeCloud } = await import("../../src/plugins/audio");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -66,6 +68,7 @@ function setup() {
     toolbar: () => null,
     isLocked: () => false,
   } as never);
+  controller.registerCloudTranscriber(() => true, transcribeCloud);
   const write = vi.fn(async () => "transcript.md");
   Object.assign(controller, { writeTranscript: write });
   const switchView = () => {
@@ -154,4 +157,27 @@ it("does not attach a late result after the same view reloads its document", asy
     "first",
   );
   expect(item.firstSurface.applyCommand).not.toHaveBeenCalled();
+});
+
+it("requires the cloud job steps in order and saves at most once", async () => {
+  const item = setup();
+  let job!: AudioCloudJob;
+  item.controller.registerCloudTranscriber(
+    () => true,
+    async (created) => {
+      job = created;
+    },
+  );
+  await item.controller.transcribe(item.recording);
+  await expect(job.send()).rejects.toThrow("Invalid audio transcription state");
+  expect(job.begin()).toBe(false);
+  expect(await job.confirmRepeat()).toBe(true);
+  expect(job.begin()).toBe(true);
+  await job.read();
+  expect(await job.send()).toBe(true);
+  await job.save();
+  await expect(job.save()).rejects.toThrow("Invalid audio transcription state");
+  job.finish();
+  expect(item.send).toHaveBeenCalledOnce();
+  expect(item.write).toHaveBeenCalledOnce();
 });

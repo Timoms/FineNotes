@@ -197,6 +197,7 @@ import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugi
 import { searchProvider } from "./plugin-host/search";
 import { handwritingProvider } from "./plugin-host/handwriting";
 import { cloudAiProvider } from "./plugin-host/cloud-ai";
+import { audioProvider } from "./plugin-host/audio";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
 import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
@@ -668,6 +669,10 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        audio: audioProvider({
+          registerCloudTranscriber: (view, current, run) =>
+            requireView(view).registerAudioCloudTranscriber(current, run),
+        }),
         cloudAi: cloudAiProvider({
           automaticEnabled: () =>
             this.settings.autoRecognize &&

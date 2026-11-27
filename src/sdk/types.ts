@@ -13,6 +13,7 @@ import type { EditingActionsContribution } from "./editors";
 import type { SearchService } from "./search";
 import type { HandwritingService } from "./handwriting";
 import type { CloudAiService } from "./cloud-ai";
+import type { AudioService } from "./audio";
 
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -1308,6 +1309,7 @@ export interface DecorationService {
  * be declared in the manifest before `service()` hands the service out.
  */
 export interface ServiceMap {
+  audio: AudioService;
   cloudAi: CloudAiService;
   handwriting: HandwritingService;
   search: SearchService;

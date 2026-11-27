@@ -98,14 +98,23 @@ removed and coverage now follows the moved Ask modules. Existing cloud-service
 behavior, generated output and a fully configured Ask UI remain unverified;
 M8.3 is not accepted until those checks can be performed.
 
-M8.4 audio lifetime hardening: cloud and on-device transcription now capture
+Commit `73b9326` hardens audio lifetimes: cloud and on-device transcription capture
 their originating note, document and transcript folder. If the view changes
 while audio is read or consent is pending, cloud upload does not start. A
 result already in flight is saved to the original destination and is linked
 only if the original document still holds the recording. Focused audio,
 recorder, provider and view suites passed 175 tests; typecheck, changed-file
 lint and review lint passed. No microphone or external service was used.
-Audio orchestration has not yet migrated to the SDK.
+
+The audio plugin now sequences cloud transcription through a view-scoped job;
+the host retains confirmation, recording bytes, consent, notices and transcript
+storage. The job enforces step order, stops before upload when its view or
+plugin ends, and preserves an already-returning result at the original
+destination. Focused audio, SDK, view and compatibility suites passed 219
+tests; typecheck, changed-file lint and review lint passed. An isolated build
+was deployed and reloaded only in Development, where the empty recordings
+sidebar opened. No microphone or external service was used. A small subsequent
+error-handling change was tested but is not yet in that deployed build.
 
 ## Pending acceptance
 
@@ -125,10 +134,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate a complete M8.4 audio workflow from `src/view/note-audio.ts`
-through view-scoped SDK services. Start with the recording picker and cloud
-or on-device transcription sequencing; keep media engines and storage in the
-host, and preserve the new original-document guards.
+Next: continue M8.4 with on-device transcription and its recording picker in
+`src/view/note-audio.ts`, then migrate playback/replay and recording workflows
+through view-scoped SDK services. Keep media engines and storage in the host,
+and preserve the original-document guards and in-flight result handling.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,
 permissions, cancellation and synchronization. Do not start a microphone
 recording. Deploy a fresh verified build to Development before further desktop

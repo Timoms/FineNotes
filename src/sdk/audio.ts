@@ -1,0 +1,20 @@
+import type { Disposable, ViewContext } from "./types";
+
+/** A cloud transcription bound to its originating recording and notebook. */
+export interface AudioCloudJob {
+  readonly current: boolean;
+  confirmRepeat(): Promise<boolean>;
+  begin(): boolean;
+  read(): Promise<void>;
+  send(): Promise<boolean>;
+  save(): Promise<void>;
+  failure(error: unknown): void;
+  finish(): void;
+}
+
+export interface AudioService {
+  registerCloudTranscriber(
+    view: ViewContext,
+    run: (job: AudioCloudJob) => Promise<void>,
+  ): Disposable;
+}

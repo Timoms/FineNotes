@@ -992,6 +992,13 @@ Ask tool rounds are sequenced by the plugin through a scoped job. Provider
 dialects and validated notebook tool execution remain in the host; the job
 rejects overlapping or out-of-order calls.
 
+The draft `audio` capability registers a view-scoped cloud transcriber. Its
+job keeps audio bytes, consent and transcript storage in the host while the
+plugin sequences confirmation, reading, sending and saving. A stopped plugin
+cannot start an upload; a request already in flight can finish saving to its
+original destination. Recording, playback and on-device speech remain to be
+migrated.
+
 ```ts
 export interface ImportedNotebook {
   readonly data: JsonValue;

@@ -60,6 +60,7 @@ import { buildTimedTranscript } from "../audio/speech-chunks";
 import { speechModelInfo } from "../audio/speech-models";
 import { ConfirmModal } from "../ui/confirm-modal";
 import type GoodObsidianPlugin from "../main";
+import type { AudioCloudJob, Disposable } from "../sdk";
 import { AudioRecorder, type RecorderInterruption, type RecorderResult } from "./audio-recorder";
 import {
   AudioPlayerBar,
@@ -131,6 +132,10 @@ export class NoteAudio {
   };
   private panel: RecordingsPanel | null = null;
   private transcribing = false;
+  private cloudTranscriber: {
+    current: () => boolean;
+    run: (job: AudioCloudJob) => Promise<void>;
+  } | null = null;
   private alive = true;
   private readonly unsubscribeSpeech: () => void;
 
@@ -704,32 +709,56 @@ export class NoteAudio {
    * before the file is read or anything is sent: no audio-capable service,
    * or a file over the service's upload limit.
    */
+  registerCloudTranscriber(
+    current: () => boolean,
+    run: (job: AudioCloudJob) => Promise<void>,
+  ): Disposable {
+    const binding = { current, run };
+    this.cloudTranscriber = binding;
+    return {
+      dispose: () => {
+        if (this.cloudTranscriber === binding) this.cloudTranscriber = null;
+      },
+    };
+  }
+
   async transcribe(recording: Recording): Promise<void> {
+    const binding = this.cloudTranscriber;
+    if (!binding?.current()) return;
+    const job = this.prepareCloudTranscription(recording, binding.current);
+    if (job) await binding.run(job);
+  }
+
+  private prepareCloudTranscription(
+    recording: Recording,
+    active: () => boolean,
+  ): AudioCloudJob | null {
     const { app, plugin } = this.host;
     if (this.transcribing) {
       new Notice("FineNotes: a recording is already being transcribed.");
-      return;
+      return null;
     }
     const note = this.host.file();
     const originalSurface = this.host.surface();
     const document = originalSurface?.document;
     const folder = this.folderFor("transcripts");
     const current = (): boolean =>
+      active() &&
       !!note &&
       !!originalSurface &&
       this.alive &&
       this.host.file() === note &&
       this.host.surface() === originalSurface &&
-      originalSurface?.document === document &&
+      originalSurface.document === document &&
       !this.host.isLocked();
     if (this.host.isLocked()) {
       new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
-      return;
+      return null;
     }
     const audio = app.vault.getFileByPath(recording.path);
     if (!audio) {
       new Notice(`FineNotes: the audio file is missing — ${recording.path}.`);
-      return;
+      return null;
     }
     const availability = audioAvailability(plugin.aiSetup());
     if (!availability.enabled) {
@@ -737,50 +766,94 @@ export class NoteAudio {
         `FineNotes: can't transcribe audio — ${availability.reason}. Set it up in AI settings.`,
         10000,
       );
-      return;
+      return null;
     }
     const tooBig = uploadSizeProblem(plugin.settings.llmVendor, audio.stat.size);
     if (tooBig) {
       new Notice(`FineNotes: ${tooBig}`, 12000);
-      return;
+      return null;
     }
-    if (recording.transcript && app.vault.getFileByPath(recording.transcript)) {
-      const again = await ConfirmModal.confirm(app, {
-        title: "Transcribe again?",
-        message:
-          "This recording already has a transcript. A new one is written as a separate " +
-          "note; the old one stays.",
-        cta: "Transcribe",
-      });
-      if (!again || !current()) return;
-    }
-
-    this.transcribing = true;
-    const progress = new Notice("FineNotes: preparing the recording…", 0);
-    try {
-      const bytes = await app.vault.readBinary(audio);
-      if (!current()) return;
-      const text = await plugin.transcribeAudioFile(
-        bytes,
-        audioMimeForExtension(audio.extension) ?? "audio/mp4",
-        (message) => progress.setMessage(`FineNotes: ${message}`),
-        current,
-      );
-      if (text === null) return; // They declined to send it.
-      const path = await this.writeTranscript(recording, audio, text, note, folder);
-      const held = current()
-        ? originalSurface?.document.recordings?.find((r) => sameRecording(r, recording))
-        : null;
-      if (originalSurface && held) {
-        originalSurface.applyCommand(new SetRecordingTranscript(held, path));
-      }
-      new Notice(`FineNotes: transcript saved to ${path}.`, 8000);
-    } catch (error) {
-      new Notice(`FineNotes: transcription failed — ${errorMessage(error)}`, 12000);
-    } finally {
-      progress.hide();
-      this.transcribing = false;
-    }
+    let bytes: ArrayBuffer | null = null;
+    let text: string | null = null;
+    let progress: Notice | null = null;
+    let confirmed = false;
+    let state: "ready" | "reading" | "read" | "sending" | "sent" | "saving" | "saved" | "finished" =
+      "ready";
+    return {
+      get current() {
+        return current();
+      },
+      confirmRepeat: async () => {
+        if (!current()) return false;
+        if (!recording.transcript || !app.vault.getFileByPath(recording.transcript)) {
+          confirmed = true;
+          return true;
+        }
+        const again = await ConfirmModal.confirm(app, {
+          title: "Transcribe again?",
+          message:
+            "This recording already has a transcript. A new one is written as a separate " +
+            "note; the old one stays.",
+          cta: "Transcribe",
+        });
+        confirmed = again && current();
+        return confirmed;
+      },
+      begin: () => {
+        if (!current() || !confirmed || state !== "ready") return false;
+        if (this.transcribing) {
+          new Notice("FineNotes: a recording is already being transcribed.");
+          return false;
+        }
+        this.transcribing = true;
+        state = "reading";
+        progress = new Notice("FineNotes: preparing the recording…", 0);
+        return true;
+      },
+      read: async () => {
+        if (!current() || state !== "reading")
+          throw new Error("Invalid audio transcription state.");
+        state = "read";
+        bytes = await app.vault.readBinary(audio);
+      },
+      send: async () => {
+        if (!current()) return false;
+        if (state !== "read" || !bytes) throw new Error("Invalid audio transcription state.");
+        state = "sending";
+        const result = await plugin.transcribeAudioFile(
+          bytes,
+          audioMimeForExtension(audio.extension) ?? "audio/mp4",
+          (message) => progress?.setMessage(`FineNotes: ${message}`),
+          current,
+        );
+        if (state !== "sending") return false;
+        text = result;
+        state = "sent";
+        return text !== null;
+      },
+      save: async () => {
+        if (state !== "sent" || text === null)
+          throw new Error("Invalid audio transcription state.");
+        state = "saving";
+        const path = await this.writeTranscript(recording, audio, text, note, folder);
+        const held = current()
+          ? originalSurface?.document.recordings?.find((r) => sameRecording(r, recording))
+          : null;
+        if (originalSurface && held)
+          originalSurface.applyCommand(new SetRecordingTranscript(held, path));
+        new Notice(`FineNotes: transcript saved to ${path}.`, 8000);
+        state = "saved";
+      },
+      failure: (error) => {
+        new Notice(`FineNotes: transcription failed — ${errorMessage(error)}`, 12000);
+      },
+      finish: () => {
+        if (state === "ready" || state === "finished") return;
+        state = "finished";
+        progress?.hide();
+        this.transcribing = false;
+      },
+    };
   }
 
   /** Write the transcript note; returns its path. A name already taken gets ` 1`, ` 2` … */

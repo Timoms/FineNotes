@@ -1579,6 +1579,7 @@ describe("reference plugins", () => {
       "search",
       "handwriting",
       "cloud-ai",
+      "audio",
       "page-bookmarks",
       "page-links",
       "page-contents",

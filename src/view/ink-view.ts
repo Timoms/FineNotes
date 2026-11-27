@@ -35,6 +35,7 @@ import type {
   SemanticSpelling,
   SemanticEdits,
   ImageGeneration,
+  AudioCloudJob,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -2389,6 +2390,13 @@ export class InkView extends TextFileView {
       transcribing: this.plugin.speech.running?.percent,
     });
     return { items, keyFolded: aiKeyFolded(this.plugin.aiSetup()) };
+  }
+
+  registerAudioCloudTranscriber(
+    current: () => boolean,
+    run: (job: AudioCloudJob) => Promise<void>,
+  ): Disposable {
+    return this.audio?.registerCloudTranscriber(current, run) ?? { dispose() {} };
   }
 
   runPluginAssistance(id: string): void {
