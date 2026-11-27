@@ -883,17 +883,20 @@ integration evidence; the Obsidian dialog, real vault storage and device UI
 remain unverified. The task-owned fixture and outputs are retained at the same
 `/private/tmp/finenotes-pdf-render.vQqbBQhc` path.
 
-The manifest version-validation batch rejects version components outside the
+Commit `15720d5` rejects manifest version components outside the
 safe integer range, avoiding inaccurate compatibility comparisons. Three focused
 suites passed 54 tests; typecheck, changed-file lint, review lint and an isolated
 build passed. This does not authorize or implement third-party code loading.
 
-The malformed-manifest batch validates runtime field shapes before catalogue
+Commit `7e10b58` validates runtime manifest field shapes before catalogue
 processing, rejects invalid dependencies and safely reports blocked plugin
 status. A malformed entry cannot prevent an unrelated healthy plugin from
 starting. Three focused suites passed 56 tests; typecheck, changed-file lint,
-review lint and an isolated build passed. No third-party loader was added. Run
-full gates after this batch.
+review lint and an isolated build passed. No third-party loader was added. At
+`7e10b58`, the full suite passed 6,229 tests with 9 skipped; coverage passed
+(93.74% statements, 87.79% branches, 93.93% functions, 95.56% lines). Full
+lint, review lint, formatting, notebook compatibility within the suite and diff
+checks passed.
 
 ## Pending acceptance
 
@@ -913,7 +916,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then continue the lifecycle and SDK stabilization audit, then
+Next: continue the lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
