@@ -14,6 +14,12 @@ export function handwritingPlugin(): PluginDefinition {
         const handwriting = context.service("handwriting");
         const commands = context.service("commands");
         commands.register({
+          id: "handwriting/learn",
+          legacyObsidianId: "learn-handwriting",
+          label: "Learn my handwriting from the practice files",
+          run: () => handwriting.learn(),
+        });
+        commands.register({
           id: "handwriting/read-page",
           legacyObsidianId: "read-handwriting-on-device",
           label: "Show this page read on this device",

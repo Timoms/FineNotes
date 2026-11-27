@@ -680,6 +680,7 @@ export default class GoodObsidianPlugin extends Plugin {
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
         handwriting: handwritingProvider({
+          learn: (signal) => this.learner.start(signal),
           enabled: () => this.settings.handwritingOnDevice !== false,
           revision: (view) => this.pluginViews.get(view)?.searchRevision() ?? null,
           page: (view) => {
@@ -1143,11 +1144,6 @@ export default class GoodObsidianPlugin extends Plugin {
       "Transcribe this notebook's handwriting",
       (view) => this.runRecognition(view),
     );
-    this.addCommand({
-      id: "learn-handwriting",
-      name: "Learn my handwriting from the practice files",
-      callback: () => void this.learner.start(),
-    });
     this.notebookCommand("show-keyboard-shortcuts", "Show keyboard shortcuts", (view) =>
       view.toggleShortcuts(),
     );

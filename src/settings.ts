@@ -21,7 +21,6 @@ import {
   progressLabel,
   readCorrectionLines,
   swapWithPrevious,
-  writePracticePage,
 } from "./view/handwriting-learning";
 import {
   MIN_PRACTICE_LINES,
@@ -2216,7 +2215,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       this.loadLearning();
       return;
     }
-    const host = this.plugin.learningHost();
     const learner = this.plugin.learner;
     const record = learnedRecord(this.plugin.settings, this.plugin.grape.id);
     const lines = learning.sheets.reduce((sum, sheet) => sum + sheet.written, 0);
@@ -2227,14 +2225,16 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       b.setButtonText(next.label).onClick(async () => {
         this.plugin.closeSettings();
         if (next.kind === "continue") await this.app.workspace.openLinkText(next.path, "", false);
-        else await writePracticePage(host);
+        else this.plugin.runPluginCommand("handwriting/practice", null);
       });
       // The first thing to do, until there is enough to learn from.
       if (!enough) b.setCta();
     });
     setting.addButton((learn) => {
       learn.buttonEl.addClass("finenotes-x-learn-button");
-      learn.onClick(() => void learner.start());
+      learn.onClick(() => {
+        this.plugin.runPluginCommand("handwriting/learn", null);
+      });
       if (enough) learn.setCta();
       const stop = setting.controlEl.createEl("button", {
         text: "Stop",

@@ -316,6 +316,9 @@ export class HandwritingLearner {
   private client: HwrWorkerClient | null = null;
   private current: LearningProgress | null = null;
   private stopped = false;
+  private preparing = false;
+  private committing = false;
+  private generation = 0;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly host: () => LearningHost) {}
@@ -336,56 +339,81 @@ export class HandwritingLearner {
   }
 
   /** Learn from every practice file, in the background. Does nothing while a run is on. */
-  async start(): Promise<void> {
-    if (this.current) return;
-    const host = this.host();
-    // Practice lines first, then corrected words: every fifth is held out
-    // for the gate, so both kinds are tested.
-    const practice = await readAllPracticeLines(host);
-    const corrections = await readCorrectionLines(host);
-    const lines = [...practice.lines, ...corrections];
-    if (lines.length < MIN_PRACTICE_LINES) {
-      new Notice(
-        `FineNotes: copy or correct at least ${MIN_PRACTICE_LINES} lines or words first; ${lines.length} so far.`,
-        8000,
-      );
-      return;
-    }
-    const base = await host.baseModel();
-    if (!base) {
-      new Notice("FineNotes: learning starts from Grape, which is not downloaded yet.", 8000);
-      return;
-    }
+  async start(signal?: AbortSignal): Promise<void> {
+    if (this.current || this.preparing || this.committing || signal?.aborted) return;
+    const generation = ++this.generation;
+    this.preparing = true;
     this.stopped = false;
-    this.current = { step: 0, steps: LEARN_STEPS, startedAt: Date.now() };
-    this.emit();
-    let tuned: HwrTuned | null = null;
+    const live = (): boolean => generation === this.generation && !signal?.aborted;
+    const abort = (): void => this.stop();
+    signal?.addEventListener("abort", abort, { once: true });
     try {
-      const { HwrWorkerClient } = await import("../recognition/hwr/client");
-      const client = new HwrWorkerClient();
-      this.client = client;
-      tuned = await client.tune(
-        base,
-        lines,
-        LEARN_STEPS,
-        "grape-1.0, learned",
-        (p: HwrProgress) => {
-          if (this.current) this.current = { ...this.current, step: p.step, steps: p.steps };
-          this.emit();
-        },
-      );
-    } catch (error) {
-      if (!this.stopped) new Notice(`FineNotes: learning stopped — ${errorMessage(error)}`, 10000);
+      const host = this.host();
+      // Practice lines first, then corrected words: every fifth is held out
+      // for the gate, so both kinds are tested.
+      const practice = await readAllPracticeLines(host);
+      if (!live()) return;
+      const corrections = await readCorrectionLines(host);
+      if (!live()) return;
+      const lines = [...practice.lines, ...corrections];
+      if (lines.length < MIN_PRACTICE_LINES) {
+        new Notice(
+          `FineNotes: copy or correct at least ${MIN_PRACTICE_LINES} lines or words first; ${lines.length} so far.`,
+          8000,
+        );
+        return;
+      }
+      const base = await host.baseModel();
+      if (!live()) return;
+      if (!base) {
+        new Notice("FineNotes: learning starts from Grape, which is not downloaded yet.", 8000);
+        return;
+      }
+      this.preparing = false;
+      this.current = { step: 0, steps: LEARN_STEPS, startedAt: Date.now() };
+      this.emit();
+      let tuned: HwrTuned | null = null;
+      try {
+        const { HwrWorkerClient } = await import("../recognition/hwr/client");
+        if (!live()) return;
+        const client = new HwrWorkerClient();
+        this.client = client;
+        tuned = await client.tune(
+          base,
+          lines,
+          LEARN_STEPS,
+          "grape-1.0, learned",
+          (p: HwrProgress) => {
+            if (!live()) return;
+            if (this.current) this.current = { ...this.current, step: p.step, steps: p.steps };
+            this.emit();
+          },
+        );
+      } catch (error) {
+        if (live() && !this.stopped)
+          new Notice(`FineNotes: learning stopped — ${errorMessage(error)}`, 10000);
+        if (live()) this.finish();
+        return;
+      }
+      if (!live()) return;
+      this.committing = true;
       this.finish();
-      return;
+      try {
+        await this.conclude(host, tuned, practice.sources, corrections.length);
+      } finally {
+        this.committing = false;
+      }
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      if (generation === this.generation) this.preparing = false;
     }
-    this.finish();
-    await this.conclude(host, tuned, practice.sources, corrections.length);
   }
 
   /** Stop the run; nothing is saved. */
   stop(): void {
-    if (!this.current) return;
+    if (this.committing || (!this.current && !this.preparing)) return;
+    this.generation++;
+    this.preparing = false;
     this.stopped = true;
     this.finish();
     new Notice("FineNotes: stopped learning your handwriting. Nothing was changed.");
@@ -449,6 +477,8 @@ export class HandwritingLearner {
   }
 
   dispose(): void {
+    this.generation++;
+    this.preparing = false;
     this.client?.terminate();
     this.client = null;
     this.current = null;

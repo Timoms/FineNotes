@@ -20,6 +20,7 @@ it("closes the reading dialog and ignores a model result after document replacem
     services: {
       commands: commands.provider,
       handwriting: handwritingProvider({
+        learn: async () => {},
         enabled: () => true,
         revision: () => 1,
         page: () => ({ number: 1, read }),
@@ -60,6 +61,7 @@ it("shows recognition results and reports model errors without stopping the plug
     services: {
       commands: commands.provider,
       handwriting: handwritingProvider({
+        learn: async () => {},
         enabled: () => true,
         revision: () => 1,
         page: () => ({ number: 2, read }),

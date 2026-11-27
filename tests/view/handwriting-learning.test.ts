@@ -27,6 +27,7 @@ const {
   progressLabel,
   MIN_PRACTICE_LINES,
   LEARN_STEPS,
+  HandwritingLearner,
 } = await import("../../src/view/handwriting-learning");
 const { buildPracticeFile, PRACTICE_LINES, SYMBOL_PRACTICE_SET } =
   await import("../../src/recognition/practice");
@@ -90,6 +91,33 @@ describe("progress", () => {
       "Learning · 99 % · about 1 min left",
     );
   });
+});
+
+it("cancels preparation and prevents concurrent learning starts", async () => {
+  const file = new TFile("Handwriting practice 1.practice.md");
+  let finish!: (text: string) => void;
+  const pending = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const read = vi.fn(() => pending);
+  const baseModel = vi.fn(async () => null);
+  const host = {
+    app: { vault: { getMarkdownFiles: () => [file], getFileByPath: () => file, read } },
+    settings: {},
+    openNotebook: () => null,
+    baseModel,
+  };
+  const learner = new HandwritingLearner(() => host as never);
+  const controller = new AbortController();
+  const first = learner.start(controller.signal);
+  await learner.start();
+  expect(read).toHaveBeenCalledOnce();
+  controller.abort();
+  finish("");
+  await first;
+  expect(baseModel).not.toHaveBeenCalled();
+  expect(learner.progress).toBeNull();
+  learner.dispose();
 });
 
 describe("readPracticeLines", () => {

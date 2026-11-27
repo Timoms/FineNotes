@@ -6,6 +6,7 @@ import { handwritingPlugin } from "../../src/plugins/handwriting";
 import type { HandwritingService, PluginDefinition } from "../../src/sdk";
 
 const readingPorts = {
+  learn: async (_signal: AbortSignal) => {},
   enabled: () => true,
   revision: () => 1,
   page: () => null,
@@ -82,6 +83,35 @@ describe("handwriting practice plugin", () => {
     expect(() => service.practice()).toThrowError(
       expect.objectContaining({ code: "StaleContext" }),
     );
+    await host.dispose();
+  });
+
+  it("cancels the plugin-owned learning job on disable", async () => {
+    let signal: AbortSignal | undefined;
+    const commands = new CommandRegistry({ add() {}, remove() {} }, () => null);
+    const host = new PluginHost({
+      definitions: [handwritingPlugin()],
+      services: {
+        commands: commands.provider,
+        handwriting: handwritingProvider({
+          ...readingPorts,
+          learn: async (lifetime) => {
+            signal = lifetime;
+          },
+          practice: () => ({ setCount: 1, writtenSets: [] }),
+          createPractice: async () => {},
+          createSymbolPractice: async () => {},
+        }),
+      },
+      report: (problem) => {
+        throw problem.error;
+      },
+    });
+    await host.start();
+    commands.execute("handwriting/learn", null);
+    expect(signal?.aborted).toBe(false);
+    await host.disable("handwriting");
+    expect(signal?.aborted).toBe(true);
     await host.dispose();
   });
 });

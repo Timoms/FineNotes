@@ -1073,3 +1073,19 @@ typecheck, changed-file lint and diff checks passed. M8.2 remains open: the
 training command and AI/settings controls, scheduled page reading, word checking,
 correction and remaining semantic workflows still use their host paths. Their
 SDK migration, full milestone gates and desktop/device checks remain required.
+
+### M8.2 handwriting — learning command batch
+
+The `handwriting` plugin owns the existing learning command. The AI menu and
+settings learning and new-practice actions route through plugin commands;
+settings still display the host learner's progress and offer Stop. The typed
+service supplies the plugin lifetime to the host learner. Stopping or disabling
+the plugin during preparation or training rejects late results, and concurrent
+starts during preparation are refused. A model save already in progress is
+allowed to finish so its file and settings stay consistent.
+
+The learning, practice, reading and command suites passed 118 tests, including
+preparation cancellation and plugin shutdown; typecheck, changed-file lint and
+diff checks passed. M8.2 remains open: background recognition, word checking,
+corrections and semantic selection workflows still use host paths, and full
+milestone and desktop/device verification have not been performed.

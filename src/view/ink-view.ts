@@ -116,12 +116,7 @@ import { adoptTaskStates, notebookTasks, syncTaskIndex } from "../recognition/ta
 import { makeTask } from "../model/tasks";
 import { type RenderedPage, renderPageForAi } from "../recognition/page-render";
 import { type DeviceReading, aiKeyFolded, buildAiMenu } from "../recognition/ai-menu-model";
-import {
-  learnedRecord,
-  practiceFiles,
-  readPracticeGlyph,
-  writePracticePage,
-} from "./handwriting-learning";
+import { learnedRecord, practiceFiles, readPracticeGlyph } from "./handwriting-learning";
 import {
   type ChatImage,
   type ChatTurn,
@@ -2656,8 +2651,12 @@ export class InkView extends TextFileView {
    */
   private aiActions(): Record<string, () => void> {
     return {
-      learn: () => void this.plugin.learner.start(),
-      practice: () => void writePracticePage(this.plugin.learningHost()),
+      learn: () => {
+        this.plugin.runPluginCommand("handwriting/learn", this.pluginView);
+      },
+      practice: () => {
+        this.plugin.runPluginCommand("handwriting/practice", this.pluginView);
+      },
       "device-settings": () => this.plugin.openSettingsTab(),
       "transcribe-recording": () => this.audio?.transcribeFromMenu(),
       "transcribe-device": () => this.audio?.transcribeOnDeviceFromMenu(),

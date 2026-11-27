@@ -39,6 +39,7 @@ export interface HandwritingPractice {
 
 /** Host-owned practice files and their creation. */
 export interface HandwritingService {
+  learn(): Promise<void>;
   enabled(): boolean;
   page(view: ViewContext): HandwritingPageSession | null;
   readingDialog(view: ViewContext, pageNumber: number): HandwritingReadingDialog;

@@ -10,6 +10,7 @@ import type { ViewHandle } from "../sdk/types";
 import type { PluginSession } from "./host";
 
 export interface HandwritingPorts {
+  learn(signal: AbortSignal): Promise<void>;
   enabled(): boolean;
   revision(view: ViewHandle): number | null;
   page(view: ViewHandle): { number: number; read(): Promise<HandwritingReading> } | null;
@@ -29,6 +30,10 @@ export function handwritingProvider(
         throw new PluginHostError("StaleContext", session.pluginId, "The plugin has stopped");
     };
     return {
+      learn: async () => {
+        current();
+        await ports.learn(session.resources.signal);
+      },
       enabled: () => {
         current();
         return ports.enabled();
