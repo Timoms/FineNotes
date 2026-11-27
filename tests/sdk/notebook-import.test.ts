@@ -101,6 +101,34 @@ it("does not save PDF results if cancellation occurs during conversion", async (
   expect(savePdf).not.toHaveBeenCalled();
 });
 
+it("does not report a late read failure after cancellation", async () => {
+  let active = true;
+  let fail!: (error: Error) => void;
+  const reading = new Promise<never>((_resolve, reject) => {
+    fail = reject;
+  });
+  const failure = vi.fn();
+  const present = vi.fn();
+  const { runNotebookImport } = await import("../../src/plugins/notebook-import");
+  const task = runNotebookImport({
+    get current() {
+      return active;
+    },
+    count: 1,
+    name: () => "test.pdf",
+    progress: vi.fn(),
+    read: () => reading,
+    failure,
+    summary: () => ({ resultCount: 0, notebooks: [] }),
+    present,
+  });
+  active = false;
+  fail(new Error("late read failure"));
+  await task;
+  expect(failure).not.toHaveBeenCalled();
+  expect(present).not.toHaveBeenCalled();
+});
+
 it("shows the current file before starting a slow read", async () => {
   const events: string[] = [];
   const { runNotebookImport } = await import("../../src/plugins/notebook-import");

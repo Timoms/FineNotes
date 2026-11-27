@@ -991,6 +991,11 @@ At `0922963`, the full suite passed 6,255 tests with 9 skipped; coverage passed
 lint, review lint, formatting, notebook compatibility within the suite and diff
 checks passed.
 
+The import plugin now suppresses an asynchronous read/conversion failure after
+its job is cancelled. The host still reports notebooks saved before stopping.
+Three focused suites passed 55 tests, including a late rejection; typecheck,
+changed-file lint, formatting and diff checks passed. No vault files were used.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable

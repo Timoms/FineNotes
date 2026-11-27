@@ -133,7 +133,7 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
         );
       }
     } catch (error) {
-      job.failure(index, error);
+      if (job.current) job.failure(index, error);
     }
   }
   if (job.current) {
