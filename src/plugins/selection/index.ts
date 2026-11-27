@@ -4,6 +4,7 @@ import type {
   SelectionCollectJob,
   SelectionEditJob,
   SelectionTransformJob,
+  SelectionCommitJob,
   SelectionGestureJob,
   SelectionMode,
   SelectionMoveJob,
@@ -89,6 +90,13 @@ export function transformSelection(job: SelectionTransformJob): void {
   if (job.current) job.paint();
 }
 
+export function commitSelection(job: SelectionCommitJob): void {
+  if (!job.current || !job.commit || !job.changed || !job.pageExists) return;
+  if (job.kind === "rotate") job.rotate();
+  else if (job.kind === "scale") job.scale();
+  else job.translate();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -114,6 +122,7 @@ export function selectionPlugin(): PluginDefinition {
             collect: collectSelection,
             edit: editSelection,
             transform: transformSelection,
+            commit: commitSelection,
           });
         });
         context.service("ui").toolbar({

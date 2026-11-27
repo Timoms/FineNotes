@@ -764,6 +764,14 @@ coverage passed (93.76% statements, 87.78% branches, 94% functions, 95.56%
 lines). Full lint, review lint, formatting, notebook compatibility within the
 suite and diff checks passed.
 
+The group transform commit batch lets the selection plugin choose whether to
+commit a changed translation, scale or rotation. The host checks the original
+document and page, retains geometry and creates one history command; cancelled
+or stale jobs cannot commit. Six focused suites passed 328 tests, including real
+translation undo/redo, and a separate lifecycle suite passed 42 tests. Typecheck,
+changed-file lint, review lint and an isolated build passed. Development UI and
+physical input remain unverified. Run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -782,7 +790,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate remaining selection copy, paste and transform commit decisions where they belong to the selection tool, preserving shared
+Next: run full gates, then migrate remaining selection copy and paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all

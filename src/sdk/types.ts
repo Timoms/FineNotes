@@ -1091,6 +1091,18 @@ export interface SelectionTransformJob {
   paint(): void;
 }
 
+/** Commit a finished transform through host-owned history. */
+export interface SelectionCommitJob {
+  readonly current: boolean;
+  readonly kind: "rotate" | "scale" | "translate";
+  readonly commit: boolean;
+  readonly changed: boolean;
+  readonly pageExists: boolean;
+  rotate(): void;
+  scale(): void;
+  translate(): void;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
@@ -1100,6 +1112,7 @@ export interface SelectionGestureHandler {
   collect(job: SelectionCollectJob): void;
   edit(job: SelectionEditJob): void;
   transform(job: SelectionTransformJob): void;
+  commit(job: SelectionCommitJob): void;
 }
 
 export interface SelectionService {

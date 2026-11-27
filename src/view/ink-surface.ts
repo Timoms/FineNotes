@@ -14,6 +14,7 @@ import type {
   SelectionCollectJob,
   SelectionEditJob,
   SelectionTransformJob,
+  SelectionCommitJob,
   SelectionItemKind,
   RulerPointerContext,
   RulerPointerRoute,
@@ -703,6 +704,7 @@ export interface InkSurfaceCallbacks {
   selectionCollect: (job: SelectionCollectJob) => void;
   selectionEdit: (job: SelectionEditJob) => void;
   selectionTransform: (job: SelectionTransformJob) => void;
+  selectionCommit: (job: SelectionCommitJob) => void;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
   rulerFinish: (job: RulerFinishJob) => void;
@@ -11485,25 +11487,68 @@ export class InkSurface {
       : scale
         ? scale.k !== 1
         : drag.dx !== 0 || drag.dy !== 0;
-    const moved = commit && changed && this.doc.pages.some((page) => page.id === pageId);
+    const document = this.doc;
+    const pageExists = document.pages.some((page) => page.id === pageId);
+    const kind = turn ? "rotate" : scale ? "scale" : "translate";
+    let active = true;
+    let moved = false;
     let after: Bounds | null = null;
-    if (moved && turn) {
-      const motion: Reorientation = { kind: "rotate", angle: turn.angle };
-      after = this.reorientSelection(drag.selection, drag.bounds, motion, turn.centre);
-    } else if (moved) {
-      this.history.push(
-        this.doc,
-        scale
-          ? new ScaleElements(pageId, drag.selection, scale.anchor.x, scale.anchor.y, scale.k)
-          : new TranslateElements(pageId, drag.selection, drag.dx, drag.dy),
-      );
-      this.strokeIndex.refreshPages(this.doc.pages, [pageId]);
-      // The freehand loop is drawn relative to the bounds: it scales with them.
-      const outline = this.selectionOutline;
-      if (scale && outline) {
-        this.selectionOutline = { ...outline, loop: outline.loop.map((v) => v * scale.k) };
-      }
-      after = this.draggedBounds(drag);
+    const apply = (expected: SelectionCommitJob["kind"], action: () => void): void => {
+      if (
+        !active ||
+        this.doc !== document ||
+        moved ||
+        !commit ||
+        !changed ||
+        !pageExists ||
+        !document.pages.some((page) => page.id === pageId) ||
+        kind !== expected
+      )
+        return;
+      moved = true;
+      action();
+    };
+    const job: SelectionCommitJob = {
+      get current() {
+        return active;
+      },
+      kind,
+      commit,
+      changed,
+      pageExists,
+      rotate: () =>
+        apply("rotate", () => {
+          if (!turn) return;
+          const motion: Reorientation = { kind: "rotate", angle: turn.angle };
+          after = this.reorientSelection(drag.selection, drag.bounds, motion, turn.centre);
+        }),
+      scale: () =>
+        apply("scale", () => {
+          if (!scale) return;
+          this.history.push(
+            document,
+            new ScaleElements(pageId, drag.selection, scale.anchor.x, scale.anchor.y, scale.k),
+          );
+          this.strokeIndex.refreshPages(document.pages, [pageId]);
+          const outline = this.selectionOutline;
+          if (outline)
+            this.selectionOutline = { ...outline, loop: outline.loop.map((v) => v * scale.k) };
+          after = this.draggedBounds(drag);
+        }),
+      translate: () =>
+        apply("translate", () => {
+          this.history.push(
+            document,
+            new TranslateElements(pageId, drag.selection, drag.dx, drag.dy),
+          );
+          this.strokeIndex.refreshPages(document.pages, [pageId]);
+          after = this.draggedBounds(drag);
+        }),
+    };
+    try {
+      if (commit) this.callbacks.selectionCommit(job);
+    } finally {
+      active = false;
     }
     this.selectionFrameEl.setCssStyles({ transform: "" });
     if (box) {

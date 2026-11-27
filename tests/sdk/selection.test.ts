@@ -11,6 +11,7 @@ import {
   collectSelection,
   editSelection,
   transformSelection,
+  commitSelection,
   moveSelection,
   selectionPlugin,
   startSelection,
@@ -29,10 +30,35 @@ import type {
   SelectionCollectJob,
   SelectionEditJob,
   SelectionTransformJob,
+  SelectionCommitJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it.each(["rotate", "scale", "translate"] as const)(
+  "commits the %s transform only when valid",
+  (kind) => {
+    const calls: string[] = [];
+    const job: SelectionCommitJob = {
+      current: true,
+      kind,
+      commit: true,
+      changed: true,
+      pageExists: true,
+      rotate: () => calls.push("rotate"),
+      scale: () => calls.push("scale"),
+      translate: () => calls.push("translate"),
+    };
+    commitSelection(job);
+    expect(calls).toEqual([kind]);
+    calls.length = 0;
+    commitSelection({ ...job, changed: false });
+    commitSelection({ ...job, pageExists: false });
+    commitSelection({ ...job, current: false });
+    expect(calls).toEqual([]);
+  },
+);
 
 it.each(["rotate", "scale", "translate"] as const)("sequences a %s preview once", (kind) => {
   const calls: string[] = [];
@@ -250,6 +276,7 @@ describe("production selection plugin", () => {
     let collectHandler!: (job: SelectionCollectJob) => void;
     let editHandler!: (job: SelectionEditJob) => void;
     let transformHandler!: (job: SelectionTransformJob) => void;
+    let commitHandler!: (job: SelectionCommitJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -271,6 +298,7 @@ describe("production selection plugin", () => {
             collectHandler = handler.collect;
             editHandler = handler.edit;
             transformHandler = handler.transform;
+            commitHandler = handler.commit;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -314,6 +342,7 @@ describe("production selection plugin", () => {
     const oldCollect = collectHandler;
     const oldEdit = editHandler;
     const oldTransform = transformHandler;
+    const oldCommit = commitHandler;
     const copied = vi.fn(() => true);
     const removed = vi.fn(() => true);
     const taken = vi.fn();
@@ -465,6 +494,17 @@ describe("production selection plugin", () => {
       translate,
       lift: vi.fn(),
       paint: vi.fn(),
+    });
+    expect(translate).not.toHaveBeenCalled();
+    oldCommit({
+      current: true,
+      kind: "translate",
+      commit: true,
+      changed: true,
+      pageExists: true,
+      rotate: vi.fn(),
+      scale: vi.fn(),
+      translate,
     });
     expect(translate).not.toHaveBeenCalled();
     collectHandler(collectJob);

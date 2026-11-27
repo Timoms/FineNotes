@@ -37,6 +37,7 @@ import {
   collectSelection,
   editSelection,
   transformSelection,
+  commitSelection,
   moveSelection,
   selectionGesture,
   startSelection,
@@ -52,6 +53,7 @@ import type {
   SelectionCollectJob,
   SelectionEditJob,
   SelectionTransformJob,
+  SelectionCommitJob,
   ShapePresetJob,
   RulerMoveJob,
   RulerFinishJob,
@@ -153,6 +155,65 @@ describe("plugin selection transforms", () => {
     drag.scale = scale;
     run(surface, "moveGroupDrag", drag, { width: 200, height: 200 }, { x: 50, y: 50 });
     expect(scale.k).toBeCloseTo(2);
+  });
+
+  it("commits a real translation as one undoable step and expires its job", () => {
+    const stroke = line("s1", 0, 20, 10);
+    const before = [...stroke.pts];
+    const doc = documentOf(page("p1", [stroke]));
+    const history = new History();
+    const drag = {
+      pointerId: 1,
+      lifted: true,
+      turn: null,
+      scale: null,
+      dx: 10,
+      dy: 20,
+      selection: {
+        pageId: "p1",
+        strokes: [stroke],
+        images: [],
+        textBoxes: [],
+        tables: [],
+        graphs: [],
+      },
+      bounds: { minX: 0, minY: 10, maxX: 20, maxY: 10 },
+    };
+    let retained!: SelectionCommitJob;
+    const surface = surfaceWith({
+      doc,
+      history,
+      groupDrag: drag,
+      circleDrag: false,
+      selectionOutline: null,
+      callbacks: {
+        selectionCommit: (job: SelectionCommitJob) => {
+          retained = job;
+          commitSelection(job);
+        },
+      },
+      selectionFrameEl: {
+        removeEventListener: vi.fn(),
+        hasPointerCapture: () => false,
+        setCssStyles: vi.fn(),
+      },
+      boxForPage: () => null,
+      draggedBounds: () => null,
+      strokeIndex: { refreshPages: vi.fn() },
+      renderDry: vi.fn(),
+      syncTextBoxes: vi.fn(),
+      syncSelectionOverlay: vi.fn(),
+      changed: vi.fn(),
+    });
+    run(surface, "endGroupDrag", true);
+    expect(stroke.pts[0]).toBe(before[0] + 10);
+    history.undo(doc);
+    expect(stroke.pts).toEqual(before);
+    history.redo(doc);
+    expect(stroke.pts[0]).toBe(before[0] + 10);
+    expect(retained.current).toBe(false);
+    retained.translate();
+    expect(stroke.pts[0]).toBe(before[0] + 10);
   });
 
   it("discards an unfinished group draft when its plugin stops", () => {
