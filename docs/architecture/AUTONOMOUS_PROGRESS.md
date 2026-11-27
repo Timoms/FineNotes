@@ -979,6 +979,14 @@ Document replacement while a stroke is in progress still needs investigation:
 the original-document guard prevents finishing it into the replacement, but the
 surface replacement path must also prevent a stale gesture from continuing there.
 
+Clipboard lifecycle hardening captures the originating document for delayed
+iOS and keyboard paste fallbacks, and rejects pending system-clipboard results
+after document replacement or surface destruction. Tests cover an active paste,
+same-page-ID replacement, closure and keyboard fallback. Three focused suites
+passed 216 tests; typecheck, changed-file lint, review lint, formatting, diff
+checks and an isolated production build passed. This does not complete the
+selection plugin's remaining paste migration or desktop clipboard acceptance.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable

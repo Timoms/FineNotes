@@ -25,6 +25,8 @@ import { StrokeIndex } from "../../src/view/stroke-index";
 import { SizeWait } from "../../src/view/surface-size";
 import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-model";
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
+import * as pasteChoice from "../../src/view/paste-choice";
+import * as systemClipboard from "../../src/view/system-clipboard";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
 import { startPen } from "../../src/plugins/pen";
@@ -91,6 +93,7 @@ function run<T = unknown>(surface: State, method: string, ...args: unknown[]): T
 
 afterEach(() => {
   clearStoredSmartClip();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -3571,6 +3574,54 @@ describe("rulers intercept page input", () => {
 });
 
 describe("toolbar Paste and ink locks", () => {
+  it.each(["active", "replacement", "closed"])(
+    "handles a clipboard read while the surface is %s",
+    async (change) => {
+      let finish!: (text: string) => void;
+      vi.spyOn(pasteChoice, "systemClipboardIsNewer").mockReturnValue(true);
+      vi.spyOn(systemClipboard, "canReadSystemClipboard").mockReturnValue(true);
+      vi.spyOn(systemClipboard, "readSystemClipboard").mockReturnValue(
+        new Promise((resolve) => {
+          finish = (text) => resolve({ kind: "text", text });
+        }),
+      );
+      const addPastedText = vi.fn();
+      const surface = surfaceWith({
+        doc: { pages: [{ id: "p1" }] },
+        renderer: {},
+        callbacks: {},
+        imagesShown: true,
+        practice: false,
+        addPastedText,
+      });
+      run(surface, "pasteHere", "p1", { x: 1, y: 2 });
+      if (change === "replacement") surface.doc = { pages: [{ id: "p1" }] };
+      if (change === "closed") surface.renderer = null;
+      finish("clipboard text");
+      await Promise.resolve();
+      if (change === "active")
+        expect(addPastedText).toHaveBeenCalledWith(0, { x: 1, y: 2 }, "clipboard text");
+      else expect(addPastedText).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not paste a keyboard fallback into a replacement document", () => {
+    let callback!: () => void;
+    vi.stubGlobal("window", {
+      clearTimeout: vi.fn(),
+      setTimeout: (fn: () => void) => {
+        callback = fn;
+        return 1;
+      },
+    });
+    const pasteFineNotes = vi.fn();
+    const surface = surfaceWith({ doc: {}, pasteFineNotes, cropping: false });
+    run(surface, "clipboardKey", { key: "v" });
+    surface.doc = {};
+    callback();
+    expect(pasteFineNotes).not.toHaveBeenCalled();
+  });
+
   it("pastes at the centre of the visible page and respects note protection", () => {
     const pasteHere = vi.fn();
     const isLocked = vi.fn(() => false);

@@ -9721,9 +9721,11 @@ export class InkSurface {
             document,
           );
     if (Platform.isIosApp && typeof execPaste === "function") {
+      const document = this.doc;
       window.clearTimeout(this.pasteTimer);
       this.pasteTimer = window.setTimeout(() => {
         this.pasteTimer = 0;
+        if (this.doc !== document) return;
         this.pasteHere(page.id, at);
       }, PASTE_EVENT_WAIT_MS);
       try {
@@ -9750,7 +9752,9 @@ export class InkSurface {
       if (!pasted && !ink) new Notice("FineNotes: nothing to paste.");
       return;
     }
+    const document = this.doc;
     void readSystemClipboard().then((found) => {
+      if (this.doc !== document || !this.renderer) return;
       const index = this.doc.pages.findIndex((page) => page.id === pageId);
       if (index < 0 || this.callbacks.isLocked?.()) return;
       const onImage = this.imagesShown ? this.callbacks.onPasteImage : undefined;
@@ -10077,9 +10081,11 @@ export class InkSurface {
     // Not prevented: the browser's paste event follows, and may carry a
     // picture from another app (`handlePaste`). Where none comes — WebKit
     // sends none while nothing editable has focus — paste our own.
+    const document = this.doc;
     window.clearTimeout(this.pasteTimer);
     this.pasteTimer = window.setTimeout(() => {
       this.pasteTimer = 0;
+      if (this.doc !== document) return;
       this.pasteFineNotes();
     }, PASTE_EVENT_WAIT_MS);
     return true;
