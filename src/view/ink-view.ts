@@ -6720,12 +6720,13 @@ export class InkView extends TextFileView {
       id: entry.id,
       label: entry.label,
       icon: entry.icon,
-      enabled: true,
+      enabled: !pdf || (this.pdfImporter?.current() ?? false),
     }));
   }
 
   insertPluginImage(pdf: boolean, source: string, current: () => boolean = () => true): void {
     if (this.isProtected() || !this.file) return;
+    if (pdf && !this.pdfImporter?.current()) return;
     const entry = this.pluginImageEntries(pdf).find((item) => item.id === source);
     if (!entry) throw new Error("Unavailable image source");
     if (!pdf && source === "scan") {

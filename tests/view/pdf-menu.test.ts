@@ -9,6 +9,7 @@ const { DEFAULT_SETTINGS } = await import("../../src/settings");
 function setup() {
   const view = new InkView(new WorkspaceLeaf({}) as never, { settings: DEFAULT_SETTINGS } as never);
   Object.assign(view, { file: new TFile("Lecture.notebook.md", 100), isProtected: () => false });
+  view.registerPdfImporter(() => true, { prepare: async () => {}, insert: async () => {} });
   return view;
 }
 
@@ -47,5 +48,20 @@ describe("SDK image/PDF source adapters", () => {
     Object.assign(view, { isProtected: () => true });
     view.insertPluginImage(true, "files");
     expect(importPdf).not.toHaveBeenCalled();
+  });
+
+  it("disables PDF sources and rejects retained actions when the import plugin stops", () => {
+    const view = setup();
+    const importPdf = vi.spyOn(view, "importPdf").mockImplementation(() => {});
+    const registration = view.registerPdfImporter(() => true, {
+      prepare: async () => {},
+      insert: async () => {},
+    });
+    expect(view.pluginImageSources(true).every((entry) => entry.enabled)).toBe(true);
+    registration.dispose();
+    expect(view.pluginImageSources(true).every((entry) => !entry.enabled)).toBe(true);
+    view.insertPluginImage(true, "files");
+    expect(importPdf).not.toHaveBeenCalled();
+    expect(view.pluginImageSources(false).every((entry) => entry.enabled)).toBe(true);
   });
 });

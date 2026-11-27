@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.4 audio
+## Current batch: M8.5 PDF import and lifecycle
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -406,10 +406,15 @@ retained jobs when the dialog, view or plugin closes. Six focused suites passed
 149 tests; typecheck, changed-file lint, review lint and an isolated build passed.
 These PDF insertion changes have not been verified in the Development UI.
 
-The vault PDF picker is now also closed when its view-scoped import plugin
+Commit `1169124` closes the vault PDF picker when its view-scoped import plugin
 stops, and a retained picker selection cannot start an import. Four focused
 suites passed 47 tests; typecheck, changed-file lint, review lint and an isolated
 build passed. The picker has not been checked in the Development UI.
+
+PDF source menu choices now reflect whether the import plugin is active, and
+retained menu actions cannot start after it stops. Image choices are unchanged.
+Four focused suites passed 25 tests; typecheck, changed-file lint, review lint
+and an isolated build passed. The menu state has not been checked in the UI.
 
 ## Pending acceptance
 
