@@ -740,12 +740,16 @@ At `606f31a`, the full suite passed 6,192 tests with 9 skipped; coverage passed
 lint, review lint, formatting, notebook compatibility within the suite and diff
 checks passed. An earlier run overlapped source edits and is not counted.
 
-The group selection edit batch routes cut and delete ordering through the
+Commit `415263d` routes group cut and delete ordering through the
 selection plugin. The host retains lock checks, clipboard data, one-step history
 and notebook mutation; failed copies do not remove content and scoped jobs expire
 on return. Six focused suites passed 292 tests, including real undo/redo, locked
 notes and stale callbacks. Typecheck, changed-file lint, review lint and an
-isolated production build passed. Development UI remains unverified.
+isolated production build passed. Development UI remains unverified. At
+`415263d`, the full suite passed 6,199 tests with 9 skipped; coverage passed
+(93.77% statements, 87.79% branches, 94.01% functions, 95.56% lines). Full
+lint, review lint, formatting, notebook compatibility within the suite and diff
+checks passed.
 
 ## Pending acceptance
 
