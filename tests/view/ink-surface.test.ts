@@ -894,6 +894,29 @@ describe("whole-stroke erase", () => {
     expect(w.marked().size).toBe(0);
   });
 
+  it.each([
+    ["eraser", null],
+    ["pen", "eraser"],
+  ])("discards an unfinished %s eraser preview when its plugin stops", (tool, pressTool) => {
+    const w = ink(twoPages());
+    Object.assign(w.surface, {
+      toolState: { tool, eraserMode: "stroke", eraserFilter: "all" },
+      eraseRuled: null,
+      pressTool,
+      showEraserCursor: () => {},
+      eraserSize: () => 8,
+      renderDry: vi.fn(),
+    });
+    (w.surface.callbacks as { eraserDab: typeof eraseDab }).eraserDab = eraseDab;
+    w.surface.activePage = boxOf(w.doc, 0);
+    expect(run(w.surface, "eraseAt", w.surface.activePage, { x: 50, y: 10 })).toBe(true);
+    run(w.surface, "cancelPluginEraser");
+    expect(w.surface.activePage).toBeNull();
+    expect(w.marked().size).toBe(0);
+    w.lift(0);
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
+  });
+
   it("marks each stroke the eraser touches once, on its own page only", () => {
     const w = ink(twoPages());
     expect(w.dab(0, 50, 11)).toBe(true);

@@ -4,6 +4,21 @@ vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkView } = await import("../../src/view/ink-view");
 
 describe("SDK eraser adapter", () => {
+  it("discards the active eraser preview when its binding stops", () => {
+    const cancelPluginEraser = vi.fn();
+    const view = Object.assign(Object.create(InkView.prototype), {
+      eraserDab: null,
+      surface: { cancelPluginEraser },
+    });
+    const registration = view.registerEraserDab(
+      () => true,
+      () => true,
+    );
+    registration.dispose();
+    registration.dispose();
+    expect(cancelPluginEraser).toHaveBeenCalledOnce();
+  });
+
   it("preserves settings and size scaling without editing a notebook", () => {
     const toolState = { tool: "pen", eraserMode: "stroke", eraserSize: 24, eraserFilter: "all" };
     const saveEraser = vi.fn();

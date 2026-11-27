@@ -558,6 +558,13 @@ with 9 skipped; coverage thresholds passed (93.79% statements, 87.79% branches,
 94.08% functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
 notebook compatibility within the suite, diff checks and an isolated build passed.
 
+Stopping the eraser plugin now discards any uncommitted erase preview and
+clears its active gesture, including a temporarily borrowed stylus eraser.
+Committed history is untouched. Six focused suites passed 188 tests; typecheck,
+changed-file lint, review lint and an isolated build passed. This shutdown
+path has not been tested with a physical stylus or in the Development UI.
+Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -576,9 +583,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify and harden eraser plugin shutdown during an unfinished gesture,
-then migrate remaining eraser gesture lifecycle and drawing policies without
-changing input calibration, linked-stroke behavior or history.
+Next: migrate the eraser gesture lifecycle and remaining drawing policies
+through the SDK without changing input calibration, linked-stroke behavior or
+history; retain shutdown cancellation of uncommitted previews.
 Audit remaining archive/package conversion decisions and import formats for
 parity, including cancellation and staged-write rollback. Continue PDF
 result/share migration through view-scoped SDK contracts while preserving output

@@ -1066,7 +1066,9 @@ export class InkView extends TextFileView {
     this.eraserDab = binding;
     return {
       dispose: () => {
-        if (this.eraserDab === binding) this.eraserDab = null;
+        if (this.eraserDab !== binding) return;
+        this.eraserDab = null;
+        this.surface?.cancelPluginEraser();
       },
     };
   }

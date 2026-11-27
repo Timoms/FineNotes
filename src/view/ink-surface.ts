@@ -7014,6 +7014,15 @@ export class InkSurface {
     this.eraserCursorEl.addClass("is-hidden");
   }
 
+  /** Discard an unfinished preview if the eraser plugin stops. */
+  cancelPluginEraser(): void {
+    if (this.eraseLast === null && this.eraseIds.size === 0 && this.erasePieces.size === 0) return;
+    const erasing = this.activePage !== null && this.gestureTool() === "eraser";
+    this.eraseReset();
+    if (erasing) this.activePage = null;
+    this.renderDry();
+  }
+
   /**
    * The eraser's diameter in page px: its chosen size on screen, whatever
    * the zoom. Zooming in is how a small mistake is reached; an eraser that
