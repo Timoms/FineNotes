@@ -69,12 +69,6 @@ export function sortDropped<T extends { name: string }>(
   };
 }
 
-/** "Importing 2 of 5…" while files are read. */
-export function progressText(index: number, total: number, name: string): string {
-  const leaf = name.split(/[\\/]/).pop() ?? name;
-  return total > 1 ? `Importing ${index + 1} of ${total}: ${leaf}…` : `Importing ${leaf}…`;
-}
-
 /**
  * A new note's body with what the other app's recogniser read on each page,
  * as that page's transcription. It is marked as read on the device, so the

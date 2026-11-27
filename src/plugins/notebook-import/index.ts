@@ -35,9 +35,16 @@ export async function visitBackup(backup: NotebookImportBackup): Promise<void> {
   }
 }
 
+/** The current file is named before reading so slow imports show immediate progress. */
+export function importProgress(index: number, total: number, name: string): string {
+  const leaf = name.split(/[\\/]/).pop() ?? name;
+  return total > 1 ? `Importing ${index + 1} of ${total}: ${leaf}…` : `Importing ${leaf}…`;
+}
+
 export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   for (let index = 0; index < job.count && job.current; index++) {
     try {
+      job.progress(importProgress(index, job.count, job.name(index)));
       const file = await job.read(index);
       if (!job.current || !file) continue;
       if (file.pdf) {

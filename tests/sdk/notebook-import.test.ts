@@ -38,6 +38,8 @@ it("stops a batch after the current file when the plugin is disabled", async () 
       return current();
     },
     count: 2,
+    name: () => "test.pdf",
+    progress: vi.fn(),
     read,
     failure: vi.fn(),
   };
@@ -66,6 +68,8 @@ it("does not save PDF results if cancellation occurs during conversion", async (
       return active;
     },
     count: 1,
+    name: () => "test.pdf",
+    progress: vi.fn(),
     read: async () => ({
       pdf: true,
       convertPdf: () => converting,
@@ -81,12 +85,31 @@ it("does not save PDF results if cancellation occurs during conversion", async (
   expect(savePdf).not.toHaveBeenCalled();
 });
 
+it("shows the current file before starting a slow read", async () => {
+  const events: string[] = [];
+  const { runNotebookImport } = await import("../../src/plugins/notebook-import");
+  await runNotebookImport({
+    current: true,
+    count: 1,
+    name: () => "folder/Lecture.pdf",
+    progress: (message) => events.push(message),
+    read: async () => {
+      events.push("read");
+      return null;
+    },
+    failure: vi.fn(),
+  });
+  expect(events).toEqual(["Importing Lecture.pdf…", "read"]);
+});
+
 it("saves converted notebooks in the order supplied by the converter", async () => {
   const saved: number[] = [];
   const { runNotebookImport } = await import("../../src/plugins/notebook-import");
   await runNotebookImport({
     current: true,
     count: 1,
+    name: () => "test.pdf",
+    progress: vi.fn(),
     read: async () => ({
       pdf: false,
       convertPdf: async () => 0,
@@ -115,6 +138,8 @@ it("checks single-file formats in the existing precedence order", async () => {
   await runNotebookImport({
     current: true,
     count: 1,
+    name: () => "test.pdf",
+    progress: vi.fn(),
     read: async () => ({
       pdf: false,
       convertPdf: async () => 0,
@@ -138,6 +163,8 @@ it("checks archive formats in the existing precedence order", async () => {
   await runNotebookImport({
     current: true,
     count: 1,
+    name: () => "test.pdf",
+    progress: vi.fn(),
     read: async () => ({
       pdf: false,
       convertPdf: async () => 0,

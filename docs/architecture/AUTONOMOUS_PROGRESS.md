@@ -422,6 +422,11 @@ thresholds passed (93.81% statements, 87.81% branches, 94.12% functions,
 compatibility within the suite, diff checks and an isolated build passed.
 This does not complete the M8.5 acceptance criteria.
 
+The import plugin now chooses and presents the per-file progress message
+before reading; the host supplies scoped file names and owns dialog rendering.
+Four focused suites passed 24 tests; typecheck, changed-file lint, review lint
+and an isolated build passed. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable

@@ -28,7 +28,6 @@ import {
   describeImport,
   importHeading,
   isImportFileName,
-  progressText,
   sortDropped,
   withPageText,
 } from "../import/import-summary";
@@ -324,6 +323,15 @@ export class ImportNotebookModal extends Modal {
             return current();
           },
           count: files.length,
+          name: (index) => {
+            const picked = files[index];
+            if (!current() || !picked || index !== nextFile || reading)
+              throw new Error("The import file is unavailable.");
+            return picked.name;
+          },
+          progress: (message) => {
+            if (current()) status.setText(message);
+          },
           read: async (index) => {
             if (!current()) return null;
             const picked = files[index];
@@ -331,7 +339,6 @@ export class ImportNotebookModal extends Modal {
               throw new Error("The import file is unavailable.");
             nextFile++;
             reading = true;
-            status.setText(progressText(index, files.length, picked.name));
             let bytes: Uint8Array;
             try {
               bytes = new Uint8Array(await picked.read());

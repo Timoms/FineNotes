@@ -4,13 +4,13 @@ import {
   describeImport,
   importHeading,
   isImportFileName,
-  progressText,
   sortDropped,
   withPageText,
 } from "../../src/import/import-summary";
 import { readTextSection } from "../../src/recognition/text-layer";
 import { parsePageTranscripts } from "../../src/recognition/page-transcripts";
 import { goodnotesFiles, JPEG, PDF, zip } from "./builders";
+import { importProgress } from "../../src/plugins/notebook-import";
 
 const PAGE = (n: number): string => `${n}1111111-0000-0000-0000-00000000000A`;
 
@@ -82,8 +82,8 @@ describe("import summary", () => {
   });
 
   it("shows progress", async () => {
-    expect(progressText(0, 1, "Folder/Bio.goodnotes")).toBe("Importing Bio.goodnotes…");
-    expect(progressText(1, 3, "Maths.note")).toBe("Importing 2 of 3: Maths.note…");
+    expect(importProgress(0, 1, "Folder/Bio.goodnotes")).toBe("Importing Bio.goodnotes…");
+    expect(importProgress(1, 3, "Maths.note")).toBe("Importing 2 of 3: Maths.note…");
   });
 });
 

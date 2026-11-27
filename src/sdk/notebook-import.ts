@@ -44,6 +44,8 @@ export interface NotebookImportFile {
 export interface NotebookImportJob {
   readonly current: boolean;
   readonly count: number;
+  name(index: number): string;
+  progress(message: string): void;
   read(index: number): Promise<NotebookImportFile | null>;
   failure(index: number, error: unknown): void;
 }
