@@ -245,7 +245,7 @@ typecheck, changed-file lint, review lint and an isolated build passed. No
 exported PDF was inspected in the UI for this batch. The export plugin migration
 is still pending.
 
-The first export plugin batch adds a view-scoped public SDK job. The plugin
+Commit `5f270f1` adds a view-scoped public SDK export job. The plugin
 chooses streamed raster or vector-preserving PDF composition; the host owns
 rendering, watermark decorations, partial-file rollback and storage. Disable,
 view changes and handler completion prevent stale jobs from starting or
@@ -253,6 +253,12 @@ continuing writes. Ten focused suites passed 220 tests, including both PDF
 paths and lifecycle checks; typecheck, changed-file lint, review lint and an
 isolated build passed. This is a partial migration: page selection, progress,
 sharing and remaining export orchestration still need review and migration.
+
+The verified export build was deployed and reloaded only in Development after
+checking its destination and matching the isolated build hash. A disposable
+one-page notebook was exported to PDF, opened in Obsidian and visually checked:
+the source ink was visible. The result is in the test notebook's `Exports/`
+folder. PDF-backdrop and watermark output remain unverified in the UI.
 
 ## Pending acceptance
 
