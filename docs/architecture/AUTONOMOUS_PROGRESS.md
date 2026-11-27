@@ -7,10 +7,11 @@ the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
 The user has now authorized M9, M10 and the non-distributive M11 foundation;
 older statements in the roadmap requiring separate approval predate that grant.
 
-This batch adds a regression for the real `WordCheck` storage path: a saved
+Commit `3d26dd9` adds a regression for the real `WordCheck` storage path: a saved
 correction survives a new instance, suppresses the corresponding flag, and
 supplies labeled ink to training. The focused handwriting suites passed 28
-tests. This is automated coverage, not a substitute for the remaining UI checks.
+tests. Typecheck, changed-file lint, formatting and diff checks passed. This is
+automated coverage, not a substitute for the remaining UI checks.
 
 ## Pending acceptance
 
@@ -32,9 +33,11 @@ window was the primary vault. Automatic approval review rejected opening its
 window menu because it could expose private content, so this batch did not
 operate that window. Continue without bypassing that rejection.
 
-Next: use an independently available Development-vault UI route if permitted,
-or continue with automated acceptance and M8.3 cloud AI. Inventory the existing
-AI commands, menu, consent, request and result lifetimes before migrating a
-complete workflow through a public SDK contract. Keep credentials and unrestricted
-vault access in the host. Do not mark desktop, device or external-service checks
-as passed without performing them.
+Next: continue M8.3 cloud AI while the desktop route is unavailable. The
+`recognize-handwriting` command and `runRecognition` in `src/main.ts`, and
+`recognize`, `transcribe` and `scheduleAutoTranscription` in
+`src/view/ink-view.ts`, are the starting points for the transcription workflow.
+Inventory the AI menu and its other callers, consent, request and result
+lifetimes before migrating that complete workflow through a public SDK contract.
+Keep credentials and unrestricted vault access in the host. Do not mark desktop,
+device or external-service checks as passed without performing them.
