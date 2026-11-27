@@ -1234,3 +1234,26 @@ typecheck and review lint passed. In Development the recordings sidebar showed
 its empty state. No microphone, external speech service or real-device speech
 recognition was exercised. Recording, playback, picker and remaining audio
 orchestration and milestone gates remain open.
+
+### Subsequent migration batches
+
+The audio plugin now also sequences recording startup and stop, discard,
+playback, replay, recording removal, device-transcription cancellation and
+transcript opening through scoped SDK jobs. The host keeps microphone and
+speech engines, consent, file storage and undo. The latest removal and
+transcript actions check the originating view and recording; removing a
+recording from a notebook does not delete its audio file. Physical recording,
+playback and device transcription remain unverified. See
+`AUTONOMOUS_PROGRESS.md` for individual commits and checks.
+
+Import and export have additional scoped plugin batches covering source and
+format choices, conversion and insertion, PDF page selection, progress,
+sharing and result handling. Disposable Development-vault Xournal imports and
+PDF exports were checked, but later changes, watermark and PDF-backdrop output,
+and real sharing remain unverified.
+
+M9 remains in progress. Pen, eraser, shape, selection and ruler policies now
+have additional scoped plugin jobs. The host retains calibrated input,
+geometry, rendering and history. Physical pointer, touch and performance
+acceptance remain open. M10 and the approved non-distributive M11 foundation
+also remain incomplete; the progress journal records the precise next action.
