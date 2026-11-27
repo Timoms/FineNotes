@@ -1546,11 +1546,31 @@ describe("bundled plugin management", () => {
     await expect(plugin.setBundledPluginEnabled("reference-pen", true)).rejects.toThrow("Unknown");
   });
 
+  it("serializes rapid changes to the same plugin", async () => {
+    await load();
+    let finishSave!: () => void;
+    const pendingSave = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const save = vi.spyOn(plugin, "saveSettings").mockReturnValueOnce(pendingSave);
+    const disable = plugin.setBundledPluginEnabled("audio", false);
+    const enable = plugin.setBundledPluginEnabled("audio", true);
+    await Promise.resolve();
+    expect(plugin.settings.disabledBundledPlugins).toEqual(["audio"]);
+    expect(save).toHaveBeenCalledOnce();
+    finishSave();
+    await Promise.all([disable, enable]);
+    expect(plugin.settings.disabledBundledPlugins).toEqual([]);
+    expect(plugin.pluginHost?.status("audio")?.state).toBe("active");
+  });
+
   it("does not change a plugin if saving the preference fails", async () => {
     await load();
     vi.spyOn(plugin, "saveSettings").mockRejectedValueOnce(new Error("disk full"));
     await expect(plugin.setBundledPluginEnabled("audio", false)).rejects.toThrow("disk full");
     expect(plugin.pluginHost?.status("audio")?.state).toBe("active");
     expect(plugin.settings.disabledBundledPlugins).toBeUndefined();
+    await plugin.setBundledPluginEnabled("audio", false);
+    expect(plugin.pluginHost?.status("audio")?.state).toBe("disabled");
   });
 });

@@ -363,11 +363,22 @@ boundaries; an independently generated declaration set compiled a consumer
 example. Three focused suites passed 5 tests; typecheck, changed-file lint,
 review lint and an isolated build passed. This is draft SDK 0.1.0, not a published or stabilized package.
 
-Re-enabling a bundled plugin now retries enabled dependents that stopped only
+Commit `77d9ee7` makes re-enabling a bundled plugin retry enabled dependents that stopped only
 because that dependency was unavailable, including transitive dependents.
 Manually disabled plugins remain disabled. Five focused lifecycle and settings
 suites passed 220 tests with 4 skipped; typecheck, changed-file lint, review
 lint and an isolated build passed.
+
+At `77d9ee7`, the full suite passed 6,074 tests with 9 skipped; coverage
+thresholds passed (93.82% statements, 87.84% branches, 94.14% functions,
+95.57% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
+
+Rapid local plugin enable/disable changes are now serialized so preferences
+and runtime state stay ordered. A failed save does not block a later change.
+Three focused suites passed 202 tests with 4 skipped; typecheck, changed-file
+lint, review lint and an isolated build passed. Re-run the full gates after this
+batch.
 
 ## Pending acceptance
 

@@ -286,6 +286,7 @@ export default class GoodObsidianPlugin extends Plugin {
   private pageEmbeds: PageEmbeds | null = null;
   /** Runs the bundled SDK plugins of `src/plugins` while FineNotes is loaded. */
   pluginHost: PluginHost | null = null;
+  private bundledPluginChanges: Promise<void> = Promise.resolve();
   private notebookImport: {
     current: () => boolean;
     run: (job: NotebookImportJob) => Promise<void>;
@@ -1926,7 +1927,15 @@ export default class GoodObsidianPlugin extends Plugin {
   /** The input debug overlay, on or off in every open notebook (the setting and the command). */
   /** Start or stop the bundled reference plugins (Settings → Advanced). */
   /** Enable or disable one compiled-in feature and persist the choice. */
-  async setBundledPluginEnabled(id: string, enabled: boolean): Promise<void> {
+  setBundledPluginEnabled(id: string, enabled: boolean): Promise<void> {
+    const change = this.bundledPluginChanges.then(() =>
+      this.applyBundledPluginEnabled(id, enabled),
+    );
+    this.bundledPluginChanges = change.catch(() => undefined);
+    return change;
+  }
+
+  private async applyBundledPluginEnabled(id: string, enabled: boolean): Promise<void> {
     const host = this.pluginHost;
     if (!host?.status(id) || REFERENCE_PLUGIN_IDS.includes(id))
       throw new Error("Unknown bundled plugin.");
