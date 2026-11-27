@@ -49,13 +49,14 @@ notice. No cloud request was made. Ask AI and the remaining cloud workflows are
 not yet migrated, so M8.3 remains open. After that commit the full suite passed
 6,001 tests, with 9 skipped.
 
-Ask AI lifetime hardening: an in-flight conversation previously remained live
+Commit `49ffb5f` hardens Ask AI lifetime: an in-flight conversation previously remained live
 after a notebook reload or close. The view now disposes its old session and
 guards dialog actions against the original document; the tool request loop
 stops before running a late tool or issuing another request. A request already
 sent cannot be recalled. Focused Ask, view and cloud suites passed 168 tests;
-typecheck, changed-file lint and review lint passed. This fixes a safety issue;
-Ask orchestration still needs migration to the plugin.
+typecheck, changed-file lint and review lint passed. The subsequent full suite
+passed 6,004 tests, with 9 skipped. This fixes a safety issue; Ask orchestration
+still needs migration to the plugin.
 
 ## Pending acceptance
 
@@ -77,7 +78,13 @@ active window still belongs to Development.
 
 Next: continue M8.3 with Ask AI. Inventory `openAsk`, `askHost`, `AskSession`,
 tool calls, attachment handling, consent, cancellation and document rebind
-guards before moving its orchestration through public SDK contracts. Check
-the image menu registration and remaining AI settings integrations as well.
+guards before moving its orchestration through public SDK contracts. The
+conversation currently lives in `src/recognition/ask-session.ts` and is shared
+by both `AskAiModal` and `AskChatPanel`; preserve its draft, page selections,
+pending answer, optional chat files and sidebar/window switching. Design a
+view-scoped public conversation interface and have the cloud AI plugin own its
+lifetime and sequencing; keep network credentials, tool execution, rendering
+and vault access in the host. Check the image menu registration and remaining
+AI settings integrations as well.
 Keep credentials and unrestricted vault access in the host. Do not mark desktop,
 device or external-service checks as passed without performing them.
