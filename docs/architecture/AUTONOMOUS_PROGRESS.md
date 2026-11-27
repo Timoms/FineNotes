@@ -775,13 +775,16 @@ tests with 9 skipped; coverage passed (93.75% statements, 87.79% branches,
 93.99% functions, 95.56% lines). Full lint, review lint, formatting, notebook
 compatibility within the suite and diff checks passed.
 
-The group copy batch moves category collection and clipboard completion into the
+Commit `c52f234` moves group category collection and clipboard completion into the
 selection plugin. The host keeps clipboard data private, requires all categories,
 excludes locked pictures and preserves the separate single-image copy path.
 Six focused suites passed 306 tests, including a complete group cut with undo and
 redo, incomplete and retained jobs, and stale plugin callbacks. Typecheck,
 changed-file lint, review lint and an isolated build passed. Development UI
-remains unverified. Run full gates after this batch.
+remains unverified. At `c52f234`, the full suite passed 6,213 tests with 9
+skipped; coverage passed (93.75% statements, 87.78% branches, 93.98% functions,
+95.56% lines). Full lint, review lint, formatting, notebook compatibility within
+the suite and diff checks passed.
 
 ## Pending acceptance
 
@@ -801,7 +804,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: run full gates, then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
+Next: finish the M8.4 audio orchestration audit, starting with recording removal,
+then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
