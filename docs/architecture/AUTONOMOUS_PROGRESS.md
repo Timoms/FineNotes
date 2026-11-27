@@ -223,11 +223,19 @@ passed 342 tests, including every import format fixture, precedence and invalid
 choice tests; typecheck, changed-file lint, review lint and an isolated build
 passed.
 
-The plugin now sequences packed notebooks and package folders in nested
+Commit `bee7e72` makes the plugin sequence packed notebooks and package folders in nested
 backups using bounded host jobs. The host owns decompression and enforces entry
 order and job lifetime. Tests cover nested mixed backups, cancellation and
 retained or repeated handles. Eighteen focused suites passed 344 tests;
 typecheck, changed-file lint, review lint and an isolated build passed.
+
+At `bee7e72`, the full suite passed 6,056 tests with 9 skipped; coverage
+thresholds passed (93.86% statements, 87.90% branches, 94.26% functions,
+95.59% lines). Typecheck, lint, review lint, formatting, diff checks and an
+isolated build passed. The build was deployed only to Development and its hash
+matched the isolated build. The desktop import dialog reported two one-page
+Xournal notebooks from a disposable backup; test files were saved under the
+existing disposable `UI Test/FineNotes Disposable Import/` folder.
 
 ## Pending acceptance
 
