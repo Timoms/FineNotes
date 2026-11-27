@@ -23,6 +23,8 @@ import { StrokeIndex } from "../../src/view/stroke-index";
 import { SizeWait } from "../../src/view/surface-size";
 import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-model";
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
+import { eraseDab } from "../../src/plugins/eraser";
+import type { EraserDabJob } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
   Notice: class {},
@@ -51,6 +53,41 @@ function run<T = unknown>(surface: State, method: string, ...args: unknown[]): T
 afterEach(() => {
   clearStoredSmartClip();
   vi.unstubAllGlobals();
+});
+
+describe("plugin eraser routing", () => {
+  it.each([
+    ["standard", false, "standard"],
+    ["stroke", false, "stroke"],
+    ["ruled", false, "standard"],
+    ["ruled", true, "ruled"],
+  ] as const)("routes %s with lined=%s to %s", (mode, lined, expected) => {
+    let retained!: EraserDabJob;
+    const sweep = vi.fn((..._args: unknown[]) => true);
+    const surface = surfaceWith({
+      toolState: { eraserMode: mode },
+      callbacks: {
+        eraserDab: (job: EraserDabJob) => {
+          retained = job;
+          return eraseDab(job);
+        },
+      },
+      eraseLast: null,
+      eraseRuled: null,
+      pageAt: () => ({}),
+      showEraserCursor: () => {},
+      eraserSize: () => 20,
+      startRuledErase: () => {
+        if (lined) surface.eraseRuled = {};
+      },
+      sweepEraser: sweep,
+    });
+    expect(run(surface, "eraseAt", { index: 0 }, { x: 1, y: 1 })).toBe(true);
+    expect(sweep.mock.calls[0][4]).toBe(expected);
+    expect(retained.current).toBe(false);
+    expect(retained.sweep(expected)).toBe(false);
+    expect(sweep).toHaveBeenCalledOnce();
+  });
 });
 
 describe("M7 selection notifications", () => {
@@ -828,6 +865,35 @@ function twoPages(): InkDocument {
 const ids = (p: Page): string[] => p.strokes.map((s) => s.id);
 
 describe("whole-stroke erase", () => {
+  it("routes a plugin dab through the real eraser and preserves undo", () => {
+    const w = ink(twoPages());
+    Object.assign(w.surface, {
+      toolState: { eraserMode: "stroke", eraserFilter: "all" },
+      eraseRuled: null,
+      showEraserCursor: () => {},
+      eraserSize: () => 8,
+    });
+    (w.surface.callbacks as { eraserDab: typeof eraseDab }).eraserDab = eraseDab;
+    expect(run(w.surface, "eraseAt", boxOf(w.doc, 0), { x: 50, y: 10 })).toBe(true);
+    w.lift(0);
+    expect(ids(w.doc.pages[0])).toEqual(["s2", "s3"]);
+    w.undo();
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("preserves the eraser filter through plugin routing", () => {
+    const w = ink(twoPages());
+    Object.assign(w.surface, {
+      toolState: { eraserMode: "stroke", eraserFilter: "pen" },
+      eraseRuled: null,
+      showEraserCursor: () => {},
+      eraserSize: () => 8,
+    });
+    (w.surface.callbacks as { eraserDab: typeof eraseDab }).eraserDab = eraseDab;
+    expect(run(w.surface, "eraseAt", boxOf(w.doc, 0), { x: 50, y: 200 })).toBe(false);
+    expect(w.marked().size).toBe(0);
+  });
+
   it("marks each stroke the eraser touches once, on its own page only", () => {
     const w = ink(twoPages());
     expect(w.dab(0, 50, 11)).toBe(true);

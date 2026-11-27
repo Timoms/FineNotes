@@ -1011,6 +1011,11 @@ microphone request; the host owns and flushes the recorder. Stop and discard
 are sequenced by the plugin, with a host fallback that saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
+The draft `eraser` capability binds a view-scoped dab handler: the plugin
+chooses standard, whole-stroke or ruled routing while the host owns calibrated
+input, swept hit testing, previews and history. Dab operations expire as soon
+as the handler returns.
+
 The draft `notebookImport` capability registers a lifecycle-scoped batch
 handler. The built-in plugin sequences picked files, reports per-file progress, selects dropped, system-picked and supported vault files, formats results and sequences result actions through scoped jobs, routes PDF and notebook
 conversion, chooses single-file and archive sniff precedence, and decides when

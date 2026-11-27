@@ -989,6 +989,16 @@ export interface SelectionService {
 export type EraserMode = "standard" | "stroke" | "ruled";
 export type EraserFilter = "all" | "highlighter" | "pen";
 
+/** One calibrated eraser sample; the host owns hit testing and preview. */
+export interface EraserDabJob {
+  readonly current: boolean;
+  readonly mode: EraserMode;
+  readonly first: boolean;
+  readonly ruled: boolean;
+  startRuled(): void;
+  sweep(mode: EraserMode): boolean;
+}
+
 /** Persistent eraser options, expressed in page pixels. */
 export interface EraserSnapshot {
   mode: EraserMode;
@@ -1002,6 +1012,7 @@ export interface EraserSnapshot {
 }
 
 export interface EraserService {
+  registerDab(view: ViewContext, run: (job: EraserDabJob) => boolean): Disposable;
   read(view: ViewContext): EraserSnapshot;
   setMode(view: ViewContext, mode: EraserMode): void;
   setSize(view: ViewContext, size: number): void;

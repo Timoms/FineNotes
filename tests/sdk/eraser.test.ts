@@ -5,7 +5,13 @@ import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { CommandRegistry } from "../../src/plugin-host/commands";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import { eraserPlugin } from "../../src/plugins/eraser";
-import type { Control, EraserService, EraserSnapshot, ViewContext } from "../../src/sdk";
+import type {
+  Control,
+  EraserDabJob,
+  EraserService,
+  EraserSnapshot,
+  ViewContext,
+} from "../../src/sdk";
 
 describe("eraser service", () => {
   it("selects all three eraser modes and opens their production controls on reselect", async () => {
@@ -20,12 +26,18 @@ describe("eraser service", () => {
       previewScale: 2,
     };
     let active = false;
+    let dab!: (job: EraserDabJob) => boolean;
+    const disposeDab = vi.fn();
     let controls: readonly Control[] = [];
     const toolbar = new ToolbarRegistry();
     const host = new PluginHost({
       definitions: [eraserPlugin()],
       services: {
         eraser: eraserProvider({
+          registerDab: (_view, _current, run) => {
+            dab = run;
+            return { dispose: disposeDab };
+          },
           read: () => snapshot,
           setMode: (_view, mode) => (snapshot.mode = mode),
           setSize: (_view, size) => (snapshot.size = size),
@@ -53,6 +65,17 @@ describe("eraser service", () => {
     });
     await host.start();
     host.openView("v", "document");
+    const sweep = vi.fn(() => true);
+    const job: EraserDabJob = {
+      current: true,
+      mode: "standard",
+      first: true,
+      ruled: false,
+      startRuled: vi.fn(),
+      sweep,
+    };
+    expect(dab(job)).toBe(true);
+    expect(sweep).toHaveBeenCalledWith("standard");
     for (const [id, mode, alias] of [
       ["eraser/standard", "standard", "eraser"],
       ["eraser/stroke", "stroke", "eraser-stroke"],
@@ -79,6 +102,9 @@ describe("eraser service", () => {
     expect(snapshot.size).toBe(48);
     expect(snapshot.filter).toBe("pen");
     await host.disable("eraser");
+    expect(dab(job)).toBe(false);
+    expect(sweep).toHaveBeenCalledOnce();
+    expect(disposeDab).toHaveBeenCalledOnce();
     expect(active).toBe(false);
     expect(toolbar.items()).toEqual([]);
     await host.dispose();
@@ -120,7 +146,15 @@ describe("eraser service", () => {
           }),
         },
       ],
-      services: { eraser: eraserProvider({ read: () => snapshot, setMode, setSize, setFilter }) },
+      services: {
+        eraser: eraserProvider({
+          registerDab: () => ({ dispose() {} }),
+          read: () => snapshot,
+          setMode,
+          setSize,
+          setFilter,
+        }),
+      },
       report: () => {},
     });
     await host.start();

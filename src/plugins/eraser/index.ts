@@ -1,4 +1,4 @@
-import type { EraserFilter, EraserMode, PluginDefinition } from "../../sdk";
+import type { EraserDabJob, EraserFilter, EraserMode, PluginDefinition } from "../../sdk";
 
 const MODES: readonly {
   mode: EraserMode;
@@ -32,6 +32,13 @@ const MODES: readonly {
 
 const FILTERS: readonly EraserFilter[] = ["all", "highlighter", "pen"];
 
+export function eraseDab(job: EraserDabJob): boolean {
+  if (!job.current) return false;
+  if (job.mode === "ruled" && job.first) job.startRuled();
+  if (!job.current) return false;
+  return job.sweep(job.ruled ? "ruled" : job.mode === "stroke" ? "stroke" : "standard");
+}
+
 /** Eraser options; hit testing, stroke edits and undo remain host-owned. */
 export function eraserPlugin(): PluginDefinition {
   return {
@@ -46,7 +53,10 @@ export function eraserPlugin(): PluginDefinition {
       activate: (context) => {
         const eraser = context.service("eraser");
         const tools = context.service("nativeTools");
-        context.onView((view) => tools.own(view, "eraser"));
+        context.onView((view) => {
+          tools.own(view, "eraser");
+          eraser.registerDab(view, eraseDab);
+        });
         for (const spec of MODES) {
           context.service("ui").toolbar({
             id: spec.id,

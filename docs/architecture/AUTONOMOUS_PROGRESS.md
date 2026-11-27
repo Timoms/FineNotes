@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M8.5 import picker parity
+## Current batch: M9 eraser routing
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -538,6 +538,23 @@ coverage thresholds passed (93.8% statements, 87.8% branches, 94.1% functions,
 95.57% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
+The production eraser plugin now routes each dab to standard, whole-stroke or
+ruled handling through a view-scoped SDK job. The host keeps calibrated input,
+swept geometry, filtering, previews, document edits and undo. Rule-free pages
+still fall back to standard erasing; retained jobs expire after each dab and
+plugin shutdown revokes the handler. Six focused suites passed 156 tests,
+including real host stroke removal, filter behavior and undo; typecheck,
+changed-file lint, review lint and an isolated build passed.
+
+Two same-machine headless scale runs measured the existing model erase benchmark
+at 0.8 / 0.9 ms for 50 pages and 2.6 / 2.6 ms for 200 pages, versus the M1
+baseline of 0.8 / 0.9 ms and 2.5 / 2.3 ms. Short-operation noise is substantial.
+A separate reused-job microbenchmark measured a median 16.58 ms per million
+guarded plugin calls versus 4.18 ms direct; it excludes job allocation, hit
+testing, rendering and pointer input. Neither measurement verifies pointer
+latency, frame rate or stylus behavior. Physical-device and Development UI
+eraser acceptance remain open. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -556,8 +573,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit remaining archive/package conversion decisions and import formats
-for parity, including cancellation and staged-write rollback. Continue PDF
+Next: continue M9 by migrating remaining eraser gesture lifecycle and drawing
+policies without changing input calibration, linked-stroke behavior or history.
+Audit remaining archive/package conversion decisions and import formats for
+parity, including cancellation and staged-write rollback. Continue PDF
 result/share migration through view-scoped SDK contracts while preserving output
 parity and partial-file rollback. Then audit remaining archive/package conversion
 decisions and import formats for M8.5 acceptance. Exercise real import outputs in Development when its window

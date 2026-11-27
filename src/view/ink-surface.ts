@@ -1,6 +1,8 @@
 import type {
   EditingState,
   EditingOperation,
+  EraserDabJob,
+  EraserMode,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -672,6 +674,8 @@ export interface InkSurfaceCallbacks {
   straightenHighlighter?: () => boolean;
   /** Pen plugin decides which pen gestures may run. */
   penGesturePolicy?: (context: PenGestureContext) => boolean;
+  /** The eraser plugin routes each dab while the host keeps calibrated geometry. */
+  eraserDab?: (job: EraserDabJob) => boolean;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -7046,10 +7050,57 @@ export class InkSurface {
     // "Erase highlighter only" / "Erase pen only": a stroke it may not touch
     // is passed over, as if the eraser were not there.
     const filter = eraserFilterFor(this.toolState);
-    if (mode === "ruled" && this.eraseLast === null) this.startRuledErase(page, sample, filter);
-    const ruled = this.eraseRuled;
-    const whole = mode === "stroke";
+    const first = this.eraseLast === null;
+    const handler = this.callbacks.eraserDab;
+    if (!handler) {
+      if (mode === "ruled" && first) this.startRuledErase(page, sample, filter);
+      return this.sweepEraser(
+        page,
+        sample,
+        radius,
+        filter,
+        this.eraseRuled ? "ruled" : mode === "stroke" ? "stroke" : "standard",
+      );
+    }
+    let active = true;
+    let started = false;
+    let swept = false;
+    let ruled = Boolean(this.eraseRuled);
+    try {
+      return handler({
+        get current() {
+          return active;
+        },
+        mode,
+        first,
+        get ruled() {
+          return ruled;
+        },
+        startRuled: () => {
+          if (!active || started || !first || mode !== "ruled") return;
+          started = true;
+          this.startRuledErase(page, sample, filter);
+          ruled = Boolean(this.eraseRuled);
+        },
+        sweep: (choice) => {
+          if (!active || swept || !["standard", "stroke", "ruled"].includes(choice)) return false;
+          if (choice === "ruled" && !this.eraseRuled) return false;
+          swept = true;
+          return this.sweepEraser(page, sample, radius, filter, choice);
+        },
+      });
+    } finally {
+      active = false;
+    }
+  }
 
+  private sweepEraser(
+    page: Page,
+    sample: Pt,
+    radius: number,
+    filter: EraserFilter,
+    mode: EraserMode,
+  ): boolean {
     // Samples of a fast drag can land further apart than the eraser is wide.
     // Dab along the gap at half-radius steps so the swept path is solid.
     const last = this.eraseLast ?? sample;
@@ -7060,11 +7111,12 @@ export class InkSurface {
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const at = { x: last.x + (sample.x - last.x) * t, y: last.y + (sample.y - last.y) * t };
-      const hit = ruled
-        ? this.eraseRuledAt(page, ruled, at, radius)
-        : whole
-          ? this.eraseWholeAt(page, at, radius, filter)
-          : this.erasePartialAt(page, at, radius, filter);
+      const hit =
+        mode === "ruled" && this.eraseRuled
+          ? this.eraseRuledAt(page, this.eraseRuled, at, radius)
+          : mode === "stroke"
+            ? this.eraseWholeAt(page, at, radius, filter)
+            : this.erasePartialAt(page, at, radius, filter);
       if (hit) changed = true;
     }
     return changed;

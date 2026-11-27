@@ -2,15 +2,22 @@ import { formatMm } from "../model/units";
 import { PluginHostError } from "../sdk/errors";
 import type {
   EraserFilter,
+  EraserDabJob,
   EraserMode,
   EraserService,
   EraserSnapshot,
   ViewContext,
   ViewHandle,
+  Disposable,
 } from "../sdk";
 import type { PluginSession } from "./host";
 
 export interface EraserPorts {
+  registerDab(
+    view: ViewHandle,
+    current: () => boolean,
+    run: (job: EraserDabJob) => boolean,
+  ): Disposable;
   read(view: ViewHandle): EraserSnapshot | null;
   setMode(view: ViewHandle, mode: EraserMode): void;
   setSize(view: ViewHandle, size: number): void;
@@ -33,6 +40,18 @@ export function eraserProvider(ports: EraserPorts): (session: PluginSession) => 
       };
     };
     return {
+      registerDab: (view, run) => {
+        if (!session.isCurrent(view))
+          throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+        const guarded = session.guard(run);
+        return view.resources.add(
+          ports.registerDab(
+            view.id,
+            () => session.isCurrent(view),
+            (job) => session.isCurrent(view) && guarded(job) === true,
+          ),
+        );
+      },
       read,
       setMode: (view, mode) => {
         read(view);
