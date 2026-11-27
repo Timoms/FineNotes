@@ -962,6 +962,13 @@ coalesce, but edit/history event order cannot be reordered.
 
 ## Provider and shared-service contracts (later consumer-backed milestones)
 
+The M8.1 `search` capability is implemented in `src/sdk/search.ts`. Its
+document-scoped index provides typed matches, query-term detection and guarded
+navigation; the host renders the search dialog and highlights. Search sessions
+become stale after a revision, document or plugin lifetime change. Dialogs are
+disposed with the document, while `viewLifetime` supports query history until
+the view closes. The bundled search plugin owns the command and workflow.
+
 ```ts
 export interface ImportedNotebook {
   readonly data: JsonValue;

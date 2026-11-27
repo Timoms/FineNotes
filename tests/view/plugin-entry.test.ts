@@ -644,7 +644,6 @@ describe("registration", () => {
 
 describe("notebook commands", () => {
   const simple: [string, string][] = [
-    ["search-notebook", "openSearch"],
     ["export-pdf", "exportPdf"],
     ["toggle-text-layer", "toggleTextPanel"],
     ["fit-reset-view", "resetView"],
@@ -675,6 +674,22 @@ describe("notebook commands", () => {
     expect(offered("scan-document")).toBe(true);
     run("scan-document");
     expect(open).toHaveBeenCalledWith(expect.any(Function), expect.any(Function));
+  });
+
+  it("keeps the search command and opens the plugin search for the active notebook", async () => {
+    await load();
+    expect(offered("search-notebook")).toBe(false);
+    const open = vi.fn(() => ({ dispose() {} }));
+    const view = inkView({
+      searchRevision: () => 0,
+      notebookTextIndex: async () => [],
+      openSearchDialog: open,
+    });
+    view.pluginView = plugin.openPluginView(view);
+    app.workspace.active = view;
+    expect(offered("search-notebook")).toBe(true);
+    run("search-notebook");
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   });
 
   it("keeps the page-link command and invokes the plugin for the active notebook", async () => {

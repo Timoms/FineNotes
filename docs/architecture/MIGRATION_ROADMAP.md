@@ -6,7 +6,7 @@ The initial architecture pass was documentation-only. M0–M6 were subsequently
 approved and implemented; M4.5a/b/c are implemented and automatically verified.
 The M7 document/event/edit API foundation and feature workflows are implemented.
 The M7 software parity and desktop gates are complete; physical-device checks
-remain manual acceptance items. M8–M11 require separate approval.
+remain manual acceptance items. M8 is approved; M9–M11 require separate approval.
 A remote-code loader is out of scope.
 
 M4.5a narrows the experimental runtime work to anchoring: nested overflow,
@@ -964,7 +964,7 @@ Manual device acceptance remains: iPad/Pencil and Android stylus input and
 selection; touch focus and mobile keyboard/layout; camera capture and scan
 gestures; and same-device input, frame, save and memory comparisons on dense
 and PDF-backed notebooks. These checks require physical hardware and are not
-inferred from desktop or headless tests. M8 work has not begun.
+inferred from desktop or headless tests. At that point M8 work had not begun.
 
 ### M8 preparation — parity inventory
 
@@ -1010,9 +1010,33 @@ result callbacks also refuse a stale document or revision. The focused search
 lifetime and notebook-search suites pass (23 tests), as do typecheck and lint
 for the changed files. This is a lifecycle fix, not a completed SDK migration.
 
-Next: define a typed search service with document-scoped index and navigation
-operations; move query/result orchestration and command ownership into a
-bundled search plugin; preserve the existing modal, toolbar, command alias,
-read-only behavior, transcript/PDF sources and highlights. Add disable,
-document replacement and stale-result tests, then verify parity before starting
-the handwriting group. The six M8 groups remain open.
+### M8.1 search — migrated
+
+The bundled `search` plugin owns the `search-notebook` command, query history,
+filtering requests and result selection. The toolbar routes to that command.
+The typed public `search` service binds an index, query and navigation to the
+originating view generation and revision. Core retains the search engine,
+transcript index, Obsidian search modal, page navigation and ink/text highlight
+rendering. The original command ID, dialog, search sources and read-only
+behavior remain. Obsidian's own search result entry still uses the shared host
+highlighting path.
+
+The service rejects stale indexes and results; it checks again while the host
+is reading handwriting or transcripts. Dialog resources close when their view
+or document changes or the plugin stops. `tests/sdk/search.test.ts` covers
+matching, navigation, document replacement, stale revisions and disable;
+`tests/view/plugin-entry.test.ts` covers the command alias and the existing
+notebook-search suite covers matching and source behavior.
+
+Verification: the full suite passed 360 files (1 skipped), 5,988 tests
+(9 skipped); typecheck, lint, review lint, format and diff checks passed. The
+six-suite notebook compatibility run passed 96 tests. Coverage passed with
+94.07% statements, 88.14% branches, 94.53% functions and 95.71% lines. A
+production build passed in `/private/tmp/finenotes-m81-build.3UCIQBIP` and was
+deployed only to the Development vault. In its disposable notebook, the command
+opened the search dialog, `Dev` returned page 1, selection highlighted its text
+box, reopening retained the query, and disabling the plugin closed the dialog;
+the plugin was re-enabled. The notebook's SHA-256 remained
+`2f0d9b4f31978bbe9b89fbc99fda7d955e6131ab2a1e1f531dd42dd388cd8c4d`.
+Physical mobile keyboard, touch and stylus checks remain manual. Handwriting,
+cloud AI, audio, import and export migrations remain outside this batch.

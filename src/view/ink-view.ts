@@ -24,6 +24,7 @@ import type {
   CoverChoices,
   RecentTemplates,
   Resources,
+  SearchDialog,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -556,7 +557,6 @@ export class InkView extends TextFileView {
   /** Whether this view holds a use of the shared PDF worker (`acquirePdfWorker`). */
   private pdfWorkerHeld = false;
   /** The search box's last query, for the next search. */
-  private lastSearch = "";
   /** A link's `#Page N`, until the pages it names have loaded. */
   private pendingSubpath: string | null = null;
   /** Back/Forward's page (0-based), until the pages have loaded. */
@@ -3154,7 +3154,7 @@ export class InkView extends TextFileView {
    * note's text layer, and the transcript sidecar, beside the note first
    * (where the server keeps one) and then in the notebook's Transcripts.
    */
-  private async notebookTextIndex(): Promise<PageText[]> {
+  async notebookTextIndex(): Promise<PageText[]> {
     const note = this.file;
     let sidecar: string | null = null;
     const sidecarFile = note
@@ -3793,7 +3793,9 @@ export class InkView extends TextFileView {
         onSettings: () => this.openNoteSettings(),
         onPluginSettings: () => this.plugin.openSettingsTab(),
         onShare: () => this.exportPdf(),
-        onSearch: () => void this.openSearch(),
+        onSearch: () => {
+          this.plugin.runPluginCommand("search/open", this.pluginView);
+        },
         onStripAction: (id, anchor) => this.runStripAction(id, anchor),
         stripActionEnabled: (id) => this.stripActionEnabled(id),
         toolbarItems: () => this.settings.toolbarItems,
@@ -4483,34 +4485,14 @@ export class InkView extends TextFileView {
 
   // --- Search and links to a page -----------------------------------------------
 
-  /**
-   * The toolbar's search: every page's transcription (text layer and the
-   * transcript server's sidecar file) and typed text; a tap on a result
-   * turns to its page. Read-only, so a protected note may be searched too.
-   */
-  async openSearch(): Promise<void> {
-    if (!this.file || !this.surface) return;
-    const surface = this.surface;
-    const file = this.file;
-    const epoch = this.pluginDocumentEpoch;
-    const revision = this.pluginRevision;
-    const current = (): boolean =>
-      this.surface === surface &&
-      this.file === file &&
-      this.pluginDocumentEpoch === epoch &&
-      this.pluginRevision === revision;
-    const pages = await this.notebookTextIndex();
-    if (!current()) return;
-    new NotebookSearchModal(this.app, {
-      index: pages,
-      initial: this.lastSearch,
-      onQuery: (query) => {
-        if (current()) this.lastSearch = query;
-      },
-      goTo: (index, query) => {
-        if (current()) void this.showSearchHits(index, query);
-      },
-    }).open();
+  searchRevision(): number | null {
+    return this.file && this.surface ? this.pluginRevision : null;
+  }
+
+  openSearchDialog(options: SearchDialog, closed: () => void): Disposable {
+    const modal = new NotebookSearchModal(this.app, options, closed);
+    modal.open();
+    return { dispose: () => modal.close() };
   }
 
   /**
@@ -4520,10 +4502,14 @@ export class InkView extends TextFileView {
    * the text boxes. Without on-device
    * reading only the text boxes light up.
    */
-  private async showSearchHits(index: number, query: string): Promise<void> {
+  async showSearchHits(
+    index: number,
+    query: string,
+    current: () => boolean = () => true,
+  ): Promise<void> {
     const surface = this.surface;
     const page = surface?.document.pages[index];
-    if (!surface || !page) return;
+    if (!surface || !page || !current()) return;
     surface.setSearchHits(null);
     surface.goToPage(index, true);
     let lines: ReadLine[] = [];
@@ -4533,7 +4519,8 @@ export class InkView extends TextFileView {
     else if (this.settings.handwritingOnDevice !== false && page.strokes.length > 0) {
       try {
         const reading = await this.plugin.handwriting.readPage(page.strokes, true);
-        if (this.surface !== surface || !surface.document.pages.includes(page)) return;
+        if (!current() || this.surface !== surface || !surface.document.pages.includes(page))
+          return;
         lines = this.keepReading(page, hash, reading).readLines;
       } catch {
         // No model, or the page could not be read: the text boxes still light up.
@@ -4544,7 +4531,7 @@ export class InkView extends TextFileView {
       .filter((source) => source.kind === "handwriting")
       .map((source) => source.text)
       .join("\n");
-    if (this.surface !== surface || !surface.document.pages.includes(page)) return;
+    if (!current() || this.surface !== surface || !surface.document.pages.includes(page)) return;
     const words = lineHits(query, lines, (ids) => inkBounds(page, ids), transcript);
     const { boxes } = pageHits(query, [], page.textBoxes);
     surface.setSearchHits(page.id, words, boxes);

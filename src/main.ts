@@ -192,6 +192,7 @@ import { CompanionPaletteRegistry } from "./plugin-host/companion";
 import { CalculatorEditorRegistry, calculatorProvider } from "./plugin-host/calculator";
 import { drawMath } from "./view/math-box";
 import { SelectionSaveRegistry, contentProvider, libraryFolderOf } from "./plugin-host/content";
+import { searchProvider } from "./plugin-host/search";
 import { preferenceProvider } from "./plugin-host/preferences";
 import { templateProvider } from "./plugin-host/templates";
 import { PAGE_SIZES, TEMPLATE_SECTIONS } from "./model/templates";
@@ -675,6 +676,13 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = new PluginHost({
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
+        search: searchProvider({
+          revision: (view) => this.pluginViews.get(view)?.searchRevision() ?? null,
+          index: (view) => requireView(view).notebookTextIndex(),
+          show: (view, page, query, current) =>
+            requireView(view).showSearchHits(page, query, current),
+          dialog: (view, options, closed) => requireView(view).openSearchDialog(options, closed),
+        }),
         pickers: pickerProvider({
           ready: (view) => this.pluginViews.get(view)?.pluginPickersReady() ?? false,
           imageSources: (view, pdf) => requireView(view).pluginImageSources(pdf),
@@ -1075,7 +1083,6 @@ export default class GoodObsidianPlugin extends Plugin {
     this.notebookCommand("import-vault-pdf", "Import PDF from vault…", (view) =>
       view.importPdf(true),
     );
-    this.notebookCommand("search-notebook", "Search this notebook…", (view) => view.openSearch());
     this.notebookCommand("copy-highlighted-text", "Copy highlighted text on this page", (view) =>
       view.copyHighlightedText(),
     );

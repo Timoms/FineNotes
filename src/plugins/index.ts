@@ -9,6 +9,7 @@
 
 import type { PluginDefinition } from "../sdk";
 import { changelogPlugin } from "./changelog";
+import { searchPlugin } from "./search";
 import { pageBookmarksPlugin } from "./page-bookmarks";
 import { pageLinksPlugin } from "./page-links";
 import { pageTabsPlugin } from "./page-tabs";
@@ -57,6 +58,7 @@ export const REFERENCE_PLUGIN_IDS: readonly string[] = [
 export function bundledPlugins(data: BundledData): readonly PluginDefinition[] {
   return [
     changelogPlugin(data.releaseNotes),
+    searchPlugin(),
     pageBookmarksPlugin(),
     pageLinksPlugin(),
     pageContentsPlugin(),

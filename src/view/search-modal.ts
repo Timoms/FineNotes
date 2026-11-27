@@ -11,23 +11,8 @@
  */
 
 import { type App, SuggestModal } from "obsidian";
-import {
-  type PageText,
-  type SearchHit,
-  hasTranscripts,
-  queryTerms,
-  searchPages,
-} from "../search/notebook-search";
+import type { SearchDialog, SearchHit } from "../sdk/search";
 import { DialogKeyboard } from "./dialog-keyboard";
-
-export interface NotebookSearchHost {
-  index: readonly PageText[];
-  /** The last query, so searching again carries on where it left off. */
-  initial: string;
-  onQuery: (query: string) => void;
-  /** Turn to a page, 0-based, and light up what `query` found there. */
-  goTo: (pageIndex: number, query: string) => void;
-}
 
 export class NotebookSearchModal extends SuggestModal<SearchHit> {
   private readonly transcribed: boolean;
@@ -39,15 +24,16 @@ export class NotebookSearchModal extends SuggestModal<SearchHit> {
 
   constructor(
     app: App,
-    private readonly host: NotebookSearchHost,
+    private readonly host: SearchDialog,
+    private readonly closed: () => void,
   ) {
     super(app);
-    this.transcribed = hasTranscripts(host.index);
+    this.transcribed = host.hasTranscripts;
     this.keyboard = new DialogKeyboard(this.modalEl);
     this.modalEl.addClass("finenotes-x-search-modal");
     this.limit = 500;
     this.setPlaceholder("Search this notebook");
-    this.emptyStateText = this.hint("");
+    this.emptyStateText = this.hint(false);
   }
 
   override async onOpen(): Promise<void> {
@@ -64,12 +50,13 @@ export class NotebookSearchModal extends SuggestModal<SearchHit> {
   override onClose(): void {
     super.onClose();
     this.keyboard.end();
+    this.closed();
   }
 
   getSuggestions(query: string): SearchHit[] {
-    this.host.onQuery(query);
-    this.emptyStateText = this.hint(query);
-    return searchPages(this.host.index, query);
+    const result = this.host.find(query);
+    this.emptyStateText = this.hint(result.hasTerms);
+    return result.hits;
   }
 
   renderSuggestion(hit: SearchHit, el: HTMLElement): void {
@@ -93,12 +80,12 @@ export class NotebookSearchModal extends SuggestModal<SearchHit> {
   }
 
   onChooseSuggestion(hit: SearchHit): void {
-    this.host.goTo(hit.pageIndex, this.inputEl.value);
+    this.host.choose(hit.pageIndex, this.inputEl.value);
   }
 
   /** What an empty list says: how to search, or why nothing was found. */
-  private hint(query: string): string {
-    if (queryTerms(query).length === 0) {
+  private hint(hasTerms: boolean): string {
+    if (!hasTerms) {
       return this.transcribed
         ? "Search the transcribed handwriting and typed text on every page."
         : "Search typed text on every page. Handwriting is searchable once it is transcribed (AI → Transcribe whole notebook).";

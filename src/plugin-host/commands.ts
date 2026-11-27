@@ -26,6 +26,7 @@ import type { PluginSession } from "./host";
 
 /** Old Obsidian command id -> the only contribution allowed to keep it. */
 export const RESERVED_COMMAND_ALIASES: Readonly<Record<string, ContributionId>> = {
+  "search-notebook": "search/open",
   "scan-document": "images/scan",
   "view-changelog": "changelog/show",
   "copy-page-link": "page-links/copy",

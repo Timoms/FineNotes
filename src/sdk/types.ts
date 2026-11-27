@@ -10,6 +10,7 @@
  */
 
 import type { EditingActionsContribution } from "./editors";
+import type { SearchService } from "./search";
 
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -1305,6 +1306,7 @@ export interface DecorationService {
  * be declared in the manifest before `service()` hands the service out.
  */
 export interface ServiceMap {
+  search: SearchService;
   pickers: PickerService;
   assistance: AssistanceService;
   commands: CommandService;
