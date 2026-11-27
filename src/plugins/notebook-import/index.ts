@@ -2,7 +2,22 @@ import type { NotebookImportJob, PluginDefinition } from "../../sdk";
 
 export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   for (let index = 0; index < job.count && job.current; index++) {
-    await job.process(index);
+    try {
+      const file = await job.read(index);
+      if (!job.current || !file) continue;
+      if (file.pdf) {
+        const count = await file.convertPdf();
+        for (let page = 0; page < count && job.current; page++) {
+          await file.savePdf(page);
+        }
+      } else {
+        await file.convertNotebook(async (result) => {
+          if (job.current) await result.save();
+        });
+      }
+    } catch (error) {
+      job.failure(index, error);
+    }
   }
 }
 

@@ -1,5 +1,6 @@
 import type { App, TFile } from "obsidian";
 import type { ImportResult } from "../../src/import/import-notebook";
+import type { NotebookImportFile, NotebookImportJob } from "../../src/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -43,7 +44,10 @@ function result(attachments = 0): ImportResult {
   };
 }
 
-function setup(current: () => boolean = () => true) {
+function setup(
+  current: () => boolean = () => true,
+  run: (job: NotebookImportJob) => Promise<void> = runNotebookImport,
+) {
   const trashFile = vi.fn(async () => undefined);
   const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
   const app = {
@@ -57,7 +61,7 @@ function setup(current: () => boolean = () => true) {
   } as unknown as App;
   const modal = new ImportNotebookModal(app, {
     current,
-    run: runNotebookImport,
+    run,
     folder: "Notes",
     ownFolder: false,
     open: async () => undefined,
@@ -112,6 +116,21 @@ describe("notebook import saving", () => {
     finishRead(new Uint8Array([1]).buffer);
     await task;
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a repeated PDF save and a retained file job", async () => {
+    state.pdfResult = result();
+    let held!: NotebookImportFile;
+    const run = async (job: NotebookImportJob) => {
+      held = (await job.read(0))!;
+      expect(await held.convertPdf()).toBe(1);
+      await held.savePdf(0);
+      await expect(held.savePdf(0)).rejects.toThrow("unavailable");
+    };
+    const { subject, create } = setup(() => true, run);
+    await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
+    await held.savePdf(0);
+    expect(create).toHaveBeenCalledOnce();
   });
 
   it("reports a PDF write failure as a save failure", async () => {

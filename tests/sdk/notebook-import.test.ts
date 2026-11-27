@@ -11,7 +11,10 @@ it("stops a batch after the current file when the plugin is disabled", async () 
   const pendingFile = new Promise<void>((resolve) => {
     resume = resolve;
   });
-  const process = vi.fn(async () => pendingFile);
+  const read = vi.fn(async () => {
+    await pendingFile;
+    return null;
+  });
   const dispose = vi.fn();
   const host = new PluginHost({
     definitions: [notebookImportPlugin()],
@@ -32,16 +35,73 @@ it("stops a batch after the current file when the plugin is disabled", async () 
       return current();
     },
     count: 2,
-    process,
+    read,
+    failure: vi.fn(),
   };
   const batch = run(job);
-  expect(process).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
   await host.disable("notebook-import");
   resume();
   await batch;
-  expect(process).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
   expect(dispose).toHaveBeenCalledOnce();
   await run(job);
-  expect(process).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledOnce();
   await host.dispose();
+});
+
+it("does not save PDF results if cancellation occurs during conversion", async () => {
+  let active = true;
+  let finish!: (count: number) => void;
+  const converting = new Promise<number>((resolve) => {
+    finish = resolve;
+  });
+  const savePdf = vi.fn(async () => {});
+  const { runNotebookImport } = await import("../../src/plugins/notebook-import");
+  const task = runNotebookImport({
+    get current() {
+      return active;
+    },
+    count: 1,
+    read: async () => ({
+      pdf: true,
+      convertPdf: () => converting,
+      savePdf,
+      convertNotebook: async () => {},
+    }),
+    failure: vi.fn(),
+  });
+  await Promise.resolve();
+  active = false;
+  finish(1);
+  await task;
+  expect(savePdf).not.toHaveBeenCalled();
+});
+
+it("saves converted notebooks in the order supplied by the converter", async () => {
+  const saved: number[] = [];
+  const { runNotebookImport } = await import("../../src/plugins/notebook-import");
+  await runNotebookImport({
+    current: true,
+    count: 1,
+    read: async () => ({
+      pdf: false,
+      convertPdf: async () => 0,
+      savePdf: async () => {},
+      convertNotebook: async (save) => {
+        await save({
+          save: async () => {
+            saved.push(1);
+          },
+        });
+        await save({
+          save: async () => {
+            saved.push(2);
+          },
+        });
+      },
+    }),
+    failure: vi.fn(),
+  });
+  expect(saved).toEqual([1, 2]);
 });

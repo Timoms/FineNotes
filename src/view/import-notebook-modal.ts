@@ -314,60 +314,106 @@ export class ImportNotebookModal extends Modal {
     const batch: ImportBatch = { results: [], failures: [] };
     const written: Array<{ result: ImportResult; file: TFile }> = [];
     try {
-      const current = (): boolean => !this.closed && this.options.current();
-      await this.options.run({
-        get current() {
-          return current();
-        },
-        count: files.length,
-        process: async (index) => {
-          if (!current()) return;
-          const picked = files[index];
-          if (!picked) return;
-          status.setText(progressText(index, files.length, picked.name));
-          let one: ImportBatch;
-          try {
-            const bytes = new Uint8Array(await picked.read());
-            if (!current()) return;
-            if (isPdf(bytes)) {
-              // A PDF needs pdf.js to read its pages and ink, so it is read here.
-              const converted = await importPdf(bytes, picked.name);
-              one = { results: [], failures: [...converted.failures] };
-              for (const result of converted.results) {
-                if (!current()) break;
+      let running = true;
+      const current = (): boolean => running && !this.closed && this.options.current();
+      let nextFile = 0;
+      let reading = false;
+      try {
+        await this.options.run({
+          get current() {
+            return current();
+          },
+          count: files.length,
+          read: async (index) => {
+            if (!current()) return null;
+            const picked = files[index];
+            if (!picked || index !== nextFile || reading)
+              throw new Error("The import file is unavailable.");
+            nextFile++;
+            reading = true;
+            status.setText(progressText(index, files.length, picked.name));
+            let bytes: Uint8Array;
+            try {
+              bytes = new Uint8Array(await picked.read());
+            } finally {
+              reading = false;
+            }
+            if (!current()) return null;
+            let converted: ImportBatch | null = null;
+            let phase: "ready" | "converting" | "converted" | "done" = "ready";
+            let nextResult = 0;
+            const pdf = isPdf(bytes);
+            return {
+              pdf,
+              convertPdf: async () => {
+                if (!current() || !pdf || phase !== "ready")
+                  throw new Error("The import file is unavailable.");
+                phase = "converting";
+                converted = await importPdf(bytes, picked.name);
+                phase = "converted";
+                batch.failures.push(...converted.failures);
+                return converted.results.length;
+              },
+              savePdf: async (resultIndex) => {
+                if (!current()) return;
+                const result = converted?.results[resultIndex];
+                if (phase !== "converted" || !result || resultIndex !== nextResult)
+                  throw new Error("The imported notebook is unavailable.");
+                nextResult++;
                 try {
                   written.push({ result, file: await this.save(result) });
-                  one.results.push(result);
+                  batch.results.push(result);
                 } catch (error) {
-                  one.failures.push({
+                  batch.failures.push({
                     name: result.title,
                     reason: `It could not be saved (${errorMessage(error)}).`,
                   });
                 }
-              }
-            } else {
-              // Each notebook is saved, and its files let go, before the next is read.
-              one = await importNotebooks(bytes, picked.name, {
-                measurePdf: (pdf) => measurePdfPages(ownBuffer(pdf)),
-                rasterizePdf: (pdf) => rasterizePdfFirstPage(pdf),
-                onResult: async (result) => {
-                  if (!current()) return;
-                  written.push({ result, file: await this.save(result) });
-                },
-                cancelled: () => !current(),
+              },
+              convertNotebook: async (save) => {
+                if (!current() || pdf || phase !== "ready")
+                  throw new Error("The import file is unavailable.");
+                phase = "converting";
+                const one = await importNotebooks(bytes, picked.name, {
+                  measurePdf: (pdf) => measurePdfPages(ownBuffer(pdf)),
+                  rasterizePdf: (pdf) => rasterizePdfFirstPage(pdf),
+                  onResult: async (result) => {
+                    let saved = false;
+                    let open = true;
+                    try {
+                      await save({
+                        save: async () => {
+                          if (!current()) return;
+                          if (saved || !open)
+                            throw new Error("The imported notebook is unavailable.");
+                          saved = true;
+                          written.push({ result, file: await this.save(result) });
+                        },
+                      });
+                    } finally {
+                      open = false;
+                    }
+                  },
+                  cancelled: () => !current(),
+                });
+                phase = "done";
+                batch.failures.push(...one.failures);
+                batch.results.push(...one.results);
+              },
+            };
+          },
+          failure: (index, error) => {
+            const picked = files[index];
+            if (picked)
+              batch.failures.push({
+                name: picked.name,
+                reason: `It could not be read (${errorMessage(error)}).`,
               });
-            }
-          } catch (error) {
-            batch.failures.push({
-              name: picked.name,
-              reason: `It could not be read (${errorMessage(error)}).`,
-            });
-            return;
-          }
-          batch.failures.push(...one.failures);
-          batch.results.push(...one.results);
-        },
-      });
+          },
+        });
+      } finally {
+        running = false;
+      }
     } finally {
       this.busy = false;
     }

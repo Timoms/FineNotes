@@ -1012,10 +1012,11 @@ are sequenced by the plugin, with a host fallback that saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
 The draft `notebookImport` capability registers a lifecycle-scoped batch
-handler. The built-in plugin sequences picked files; the host owns the dialog,
-conversion, staged writes and rollback. Closing the dialog or stopping the
-plugin prevents the next operation from starting. The PDF and format-specific
-workflow remains in the host and still needs migration.
+handler. The built-in plugin sequences picked files, routes PDF and notebook
+conversion, and decides when each converted result is saved. The host owns the
+dialog, parsers, staged writes and rollback. Closing the dialog or stopping the
+plugin prevents the next operation from starting; retained file jobs cannot
+write after the handler ends.
 
 ```ts
 export interface ImportedNotebook {
