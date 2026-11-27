@@ -623,6 +623,15 @@ statements, 87.78% branches, 94.05% functions, 95.55% lines). Typecheck, full
 lint, review lint, formatting, notebook compatibility within the suite, diff
 checks and an isolated build passed.
 
+The selection plugin now decides the completed lasso outcome: held press,
+single or small tap, line-space insertion, protection, Smart Clip, lined
+selection or region selection. The host retains geometry and bounded actions;
+only one outcome may run and retained actions expire. Eight focused suites
+passed 268 tests, including real line insertion, tap points, protection,
+Smart Clip, region selection and stale-view checks; typecheck, changed-file
+lint, review lint and an isolated build passed. Physical pointer and
+Development UI acceptance remain open. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -641,9 +650,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate lasso finish decisions (tap, insert space, selection, protection
-and Smart Clip) into the selection plugin through a scoped host job; then
-continue shape recognition and ruler workflows through the SDK. Preserve calibrated
+Next: migrate lasso start and selection-editing decisions through scoped SDK
+services, then continue shape recognition and ruler workflows. Preserve all
+selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;
 measure pointer performance when a suitable device is available.
 Audit remaining archive/package conversion decisions and import formats for

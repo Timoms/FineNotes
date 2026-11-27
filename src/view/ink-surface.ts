@@ -6,6 +6,7 @@ import type {
   EraserMode,
   ShapePresetJob,
   SelectionGestureJob,
+  SelectionFinishJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -682,6 +683,7 @@ export interface InkSurfaceCallbacks {
   eraserGesture: (job: EraserGestureJob) => void;
   shapePreset: (job: ShapePresetJob) => void;
   selectionGesture: (job: SelectionGestureJob) => void;
+  selectionFinish: (job: SelectionFinishJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -7937,57 +7939,95 @@ export class InkSurface {
     this.activePage = null;
     this.stopPress();
     this.renderer?.clearWet();
-    // A held press has opened its bar already; the lift only lets go.
-    if (!lasso || lasso.held) return;
-    if (lasso.mode === "single") {
-      if (this.offerStrokeTap(lasso.box, lasso.to, PEN_TAP_TOLERANCE_PX)) this.dropSelection();
-      else this.tapSelect(lasso.box, lasso.to, PEN_TAP_TOLERANCE_PX);
-      return;
-    }
-    if (lasso.space) {
-      // Planned against the document as it is now: nothing else can have
-      // changed it while the pen was down, but plan again to be sure.
-      const { target, count } = lasso.space;
-      const plan =
-        count === 0
-          ? null
-          : planInsertSpace(this.doc, lasso.box.index, target, count, this.spaceLayout());
-      if (plan?.command) this.applyCommand(plan.command);
-      return;
-    }
-    const poly = polygonOf(this.lassoLoop(lasso));
-    const b = poly?.bounds;
-    // A by-line span is a line tall from the start: only the pen's travel says it was drawn.
+    if (!lasso) return;
+    const poly =
+      !lasso.held && lasso.mode !== "single" && !lasso.space
+        ? polygonOf(this.lassoLoop(lasso))
+        : null;
+    const bounds = poly?.bounds;
     const extent =
       lasso.mode === "lines"
         ? Math.hypot(lasso.to.x - lasso.origin.x, lasso.to.y - lasso.origin.y) * this.unitScale
-        : b
-          ? Math.max(b.maxX - b.minX, b.maxY - b.minY) * this.unitScale
+        : bounds
+          ? Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY) * this.unitScale
           : 0;
-    if (!poly || extent < TAP_SLOP_PX) {
-      // With audio replay open, a tap on ink plays it instead of selecting it.
-      if (this.offerStrokeTap(lasso.box, lasso.origin, PEN_TAP_TOLERANCE_PX)) this.dropSelection();
-      else this.tapSelect(lasso.box, lasso.origin, PEN_TAP_TOLERANCE_PX);
-      return;
+    let active = true;
+    let completed = false;
+    const once = (action: () => void): void => {
+      if (!active || completed) return;
+      completed = true;
+      action();
+    };
+    try {
+      this.callbacks.selectionFinish({
+        get current() {
+          return active;
+        },
+        mode: lasso.mode,
+        held: lasso.held,
+        hasSpace: Boolean(lasso.space),
+        hasPolygon: poly !== null,
+        small: extent < TAP_SLOP_PX,
+        protection: this.drawingLock,
+        smartClip: this.drawingSmartClip,
+        tap: (point) => {
+          if (point !== "start" && point !== "end") return;
+          once(() => {
+            const at = point === "end" ? lasso.to : lasso.origin;
+            if (this.offerStrokeTap(lasso.box, at, PEN_TAP_TOLERANCE_PX)) this.dropSelection();
+            else this.tapSelect(lasso.box, at, PEN_TAP_TOLERANCE_PX);
+          });
+        },
+        insertSpace: () => {
+          const space = lasso.space;
+          if (!space) return;
+          once(() => {
+            const plan =
+              space.count === 0
+                ? null
+                : planInsertSpace(
+                    this.doc,
+                    lasso.box.index,
+                    space.target,
+                    space.count,
+                    this.spaceLayout(),
+                  );
+            if (plan?.command) this.applyCommand(plan.command);
+          });
+        },
+        protect: () => {
+          if (!bounds || !this.drawingLock) return;
+          once(() => {
+            this.drawingLock = false;
+            this.lockRectangle(lasso.box.index, bounds);
+          });
+        },
+        clip: () => {
+          if (!bounds || !this.drawingSmartClip) return;
+          once(() => {
+            this.drawingSmartClip = false;
+            this.copySmartClip(lasso.box.index, bounds);
+          });
+        },
+        lines: () => {
+          if (lasso.mode !== "lines" || !poly) return;
+          once(() => {
+            const span = this.lassoSpan(lasso);
+            if (span) this.selectOnLines(lasso.box, lasso.lines, span);
+            this.keepOutline(this.lassoLoop(lasso));
+          });
+        },
+        region: () => {
+          if (!poly || lasso.mode === "lines") return;
+          once(() => {
+            this.selectInside(lasso.box, poly);
+            if (lasso.mode !== "rect") this.keepOutline(smoothLoop(this.lassoLoop(lasso)));
+          });
+        },
+      });
+    } finally {
+      active = false;
     }
-    if (this.drawingLock && b) {
-      this.drawingLock = false;
-      this.lockRectangle(lasso.box.index, b);
-      return;
-    }
-    if (this.drawingSmartClip && b) {
-      this.drawingSmartClip = false;
-      this.copySmartClip(lasso.box.index, b);
-      return;
-    }
-    if (lasso.mode === "lines") {
-      const span = this.lassoSpan(lasso);
-      if (span) this.selectOnLines(lasso.box, lasso.lines, span);
-      this.keepOutline(this.lassoLoop(lasso));
-      return;
-    }
-    this.selectInside(lasso.box, poly);
-    if (lasso.mode !== "rect") this.keepOutline(smoothLoop(this.lassoLoop(lasso)));
   }
 
   /**

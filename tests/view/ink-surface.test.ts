@@ -25,11 +25,12 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import { selectionGesture } from "../../src/plugins/selection";
+import { finishSelection, selectionGesture } from "../../src/plugins/selection";
 import type {
   EraserDabJob,
   EraserGestureJob,
   SelectionGestureJob,
+  SelectionFinishJob,
   ShapePresetJob,
 } from "../../src/sdk";
 
@@ -252,6 +253,115 @@ describe("plugin shape preset routing", () => {
 });
 
 describe("plugin selection gesture routing", () => {
+  it.each([
+    ["single", { x: 70, y: 80 }, { x: 70, y: 80 }],
+    ["rect", { x: 12, y: 12 }, { x: 10, y: 10 }],
+  ] as const)("uses the existing %s tap point", (mode, to, expected) => {
+    const tapSelect = vi.fn((..._args: unknown[]) => {});
+    const box = { index: 0, width: 100, height: 100 };
+    const surface = surfaceWith({
+      callbacks: { selectionFinish: finishSelection },
+      lasso: { box, mode, origin: { x: 10, y: 10 }, to, held: false, space: null },
+      activePage: {},
+      baseScale: 1,
+      userZoom: 1,
+      drawingLock: false,
+      drawingSmartClip: false,
+      stopPress: () => {},
+      renderer: null,
+      offerStrokeTap: () => false,
+      tapSelect,
+    });
+    run(surface, "selectEnd");
+    expect(tapSelect).toHaveBeenCalledOnce();
+    expect(tapSelect.mock.calls[0][1]).toEqual(expected);
+  });
+
+  it.each(["protection", "smartClip"] as const)("routes %s to the host action", (kind) => {
+    const action = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionFinish: finishSelection },
+      lasso: {
+        box: { index: 0, width: 100, height: 100 },
+        mode: "rect",
+        origin: { x: 10, y: 10 },
+        to: { x: 50, y: 50 },
+        held: false,
+        space: null,
+      },
+      activePage: {},
+      baseScale: 1,
+      userZoom: 1,
+      drawingLock: kind === "protection",
+      drawingSmartClip: kind === "smartClip",
+      stopPress: () => {},
+      renderer: null,
+      lockRectangle: action,
+      copySmartClip: action,
+    });
+    run(surface, "selectEnd");
+    expect(action).toHaveBeenCalledOnce();
+    expect(surface.drawingLock).toBe(false);
+    expect(surface.drawingSmartClip).toBe(false);
+  });
+
+  it("routes a rectangular selection to the host geometry engine", () => {
+    const selectInside = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionFinish: finishSelection },
+      lasso: {
+        box: { index: 0, width: 100, height: 100 },
+        mode: "rect",
+        origin: { x: 10, y: 10 },
+        to: { x: 50, y: 50 },
+        held: false,
+        space: null,
+      },
+      activePage: {},
+      baseScale: 1,
+      userZoom: 1,
+      drawingLock: false,
+      drawingSmartClip: false,
+      stopPress: () => {},
+      renderer: null,
+      selectInside,
+    });
+    run(surface, "selectEnd");
+    expect(selectInside).toHaveBeenCalledOnce();
+  });
+
+  it("expires retained selection outcomes after the handler returns", () => {
+    let retained!: SelectionFinishJob;
+    const tapSelect = vi.fn();
+    const surface = surfaceWith({
+      callbacks: {
+        selectionFinish: (job: SelectionFinishJob) => {
+          retained = job;
+        },
+      },
+      lasso: {
+        box: { index: 0 },
+        mode: "single",
+        origin: { x: 1, y: 2 },
+        to: { x: 3, y: 4 },
+        held: false,
+        space: null,
+      },
+      activePage: {},
+      baseScale: 1,
+      userZoom: 1,
+      drawingLock: false,
+      drawingSmartClip: false,
+      stopPress: () => {},
+      renderer: null,
+      tapSelect,
+    });
+    run(surface, "selectEnd");
+    expect(retained.current).toBe(false);
+    retained.tap("end");
+    expect(tapSelect).not.toHaveBeenCalled();
+  });
+
   it("sequences pointer phases, including cancel, and expires retained actions", () => {
     const calls: string[] = [];
     let retained!: SelectionGestureJob;
@@ -1327,7 +1437,7 @@ describe("insert space from the margin", () => {
     const flashes: string[] = [];
     const surface = surfaceWith({
       doc,
-      callbacks: { selectionGesture },
+      callbacks: { selectionGesture, selectionFinish: finishSelection },
       pressTimer: 0,
       renderer: null,
       activePage: null,

@@ -6,21 +6,57 @@ import { Scope } from "../../src/plugin-host/scope";
 import { selectionProvider } from "../../src/plugin-host/selection";
 import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
-import { selectionPlugin } from "../../src/plugins/selection";
+import { finishSelection, selectionPlugin } from "../../src/plugins/selection";
 import type {
   Control,
   PluginDefinition,
   SelectionMode,
   SelectionGestureJob,
+  SelectionFinishJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
 
+it.each([
+  [{ held: true }, null],
+  [{ mode: "single", hasSpace: true }, "tapEnd"],
+  [{ mode: "lines", hasSpace: true }, "insertSpace"],
+  [{ hasPolygon: false }, "tapStart"],
+  [{ small: true }, "tapStart"],
+  [{ protection: true }, "protect"],
+  [{ smartClip: true }, "clip"],
+  [{ mode: "lines" }, "lines"],
+  [{}, "region"],
+  [{ current: false }, null],
+] as const)("chooses the existing selection outcome for %o", (override, expected) => {
+  const calls: string[] = [];
+  const job: SelectionFinishJob = {
+    current: true,
+    mode: "freehand",
+    held: false,
+    hasSpace: false,
+    hasPolygon: true,
+    small: false,
+    protection: false,
+    smartClip: false,
+    tap: (point) => calls.push(point === "start" ? "tapStart" : "tapEnd"),
+    insertSpace: () => calls.push("insertSpace"),
+    protect: () => calls.push("protect"),
+    clip: () => calls.push("clip"),
+    lines: () => calls.push("lines"),
+    region: () => calls.push("region"),
+    ...override,
+  };
+  finishSelection(job);
+  expect(calls).toEqual(expected ? [expected] : []);
+});
+
 describe("production selection plugin", () => {
   it("selects the host tool and supplies all existing lasso modes", async () => {
     let active = false;
     let gesture!: (job: SelectionGestureJob) => void;
+    let finishHandler!: (job: SelectionFinishJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -33,8 +69,9 @@ describe("production selection plugin", () => {
       definitions: [selectionPlugin()],
       services: {
         selection: selectionProvider({
-          registerGesture: (_view, _current, run) => {
-            gesture = run;
+          registerGesture: (_view, _current, handler) => {
+            gesture = handler.gesture;
+            finishHandler = handler.finish;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -71,6 +108,26 @@ describe("production selection plugin", () => {
       finish,
     };
     const oldGesture = gesture;
+    const oldFinish = finishHandler;
+    const region = vi.fn();
+    const resultJob: SelectionFinishJob = {
+      current: true,
+      mode: "freehand",
+      held: false,
+      hasSpace: false,
+      hasPolygon: true,
+      small: false,
+      protection: false,
+      smartClip: false,
+      tap: vi.fn(),
+      insertSpace: vi.fn(),
+      protect: vi.fn(),
+      clip: vi.fn(),
+      lines: vi.fn(),
+      region,
+    };
+    oldFinish(resultJob);
+    expect(region).toHaveBeenCalledOnce();
     oldGesture(job);
     expect(finish).toHaveBeenCalledOnce();
     const button = toolbar.get("selection/button")!;
@@ -94,6 +151,10 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    oldFinish(resultJob);
+    expect(region).toHaveBeenCalledOnce();
+    finishHandler(resultJob);
+    expect(region).toHaveBeenCalledTimes(2);
     oldGesture(job);
     expect(finish).toHaveBeenCalledOnce();
     gesture(job);
@@ -101,6 +162,8 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    finishHandler(resultJob);
+    expect(region).toHaveBeenCalledTimes(2);
     gesture(job);
     expect(finish).toHaveBeenCalledTimes(2);
     expect(disposeGesture).toHaveBeenCalledTimes(2);

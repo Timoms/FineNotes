@@ -10,10 +10,10 @@ describe("SDK selection adapter", () => {
       selectionGesture: null,
       surface: { cancelPluginSelection },
     });
-    const registration = view.registerSelectionGesture(
-      () => true,
-      () => {},
-    );
+    const registration = view.registerSelectionGesture(() => true, {
+      gesture: () => {},
+      finish: () => {},
+    });
     registration.dispose();
     registration.dispose();
     expect(cancelPluginSelection).toHaveBeenCalledOnce();

@@ -1,6 +1,8 @@
 import { PluginHostError } from "../sdk/errors";
 import type {
   Disposable,
+  SelectionFinishJob,
+  SelectionGestureHandler,
   SelectionGestureJob,
   SelectionMode,
   SelectionService,
@@ -13,7 +15,7 @@ export interface SelectionPorts {
   registerGesture(
     view: ViewHandle,
     current: () => boolean,
-    run: (job: SelectionGestureJob) => void,
+    handler: SelectionGestureHandler,
   ): Disposable;
   read(view: ViewHandle): SelectionMode | null;
   setMode(view: ViewHandle, mode: SelectionMode): void;
@@ -37,18 +39,20 @@ export function selectionProvider(
       return state;
     };
     return {
-      registerGesture: (view, run) => {
+      registerGesture: (view, handler) => {
         if (!session.isCurrent(view))
           throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
-        const guarded = session.guard(run);
+        const gesture = session.guard((job: SelectionGestureJob) => handler.gesture(job));
+        const finish = session.guard((job: SelectionFinishJob) => handler.finish(job));
         return view.resources.add(
-          ports.registerGesture(
-            view.id,
-            () => session.isCurrent(view),
-            (job) => {
-              if (session.isCurrent(view)) guarded(job);
+          ports.registerGesture(view.id, () => session.isCurrent(view), {
+            gesture: (job) => {
+              if (session.isCurrent(view)) gesture(job);
             },
-          ),
+            finish: (job) => {
+              if (session.isCurrent(view)) finish(job);
+            },
+          }),
         );
       },
       mode: (view) => read(view),

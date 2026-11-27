@@ -990,8 +990,31 @@ export interface SelectionGestureJob {
   finish(): void;
 }
 
+/** The host retains selected content and exposes only bounded outcomes. */
+export interface SelectionFinishJob {
+  readonly current: boolean;
+  readonly mode: SelectionMode;
+  readonly held: boolean;
+  readonly hasSpace: boolean;
+  readonly hasPolygon: boolean;
+  readonly small: boolean;
+  readonly protection: boolean;
+  readonly smartClip: boolean;
+  tap(point: "start" | "end"): void;
+  insertSpace(): void;
+  protect(): void;
+  clip(): void;
+  lines(): void;
+  region(): void;
+}
+
+export interface SelectionGestureHandler {
+  gesture(job: SelectionGestureJob): void;
+  finish(job: SelectionFinishJob): void;
+}
+
 export interface SelectionService {
-  registerGesture(view: ViewContext, run: (job: SelectionGestureJob) => void): Disposable;
+  registerGesture(view: ViewContext, handler: SelectionGestureHandler): Disposable;
   mode(view: ViewContext): SelectionMode;
   setMode(view: ViewContext, mode: SelectionMode): void;
 }

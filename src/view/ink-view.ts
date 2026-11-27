@@ -47,7 +47,7 @@ import type {
   EraserDabJob,
   EraserGestureJob,
   ShapePresetJob,
-  SelectionGestureJob,
+  SelectionGestureHandler,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -664,7 +664,7 @@ export class InkView extends TextFileView {
   } | null = null;
   private selectionGesture: {
     current: () => boolean;
-    run: (job: SelectionGestureJob) => void;
+    handler: SelectionGestureHandler;
   } | null = null;
   private pdfImporter: {
     current: () => boolean;
@@ -1112,11 +1112,8 @@ export class InkView extends TextFileView {
     };
   }
 
-  registerSelectionGesture(
-    current: () => boolean,
-    run: (job: SelectionGestureJob) => void,
-  ): Disposable {
-    const binding = { current, run };
+  registerSelectionGesture(current: () => boolean, handler: SelectionGestureHandler): Disposable {
+    const binding = { current, handler };
     this.selectionGesture = binding;
     return {
       dispose: () => {
@@ -4351,7 +4348,11 @@ export class InkView extends TextFileView {
         },
         selectionGesture: (job) => {
           const binding = this.selectionGesture;
-          if (binding?.current()) binding.run(job);
+          if (binding?.current()) binding.handler.gesture(job);
+        },
+        selectionFinish: (job) => {
+          const binding = this.selectionGesture;
+          if (binding?.current()) binding.handler.finish(job);
         },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
