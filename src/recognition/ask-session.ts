@@ -92,6 +92,7 @@ export class AskSession {
   private created: string | null = null;
   /** Bumped by every new chat, so an answer to an old one is dropped. */
   private generation = 0;
+  private disposed = false;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -147,6 +148,14 @@ export class AskSession {
 
   private changed(): void {
     for (const listener of [...this.listeners]) listener();
+  }
+
+  /** Stop pending answers and detach views when their notebook is replaced. */
+  dispose(): void {
+    this.disposed = true;
+    this.generation++;
+    this.outstanding = null;
+    this.listeners.clear();
   }
 
   /**
@@ -220,7 +229,7 @@ export class AskSession {
   /** Ask `question`; resolves once it is answered or has failed. */
   async send(question: string): Promise<void> {
     const text = question.trim();
-    if (!text || this.busy) return;
+    if (!text || this.busy || this.disposed) return;
     const generation = this.generation;
     const first = this.turns.length === 0;
     const sent = this.sentPages;
@@ -247,6 +256,7 @@ export class AskSession {
         }
         return;
       }
+      if (stale()) return;
       const history = await this.withImages();
       if (stale()) return;
       let turn: ChatTurn = { role: "user", text, shown: text };
@@ -301,7 +311,7 @@ export class AskSession {
 
   /** Keep the chat in the AI chats folder, or stop keeping it (removing the file it wrote). */
   async setSave(save: boolean): Promise<void> {
-    if (save === this.save) return;
+    if (this.disposed || save === this.save) return;
     this.save = save;
     this.changed();
     if (save) {
@@ -335,6 +345,7 @@ export class AskSession {
   }
 
   private async persist(): Promise<void> {
+    if (this.disposed) return;
     const chat = this.snapshot();
     if (!this.save || !chat) return;
     const generation = this.generation;

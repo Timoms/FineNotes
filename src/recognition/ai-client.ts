@@ -274,6 +274,7 @@ export async function askAiWithTools(
     totalPages: () => number;
     run: (call: AskToolCall) => Promise<AskToolOutcome>;
     onStatus: (status: string) => void;
+    current?: () => boolean;
   },
 ): Promise<AskAnswer> {
   assertConfigured(config);
@@ -292,9 +293,11 @@ export async function askAiWithTools(
   const more: unknown[] = [];
   const actions: string[] = [];
   for (let round = 0; ; round++) {
+    if (options.current && !options.current()) throw new Error("The notebook has changed.");
     // Out of rounds: answer now, with what has been found.
     const body = dialect.body(baseBody, more, round >= ASK_MAX_TOOL_ROUNDS);
     const json = await sendVendorRequest(config, () => postJson(base.url, base.headers, body));
+    if (options.current && !options.current()) throw new Error("The notebook has changed.");
     const refusal = extractRefusal(config.vendor, json);
     if (refusal) throw new Error(`${label}: ${refusal}.`);
     const uses = dialect.calls(json);
@@ -319,6 +322,7 @@ export async function askAiWithTools(
     more.push(...dialect.reply(json));
     const results: ToolResult[] = [];
     for (const use of uses) {
+      if (options.current && !options.current()) throw new Error("The notebook has changed.");
       const call = parseToolCall(use.name, use.input, options.totalPages());
       let outcome: AskToolOutcome;
       if ("error" in call) {

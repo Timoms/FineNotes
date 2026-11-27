@@ -38,7 +38,7 @@ production build was deployed and reloaded only in Development. The command
 appeared in its palette and reported that an image service must first be
 configured. No external request or generated output was tested.
 
-The transcription batch moves the existing command and per-page orchestration
+Commit `052a847` moves the existing transcription command and per-page orchestration
 to the cloud AI plugin. The host retains provider selection, destination
 consent, rendering, progress notices and transcript storage. The original
 command ID is preserved. Focused plugin, consent, request and view suites
@@ -46,7 +46,16 @@ passed 220 tests; typecheck, changed-file lint and review lint passed. An
 isolated production build was deployed and reloaded only in Development, where
 the manual provider command opened the text layer and showed its manual-mode
 notice. No cloud request was made. Ask AI and the remaining cloud workflows are
-not yet migrated, so M8.3 remains open.
+not yet migrated, so M8.3 remains open. After that commit the full suite passed
+6,001 tests, with 9 skipped.
+
+Ask AI lifetime hardening: an in-flight conversation previously remained live
+after a notebook reload or close. The view now disposes its old session and
+guards dialog actions against the original document; the tool request loop
+stops before running a late tool or issuing another request. A request already
+sent cannot be recalled. Focused Ask, view and cloud suites passed 168 tests;
+typecheck, changed-file lint and review lint passed. This fixes a safety issue;
+Ask orchestration still needs migration to the plugin.
 
 ## Pending acceptance
 

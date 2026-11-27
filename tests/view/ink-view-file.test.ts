@@ -110,6 +110,17 @@ afterEach(() => {
 });
 
 describe("a clean load", () => {
+  it("disposes the old Ask conversation before replacing the notebook", () => {
+    const view = openView();
+    view.setViewData(notebookFile(), true);
+    const dispose = vi.fn();
+    const close = vi.fn();
+    Object.assign(view, { askSession: { dispose }, chatPanel: { close } });
+    view.setViewData(notebookFile(), true);
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect((view as unknown as { askSession: unknown }).askSession).toBeNull();
+  });
   it("saves the note rebuilt from what it read", () => {
     const view = openView();
     const text = notebookFile();

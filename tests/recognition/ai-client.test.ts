@@ -104,6 +104,27 @@ describe("askAiWithTools", () => {
   const bodies = (): Array<Record<string, unknown>> =>
     sent.map((s) => JSON.parse(s.body as string) as Record<string, unknown>);
 
+  it("does not run tools or send another request after the notebook changes", async () => {
+    let resolve!: (value: RequestUrlResponse) => void;
+    answer = () =>
+      new Promise((finish) => {
+        resolve = finish;
+      });
+    let current = true;
+    const run = vi.fn(async () => ({ text: "done" }));
+    const pending = askAiWithTools(anthropic, "sys", question, {
+      totalPages: () => 9,
+      run,
+      onStatus() {},
+      current: () => current,
+    });
+    current = false;
+    resolve(response(200, { content: [readPages], stop_reason: "tool_use" }));
+    await expect(pending).rejects.toThrow("notebook has changed");
+    expect(run).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(1);
+  });
+
   it("runs Claude's tool calls and sends the results back, history unchanged, until it answers", async () => {
     const replies = [
       { content: [thinking, readPages], stop_reason: "tool_use" },

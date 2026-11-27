@@ -790,6 +790,9 @@ export class InkView extends TextFileView {
   }
 
   private loadViewData(data: string): void {
+    this.chatPanel?.close();
+    this.askSession?.dispose();
+    this.askSession = null;
     const { body, doc, payload, json } = parseInkFile(data, this.settings.paperWidth);
     const held = this.guard.admit({
       text: data,
@@ -1894,6 +1897,7 @@ export class InkView extends TextFileView {
   override async onUnloadFile(file: TFile): Promise<void> {
     // The conversation was about this notebook's pages.
     this.chatPanel?.close();
+    this.askSession?.dispose();
     this.askSession = null;
     if (await this.audio?.finishForUnload()) {
       this.encoder.touchAll();
@@ -1961,6 +1965,8 @@ export class InkView extends TextFileView {
   }
 
   override async onClose(): Promise<void> {
+    this.askSession?.dispose();
+    this.askSession = null;
     this.unwatchPluginToolbar?.();
     this.unwatchPluginToolbar = null;
     this.unwatchPluginPageActions?.();
@@ -2741,16 +2747,22 @@ export class InkView extends TextFileView {
   /** What the chat needs from this notebook, in either layout. */
   private askHost(): AskAiHost {
     const session = this.askConversation();
+    const doc = this.doc;
+    const file = this.file;
+    const current = (): boolean =>
+      this.doc === doc && this.file === file && this.askSession === session;
     return {
       session,
       sourcePath: this.file?.path ?? "",
       target: targetLabel(this.plugin.textAiConfig()),
-      currentPage: () => (this.surface?.currentPage ?? 0) + 1,
+      currentPage: () => (current() ? (this.surface?.currentPage ?? 0) + 1 : 1),
       pageHasContent: (n) => {
+        if (!current()) return false;
         const page = this.doc.pages[n - 1];
         return !!page && hasAskableContent(page);
       },
       paintThumbnail: async (canvas, n, cssWidth) => {
+        if (!current()) return;
         const page = this.doc.pages[n - 1];
         if (page) {
           await paintPagePreview(
@@ -2762,25 +2774,32 @@ export class InkView extends TextFileView {
           );
         }
       },
-      insert: (text) => this.insertAnswer(text),
+      insert: (text) => current() && this.insertAnswer(text),
       insertDrawing: async (svg) => {
         const bytes = new TextEncoder().encode(svg);
         const placed = await this.insertImageBytes(
           bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
           "image/svg+xml",
           "Drawing.svg",
+          {},
+          current,
         );
         return placed !== null;
       },
       notebookPdfs: () =>
-        pdfsBehind(
-          this.doc.pages.map((page) => page.backdrop),
-          this.doc.pages.map((_, i) => i + 1),
-        ),
+        current()
+          ? pdfsBehind(
+              this.doc.pages.map((page) => page.backdrop),
+              this.doc.pages.map((_, i) => i + 1),
+            )
+          : [],
       savedChats: () =>
-        this.file ? listChats(this.app, this.file.path, this.chatsFolder()) : Promise.resolve([]),
+        current() && this.file
+          ? listChats(this.app, this.file.path, this.chatsFolder())
+          : Promise.resolve([]),
       openSaved: async (path) => {
         const chat = await readChat(this.app, path);
+        if (!current()) return;
         if (!chat) {
           new Notice("FineNotes: that chat could not be read.");
           return;
@@ -2788,6 +2807,7 @@ export class InkView extends TextFileView {
         session.load(chat, path);
       },
       rememberSave: (save) => {
+        if (!current()) return;
         this.settings.askSaveChats = save;
         void this.plugin.saveSettings();
       },
@@ -2803,6 +2823,10 @@ export class InkView extends TextFileView {
     const current = (this.surface?.currentPage ?? 0) + 1;
     let session = this.askSession;
     if (!session) {
+      const doc = this.doc;
+      const file = this.file;
+      const live = (): boolean =>
+        this.doc === doc && this.file === file && this.askSession === session;
       session = new AskSession(
         {
           notebookPath: () => this.file?.path ?? "",
@@ -2816,7 +2840,7 @@ export class InkView extends TextFileView {
             this.collectAskPages(
               numbers.map((n) => n - 1).filter((i) => i >= 0 && i < this.doc.pages.length),
             ),
-          ask: (turns, onStatus) => this.askWithTools(turns, onStatus),
+          ask: (turns, onStatus) => this.askWithTools(turns, onStatus, live),
           save: (chat, path) => writeChat(this.app, chat, path, this.chatsFolder()),
           unsave: (path) => trashChat(this.app, path),
           readFile: (path) => readAttachment(this.app, path),
@@ -2840,21 +2864,27 @@ export class InkView extends TextFileView {
   private askWithTools(
     turns: readonly ChatTurn[],
     onStatus: (status: string) => void,
+    current: () => boolean,
   ): Promise<{ text: string; actions?: readonly string[] }> {
     const config = this.plugin.textAiConfig();
     const system = buildAskSystemPrompt();
     const withTools = askAiWithTools(config, `${system}\n${buildAskToolsPrompt()}`, turns, {
       totalPages: () => this.doc.pages.length,
-      run: (call) => this.runAskTool(call),
+      run: (call) => this.runAskTool(call, current),
       onStatus,
+      current,
     });
     if (config.vendor !== "custom") return withTools;
     // A self-hosted server may not do tools: then it answers from what was sent.
-    return withTools.catch(() => askAi(config, system, turns).then((text) => ({ text })));
+    return withTools.catch((error: unknown) => {
+      if (!current()) throw error;
+      return askAi(config, system, turns).then((text) => ({ text }));
+    });
   }
 
   /** Run one of the AI's notebook tools (`ask-tools.ts`). */
-  private async runAskTool(call: AskToolCall): Promise<AskToolOutcome> {
+  private async runAskTool(call: AskToolCall, current: () => boolean): Promise<AskToolOutcome> {
+    if (!current()) return { text: "The notebook has changed.", isError: true };
     const surface = this.surface;
     const editRefused = (): AskToolOutcome | null =>
       !surface || this.isProtected()
@@ -2932,6 +2962,7 @@ export class InkView extends TextFileView {
           "image/svg+xml",
           `${call.title}.svg`,
           { pageIndex: call.page - 1, select: false },
+          current,
         );
         if (!placed) return { text: "The drawing could not be placed.", isError: true };
         return {

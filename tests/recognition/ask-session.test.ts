@@ -229,6 +229,22 @@ describe("AskSession tools", () => {
 });
 
 describe("AskSession conversation", () => {
+  it("does not send or persist after the notebook closes", async () => {
+    const permission = deferred<boolean>();
+    const ask = vi.fn(async () => ({ text: "answer" }));
+    const save = vi.fn(async () => "chat.md");
+    const { deps } = setup({ confirm: () => permission.promise, ask, save });
+    const session = open(deps, true);
+    const pending = session.send("question");
+    session.dispose();
+    permission.resolve(true);
+    await pending;
+    await session.send("another question");
+    await session.setSave(false);
+    expect(ask).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(deps.unsave).not.toHaveBeenCalled();
+  });
   it("shows the question while it waits, and reports a failure without keeping it", async () => {
     const answer = deferred<{ text: string }>();
     const { deps } = setup({ ask: () => answer.promise });
