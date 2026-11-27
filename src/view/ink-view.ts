@@ -4399,6 +4399,10 @@ export class InkView extends TextFileView {
           const binding = this.rulerPointer;
           if (binding?.current()) binding.handler.finish(job);
         },
+        rulerTouch: (job) => {
+          const binding = this.rulerPointer;
+          if (binding?.current()) binding.handler.touch(job);
+        },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
         canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
         onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),

@@ -159,7 +159,8 @@ and validated settings. The bundled ruler plugin registers its saved toolbar
 slot as an accessory and supplies the existing type cards, theme, units,
 snapping and hide controls. A view-scoped pointer route chooses a ruler drag,
 drawing guide or free input for pen and touch starts, including pinch re-anchoring. The plugin decides when a moving or released stroke must stop at the
-instrument; scoped jobs expire after each event. The host retains hit testing, drawing-edge snapping,
+instrument, and sequences ruler touch movement and settings persistence; scoped
+jobs expire after each event. The host retains hit testing, drawing-edge snapping,
 the remaining pointer gestures and existing settings storage. Disabling the
 plugin cancels an unfinished ruler drag without starting an ink stroke. Instrument visibility requested by
 the plugin survives a document change and is released on view close or plugin

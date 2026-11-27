@@ -231,6 +231,11 @@ describe("production ruler plugin", () => {
     handler.finish({ guided: false, obstructed, useLast });
     expect(obstructed).not.toHaveBeenCalled();
     expect(useLast).not.toHaveBeenCalled();
+    const pan = vi.fn();
+    const transform = vi.fn();
+    const saveSettings = vi.fn();
+    handler.touch({ phase: "pan", pan, transform, saveSettings });
+    expect(pan).not.toHaveBeenCalled();
     expect(disposePointer).toHaveBeenCalledOnce();
     expect(snapshot.visible).toBe(false);
     expect(menuDisposed).toBe(true);

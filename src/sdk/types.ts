@@ -1377,10 +1377,18 @@ export interface RulerFinishJob {
   useLast(): void;
 }
 
+export interface RulerTouchJob {
+  readonly phase: "pan" | "pinch" | "end";
+  pan(): void;
+  transform(): void;
+  saveSettings(): void;
+}
+
 export interface RulerPointerHandler {
   start(context: RulerPointerContext): RulerPointerRoute;
   move(job: RulerMoveJob): void;
   finish(job: RulerFinishJob): void;
+  touch(job: RulerTouchJob): void;
 }
 
 /** Access to the host-owned, stylus-aware drawing instrument. */

@@ -17,6 +17,7 @@ import type {
   RulerPointerRoute,
   RulerMoveJob,
   RulerFinishJob,
+  RulerTouchJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -701,6 +702,7 @@ export interface InkSurfaceCallbacks {
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
   rulerFinish: (job: RulerFinishJob) => void;
+  rulerTouch: (job: RulerTouchJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5140,7 +5142,13 @@ export class InkSurface {
       this.rulerPointerDrag = null;
       this.rulerInkBlocked = true;
     }
-    if (this.rulerDrag || this.rulerPinch) this.rulerTouchCancelled = true;
+    if (this.rulerDrag || this.rulerPinch) {
+      this.rulerTouchCancelled = true;
+      if (this.rulerPinch) {
+        this.callbacks.onRulerSettingsChange?.(this.ruler.configuration);
+        this.rulerPinch = false;
+      }
+    }
   }
 
   private startRulerTouch(kind: "pan" | "pinch", x: number, y: number): boolean {
@@ -5154,6 +5162,44 @@ export class InkSurface {
       this.pinch = null;
     }
     return true;
+  }
+
+  private routeRulerTouch(
+    phase: RulerTouchJob["phase"],
+    x = 0,
+    y = 0,
+    scale = 1,
+    rotation = 0,
+  ): void {
+    let current = true;
+    let applied = false;
+    const apply = (expected: RulerTouchJob["phase"], action: () => void): void => {
+      if (!current || applied || phase !== expected || this.rulerTouchCancelled) return;
+      applied = true;
+      action();
+    };
+    const job: RulerTouchJob = {
+      phase,
+      pan: () =>
+        apply("pan", () => {
+          if (!this.rulerDrag) return;
+          this.ruler.moveBy(x - this.rulerDrag.x, y - this.rulerDrag.y);
+          this.rulerDrag = { x, y };
+        }),
+      transform: () =>
+        apply("pinch", () => {
+          if (this.rulerPinch) this.ruler.transformBy(scale, rotation, this.rulerDrag ?? undefined);
+        }),
+      saveSettings: () =>
+        apply("end", () => {
+          if (this.rulerPinch) this.callbacks.onRulerSettingsChange?.(this.ruler.configuration);
+        }),
+    };
+    try {
+      this.callbacks.rulerTouch(job);
+    } finally {
+      current = false;
+    }
   }
 
   private movePointer(coalesced: PointerSample[]): void {
@@ -5324,8 +5370,7 @@ export class InkSurface {
     onPanMove: (x, y, t) => {
       if (this.rulerTouchCancelled) return;
       if (this.rulerDrag) {
-        this.ruler.moveBy(x - this.rulerDrag.x, y - this.rulerDrag.y);
-        this.rulerDrag = { x, y };
+        this.routeRulerTouch("pan", x, y);
         return;
       }
       if (this.touchNavigationLocked && !this.penPanning && !this.handHeld) return;
@@ -5421,9 +5466,7 @@ export class InkSurface {
       this.pinch = null;
       this.scroller.cancel();
       this.undoPalm();
-      if (this.rulerPinch) {
-        this.callbacks.onRulerSettingsChange?.(this.ruler.configuration);
-      }
+      if (this.rulerPinch) this.routeRulerTouch("end");
       this.rulerPinch = false;
       this.rulerDrag = null;
       this.rulerTouchCancelled = false;
@@ -5446,7 +5489,7 @@ export class InkSurface {
     onPinch: (info) => {
       if (this.rulerTouchCancelled) return;
       if (this.rulerPinch) {
-        this.ruler.transformBy(info.scaleFactor, info.rotation, this.rulerDrag ?? undefined);
+        this.routeRulerTouch("pinch", 0, 0, info.scaleFactor, info.rotation);
         return;
       }
       if (this.touchNavigationLocked) return;
@@ -5460,8 +5503,8 @@ export class InkSurface {
     },
     onPinchEnd: () => {
       if (this.rulerPinch) {
+        this.routeRulerTouch("end");
         this.rulerPinch = false;
-        this.callbacks.onRulerSettingsChange?.(this.ruler.configuration);
         return;
       }
       if (this.touchNavigationLocked) return;

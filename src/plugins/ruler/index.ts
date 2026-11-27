@@ -5,6 +5,7 @@ import type {
   RulerPointerRoute,
   RulerMoveJob,
   RulerFinishJob,
+  RulerTouchJob,
   RulerSettings,
   ViewContext,
 } from "../../sdk";
@@ -26,6 +27,12 @@ export function rulerPointerMove(job: RulerMoveJob): void {
 
 export function rulerPointerFinish(job: RulerFinishJob): void {
   if (!job.guided && job.obstructed()) job.useLast();
+}
+
+export function rulerTouch(job: RulerTouchJob): void {
+  if (job.phase === "pan") job.pan();
+  else if (job.phase === "pinch") job.transform();
+  else job.saveSettings();
 }
 
 function choose<T extends string>(value: string, choices: readonly T[]): T {
@@ -52,6 +59,7 @@ export function rulerPlugin(): PluginDefinition {
             start: rulerPointerRoute,
             move: rulerPointerMove,
             finish: rulerPointerFinish,
+            touch: rulerTouch,
           });
         });
         const settings = (view: ViewContext): readonly Control[] => {

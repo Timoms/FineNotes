@@ -6,6 +6,7 @@ import type {
   RulerPointerContext,
   RulerMoveJob,
   RulerFinishJob,
+  RulerTouchJob,
   RulerSettings,
   RulerSnapshot,
   ViewContext,
@@ -46,6 +47,7 @@ export function rulerProvider(ports: RulerPorts): (session: PluginSession) => Ru
         const start = session.guard((context: RulerPointerContext) => handler.start(context));
         const move = session.guard((job: RulerMoveJob) => handler.move(job));
         const finish = session.guard((job: RulerFinishJob) => handler.finish(job));
+        const touch = session.guard((job: RulerTouchJob) => handler.touch(job));
         return view.resources.add(
           ports.registerPointer(view.id, () => session.isCurrent(view), {
             start: (context) => (session.isCurrent(view) ? (start(context) ?? "free") : "free"),
@@ -54,6 +56,9 @@ export function rulerProvider(ports: RulerPorts): (session: PluginSession) => Ru
             },
             finish: (job) => {
               if (session.isCurrent(view)) finish(job);
+            },
+            touch: (job) => {
+              if (session.isCurrent(view)) touch(job);
             },
           }),
         );

@@ -26,7 +26,12 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import { rulerPointerFinish, rulerPointerMove, rulerPointerRoute } from "../../src/plugins/ruler";
+import {
+  rulerPointerFinish,
+  rulerPointerMove,
+  rulerPointerRoute,
+  rulerTouch,
+} from "../../src/plugins/ruler";
 import {
   finishSelection,
   collectSelection,
@@ -46,6 +51,7 @@ import type {
   ShapePresetJob,
   RulerMoveJob,
   RulerFinishJob,
+  RulerTouchJob,
 } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
@@ -2797,6 +2803,7 @@ describe("rulers intercept page input", () => {
         rulerPointer: rulerPointerRoute,
         rulerMove: rulerPointerMove,
         rulerFinish: rulerPointerFinish,
+        rulerTouch,
       },
       toolState: { tool: "pen" },
       activePage: { id: "page" },
@@ -2810,6 +2817,8 @@ describe("rulers intercept page input", () => {
       ruledSample: (sample: unknown) => sample,
       ruler: {
         visible: true,
+        configuration: { scale: 1 },
+        transformBy: vi.fn(),
         hit: (x: number) => x >= 0 && x <= 100,
         guideAt: () => null,
         crossesMaterial: (from: { x: number }, to: { x: number }) => from.x < 0 && to.x > 100,
@@ -2853,6 +2862,51 @@ describe("rulers intercept page input", () => {
     expect(p.surface.pinch).toBeNull();
     expect(run(p.surface, "startRulerTouch", "pan", 150, 20)).toBe(true);
     run(p.surface, "cancelPluginRulerPointer");
+    expect(p.surface.rulerTouchCancelled).toBe(true);
+  });
+
+  it("moves and transforms the instrument through the plugin and expires jobs", () => {
+    const p = pane();
+    const save = vi.fn();
+    let retained!: RulerTouchJob;
+    const callbacks = p.surface.callbacks as {
+      rulerTouch: (job: RulerTouchJob) => void;
+      onRulerSettingsChange?: (settings: unknown) => void;
+    };
+    callbacks.onRulerSettingsChange = save;
+    callbacks.rulerTouch = (job) => {
+      retained = job;
+      rulerTouch(job);
+    };
+    p.surface.rulerDrag = { x: 20, y: 20 };
+    p.surface.rulerPinch = true;
+    p.surface.rulerTouchCancelled = false;
+    run(p.surface, "routeRulerTouch", "pan", 30, 40);
+    expect(p.moveBy).toHaveBeenCalledWith(10, 20);
+    retained.pan();
+    expect(p.moveBy).toHaveBeenCalledOnce();
+    run(p.surface, "routeRulerTouch", "pinch", 0, 0, 1.2, 15);
+    expect(
+      (p.surface.ruler as { transformBy: ReturnType<typeof vi.fn> }).transformBy,
+    ).toHaveBeenCalledWith(1.2, 15, { x: 30, y: 40 });
+    run(p.surface, "routeRulerTouch", "end");
+    expect(save).toHaveBeenCalledWith({ scale: 1 });
+    retained.saveSettings();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("persists a partial pinch once when the ruler plugin stops", () => {
+    const p = pane();
+    const save = vi.fn();
+    (
+      p.surface.callbacks as { onRulerSettingsChange?: (settings: unknown) => void }
+    ).onRulerSettingsChange = save;
+    p.surface.rulerDrag = { x: 20, y: 20 };
+    p.surface.rulerPinch = true;
+    run(p.surface, "cancelPluginRulerPointer");
+    run(p.surface, "cancelPluginRulerPointer");
+    expect(save).toHaveBeenCalledOnce();
+    expect(p.surface.rulerPinch).toBe(false);
     expect(p.surface.rulerTouchCancelled).toBe(true);
   });
 
