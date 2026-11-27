@@ -6,6 +6,7 @@ import type {
   PdfExportJob,
   PdfExportOpenJob,
   PdfExportShareJob,
+  PdfExportSummaryInput,
   PdfSelection,
   ViewHandle,
 } from "../sdk";
@@ -24,6 +25,8 @@ export function notebookExportProvider(
       const progress = session.guard((done: number, total: number) =>
         handler.progress(done, total),
       );
+      const format = session.guard((pages: readonly number[]) => handler.format(pages));
+      const summary = session.guard((input: PdfExportSummaryInput) => handler.summary(input));
       const parse = session.guard((input: string, total: number) => handler.parse(input, total));
       const pages = session.guard((selection: PdfSelection) => handler.pages(selection));
       const toggle = session.guard(
@@ -46,6 +49,13 @@ export function notebookExportProvider(
           },
           progress: (done, total) =>
             (session.isCurrent(view) ? progress(done, total) : undefined) ?? "",
+          format: (pages) => (session.isCurrent(view) ? format(pages) : undefined) ?? "",
+          summary: (input) =>
+            (session.isCurrent(view) ? summary(input) : undefined) ?? {
+              text: "Export is unavailable.",
+              error: true,
+              canExport: false,
+            },
           parse: (input, total) =>
             (session.isCurrent(view) ? parse(input, total) : undefined) ?? {
               ok: false,

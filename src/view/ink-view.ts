@@ -5051,6 +5051,11 @@ export class InkView extends TextFileView {
         if (current()) await binding.handler.dialog(job);
       },
       progress: (done, total) => (current() ? binding.handler.progress(done, total) : ""),
+      format: (pages) => (current() ? binding.handler.format(pages) : ""),
+      summary: (input) =>
+        current()
+          ? binding.handler.summary(input)
+          : { text: "Export is unavailable.", error: true, canExport: false },
       pages: (selection) => (current() ? binding.handler.pages(selection) : []),
       parse: (input, total) =>
         current()

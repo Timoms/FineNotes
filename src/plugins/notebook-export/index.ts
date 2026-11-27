@@ -1,10 +1,13 @@
 import {
   allExportPages,
+  formatExportRange,
   parsePageRange,
   toggleExportSelection,
   type PdfExportDialogJob,
   type PdfExportHandler,
   type PdfExportJob,
+  type PdfExportSummary,
+  type PdfExportSummaryInput,
   type PluginDefinition,
 } from "../../sdk";
 
@@ -25,6 +28,23 @@ export async function exportDialog(job: PdfExportDialogJob): Promise<void> {
   }
 }
 
+export function exportSummary(input: PdfExportSummaryInput): PdfExportSummary {
+  if (input.rangeError !== null) return { text: input.rangeError, error: true, canExport: false };
+  const count = input.pages.length;
+  if (count === 0) return { text: "Tap the pages to export.", error: false, canExport: false };
+  const reordered = input.pages.some((page, index) => index > 0 && page < input.pages[index - 1]);
+  const which =
+    input.scope !== "custom"
+      ? ""
+      : ` (${formatExportRange(input.pages)}${reordered ? ", in that order" : ""})`;
+  const location = input.folder !== null ? `in “${input.folder}”.` : `next to this ${input.noun}.`;
+  return {
+    text: `${count === 1 ? "1 page" : `${count} pages`}${which}, saved as “${input.fileName}” ${location}`,
+    error: false,
+    canExport: true,
+  };
+}
+
 export const pdfExportHandler: PdfExportHandler = {
   dialog: exportDialog,
   open: (job) => {
@@ -37,6 +57,8 @@ export const pdfExportHandler: PdfExportHandler = {
   },
   run: exportPdf,
   progress: (done, total) => (done < total ? `Rendering page ${done + 1} of ${total}…` : "Saving…"),
+  format: formatExportRange,
+  summary: exportSummary,
   parse: parsePageRange,
   pages: (selection) =>
     selection.scope === "all"

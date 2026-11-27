@@ -20,11 +20,13 @@
  */
 
 import { type App, Modal, setIcon } from "obsidian";
-import { type ExportScope, formatPageRange } from "../export/page-range";
 import type {
+  ExportScope,
   PdfExportDialogJob,
   PdfExportOpenJob,
   PdfExportShareJob,
+  PdfExportSummary,
+  PdfExportSummaryInput,
   PdfSelection,
   RangeResult,
 } from "../sdk";
@@ -48,6 +50,8 @@ export interface ExportPdfHost {
   onClosed?: () => void;
   runDialog: (job: PdfExportDialogJob) => Promise<void>;
   progress: (done: number, total: number) => string;
+  format: (pages: readonly number[]) => string;
+  summary: (input: PdfExportSummaryInput) => PdfExportSummary;
   share: (job: PdfExportShareJob) => void;
   openResult: (job: PdfExportOpenJob) => void;
   pages: (selection: PdfSelection) => number[];
@@ -201,7 +205,7 @@ export class ExportPdfModal extends Modal {
     const setChosen = (pages: number[], fromField = false): void => {
       this.chosen = pages;
       rangeError = null;
-      if (!fromField) field.value = formatPageRange(pages);
+      if (!fromField) field.value = this.host.format(pages);
       sync(false);
     };
 
@@ -245,7 +249,7 @@ export class ExportPdfModal extends Modal {
       }
       bar.toggleClass("is-hidden", this.pageScope !== "custom");
       if (this.pageScope === "custom" && document.activeElement !== field) {
-        field.value = formatPageRange(this.chosen);
+        field.value = this.host.format(this.chosen);
       }
 
       if (this.pageScope === "current") {
@@ -260,30 +264,17 @@ export class ExportPdfModal extends Modal {
       }
 
       const pages = this.pages();
-      const n = pages.length;
-      summary.toggleClass("is-error", rangeError !== null);
-      if (rangeError !== null) {
-        summary.setText(rangeError);
-      } else if (n === 0) {
-        summary.setText("Tap the pages to export.");
-      } else {
-        // Say the order when it is not the notebook's own.
-        const reordered = pages.some((page, i) => i > 0 && page < pages[i - 1]);
-        const which =
-          this.pageScope !== "custom"
-            ? ""
-            : reordered
-              ? ` (${formatPageRange(pages)}, in that order)`
-              : ` (${formatPageRange(pages)})`;
-        summary.setText(
-          `${n === 1 ? "1 page" : `${n} pages`}${which}, saved as ` +
-            `“${this.host.fileNameFor(pages)}” ` +
-            (this.host.folder !== null
-              ? `in “${this.host.folder}”.`
-              : `next to this ${this.host.noun}.`),
-        );
-      }
-      go.disabled = n === 0 || rangeError !== null || this.busy;
+      const result = this.host.summary({
+        scope: this.pageScope,
+        pages,
+        rangeError,
+        fileName: pages.length > 0 && rangeError === null ? this.host.fileNameFor(pages) : "",
+        folder: this.host.folder,
+        noun: this.host.noun,
+      });
+      summary.toggleClass("is-error", result.error);
+      summary.setText(result.text);
+      go.disabled = !result.canExport || this.busy;
       this.keyboard.update();
     };
 

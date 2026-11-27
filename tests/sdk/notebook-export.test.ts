@@ -36,6 +36,7 @@ it("selects the composer for PDF backdrops and refuses work after disable", asyn
   expect(job.stream).not.toHaveBeenCalled();
   expect(handler.progress(1, 3)).toBe("Rendering page 2 of 3…");
   expect(handler.progress(3, 3)).toBe("Saving…");
+  expect(handler.format([2, 0, 1])).toBe("3, 1-2");
   const events: string[] = [];
   handler.open({
     current: true,
@@ -45,6 +46,17 @@ it("selects the composer for PDF backdrops and refuses work after disable", asyn
   expect(events).toEqual(["close", "open"]);
   host.closeView("view");
   expect(handler.progress(1, 3)).toBe("");
+  expect(handler.format([0])).toBe("");
+  expect(
+    handler.summary({
+      scope: "all",
+      pages: [0],
+      rangeError: null,
+      fileName: "Notes.pdf",
+      folder: null,
+      noun: "notebook",
+    }),
+  ).toEqual({ text: "Export is unavailable.", error: true, canExport: false });
   handler.open({
     current: true,
     close: () => events.push("close"),
@@ -61,6 +73,36 @@ it("selects the composer for PDF backdrops and refuses work after disable", asyn
   expect(job.compose).toHaveBeenCalledOnce();
   expect(dispose).toHaveBeenCalledOnce();
   await host.dispose();
+});
+
+it("describes the selected export pages, errors and output location", async () => {
+  const { exportSummary } = await import("../../src/plugins/notebook-export");
+  const input = {
+    scope: "custom" as const,
+    pages: [2, 0],
+    rangeError: null,
+    fileName: "Notes.pdf",
+    folder: "Exports",
+    noun: "notebook",
+  };
+  expect(exportSummary(input)).toEqual({
+    text: "2 pages (3, 1, in that order), saved as “Notes.pdf” in “Exports”.",
+    error: false,
+    canExport: true,
+  });
+  expect(exportSummary({ ...input, pages: [] })).toEqual({
+    text: "Tap the pages to export.",
+    error: false,
+    canExport: false,
+  });
+  expect(exportSummary({ ...input, rangeError: "Invalid range" })).toEqual({
+    text: "Invalid range",
+    error: true,
+    canExport: false,
+  });
+  expect(exportSummary({ ...input, scope: "all", pages: [0], folder: null }).text).toBe(
+    "1 page, saved as “Notes.pdf” next to this notebook.",
+  );
 });
 
 it("preserves page order, deselection and shift selection", async () => {

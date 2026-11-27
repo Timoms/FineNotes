@@ -518,6 +518,13 @@ in the Development UI. At `e0c4436`, the full suite passed 6,105 tests with
 94.11% functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
 notebook compatibility within the suite, diff checks and an isolated build passed.
 
+PDF page-range formatting is now a public SDK helper, and the export plugin
+chooses the selection summary, error display and export availability. The host
+retains output naming, dialog controls and rendering. Five focused suites passed
+36 tests; typecheck, changed-file lint, review lint and an isolated build
+passed. The updated summary has not been checked in the Development UI.
+Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -536,9 +543,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: move PDF selection summary and range formatting decisions through the
-view-scoped SDK, then audit remaining result/share workflows, preserving output
-parity and partial-file rollback. Then audit remaining archive/package conversion
+Next: audit remaining PDF result/share workflows, including cancellation and
+partial-file rollback, and migrate remaining decisions through view-scoped SDK
+contracts while preserving output parity. Then audit remaining archive/package conversion
 decisions and import formats for M8.5 acceptance. Exercise real import outputs in Development when its window
 is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit

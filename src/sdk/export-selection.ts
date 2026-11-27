@@ -8,6 +8,23 @@ export interface PdfSelection {
   readonly chosen: readonly number[];
 }
 
+/** Format zero-based page indices in their selected order. */
+export function formatExportRange(pages: readonly number[]): string {
+  const list = [...new Set(pages)];
+  const parts: string[] = [];
+  let i = 0;
+  while (i < list.length) {
+    const step = list[i + 1] === list[i] + 1 ? 1 : list[i + 1] === list[i] - 1 ? -1 : 0;
+    let j = i;
+    if (step !== 0) while (j + 1 < list.length && list[j + 1] === list[j] + step) j++;
+    const a = list[i] + 1;
+    const b = list[j] + 1;
+    parts.push(a === b ? String(a) : `${a}-${b}`);
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
 export function allExportPages(total: number): number[] {
   return Array.from({ length: Math.max(0, total) }, (_, index) => index);
 }

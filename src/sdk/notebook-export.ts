@@ -1,5 +1,20 @@
 import type { Disposable, ViewContext } from "./types";
-import type { PdfSelection, RangeResult } from "./export-selection";
+import type { ExportScope, PdfSelection, RangeResult } from "./export-selection";
+
+export interface PdfExportSummaryInput {
+  readonly scope: ExportScope;
+  readonly pages: readonly number[];
+  readonly rangeError: string | null;
+  readonly fileName: string;
+  readonly folder: string | null;
+  readonly noun: string;
+}
+
+export interface PdfExportSummary {
+  readonly text: string;
+  readonly error: boolean;
+  readonly canExport: boolean;
+}
 
 /** One export with host-owned pages, rendering and storage. */
 export interface PdfExportJob {
@@ -37,6 +52,8 @@ export interface PdfExportHandler {
   dialog(job: PdfExportDialogJob): Promise<void>;
   run(job: PdfExportJob): Promise<void>;
   progress(done: number, total: number): string;
+  format(pages: readonly number[]): string;
+  summary(input: PdfExportSummaryInput): PdfExportSummary;
   pages(selection: PdfSelection): number[];
   parse(input: string, total: number): RangeResult;
   toggle(selection: PdfSelection, index: number, anchor: number | null, extend: boolean): number[];

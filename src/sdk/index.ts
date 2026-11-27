@@ -18,7 +18,12 @@ export type * from "./audio";
 export type * from "./notebook-import";
 export type * from "./notebook-export";
 export type * from "./export-selection";
-export { allExportPages, toggleExportSelection, parsePageRange } from "./export-selection";
+export {
+  allExportPages,
+  toggleExportSelection,
+  parsePageRange,
+  formatExportRange,
+} from "./export-selection";
 export type * from "./audio-replay";
 export { writtenCount, fadedAt, writingAt } from "./audio-replay";
 export type * from "./ask";
