@@ -1,6 +1,12 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import {
+  PDFDocument,
+  type PDFRawStream,
+  StandardFonts,
+  decodePDFRawStream,
+  type PDFArray,
+} from "pdf-lib";
 import { blankPage, type Stroke } from "../../src/model/document";
 import { LIGHT_PAPER } from "../../src/canvas/backdrop";
 
@@ -154,7 +160,7 @@ describe("existing PDF export integration", () => {
       fontSize: 12,
       color: "#123456",
     };
-    await exportPagesToPdf(
+    const bytes = await exportPagesToPdf(
       [pdfPage()],
       {
         ...sources,
@@ -163,6 +169,13 @@ describe("existing PDF export integration", () => {
       },
       { title: "Marked vector" },
     );
+    const output = await PDFDocument.load(bytes);
+    const contents = output.getPage(0).node.Contents() as PDFArray;
+    const stream = output.context.lookup(contents.asArray()[0]) as PDFRawStream;
+    const operators = Buffer.from(decodePDFRawStream(stream).decode()).toString("latin1");
+    expect(operators.indexOf("/EmbeddedPdfPage")).toBeGreaterThanOrEqual(0);
+    expect(operators.indexOf("/Image")).toBeGreaterThan(operators.indexOf("/EmbeddedPdfPage"));
+    expect(operators.match(/\/Image[^\s]* Do/g)).toHaveLength(2);
     expect(vi.mocked(renderPageThumbnail).mock.calls.map((call) => call[5].decorations)).toEqual([
       { paperFurniture: [mark], aboveContent: [] },
       { paperFurniture: [], aboveContent: [mark] },

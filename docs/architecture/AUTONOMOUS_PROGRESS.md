@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M10 calculator SDK boundary
+## Current batch: M8.6 export output verification
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -843,6 +843,18 @@ module loading fails the check. The boundary suite passed 3 tests and changed-fi
 lint and diff checks passed. This strengthens verification only; SDK versioning,
 lifecycle audit and the remaining migrations are still open.
 
+A disposable headless-browser export used the actual PDF export renderer,
+`watermarkScene` and a generated vector PDF backdrop. PDFKit extracted the
+source text from the output, and its rasterized page was visually inspected:
+the red watermark appeared over the source page. The fixture supplied the
+plugin scene directly, so this does not verify plugin registration or the
+Obsidian dialog. The PDF, PNG, fixture source and isolated browser profiles
+remain in `/private/tmp/finenotes-pdf-render.vQqbBQhc`. A regression now checks
+that the resulting PDF content stream places both decoration images after the
+embedded source page; three focused suites passed 22 tests and changed-file lint
+and diff checks passed. Real Obsidian watermark/PDF-backdrop and share checks
+remain open.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -861,7 +873,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue the M8.4 audio orchestration audit, including
+Next: continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
 image clipboard behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
