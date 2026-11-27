@@ -102,6 +102,27 @@ describe("notebook import saving", () => {
     expect(trashFile).toHaveBeenNthCalledWith(2, first);
   });
 
+  it("rolls back staged attachments if a later attachment cannot be written", async () => {
+    const first = { path: "Notes/page-1.png" } as TFile;
+    state.saveAttachment.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("Disk full"));
+    const { subject, trashFile, create } = setup();
+    await expect(subject.save(result(2))).rejects.toThrow("Disk full");
+    expect(trashFile).toHaveBeenCalledExactlyOnceWith(first);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("reports both the write error and any staged-attachment cleanup error", async () => {
+    const first = { path: "Notes/page-1.png" } as TFile;
+    state.saveAttachment.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("Disk full"));
+    const { subject, trashFile, create } = setup();
+    trashFile.mockRejectedValueOnce(new Error("Trash unavailable"));
+    await expect(subject.save(result(2))).rejects.toThrow(
+      "Disk full Cleanup also failed (Trash unavailable).",
+    );
+    expect(trashFile).toHaveBeenCalledExactlyOnceWith(first);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("does not save a PDF when the dialog closes while the file is being read", async () => {
     state.pdfResult = result();
     const { modal, subject, create } = setup();

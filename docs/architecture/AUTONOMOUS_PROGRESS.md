@@ -471,12 +471,20 @@ functions, 95.57% lines). Typecheck, full lint, review lint, formatting,
 notebook compatibility within the suite, diff checks and an isolated build
 passed.
 
-System file picker results now use the plugin selection policy too. The host
+Commit `4bf7f79` moves system file picker selection to the plugin. The host
 still validates supported formats, opens the system picker within the gesture,
 silently filters unsupported choices and rejects late results after shutdown.
 Four focused suites passed 34 tests; typecheck, changed-file lint, review lint
 and an isolated build passed. This picker has not been rechecked in the
-Development UI. Re-run full gates after this batch.
+Development UI. At `4bf7f79`, the full suite passed 6,101 tests with 9 skipped;
+coverage thresholds passed (93.8% statements, 87.8% branches, 94.1% functions,
+95.57% lines). Typecheck, full lint, review lint, formatting, notebook
+compatibility within the suite, diff checks and an isolated build passed.
+
+Rollback regression tests now cover a later attachment write failure and an
+additional cleanup failure, including reporting both errors and refusing to
+create the notebook. Three focused suites passed 47 tests; typecheck,
+changed-file lint and diff checks passed. These are automated fake-vault tests.
 
 ## Pending acceptance
 
@@ -496,9 +504,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit import format parity and staged-write rollback; migrate any
-remaining picker decisions and workflow orchestration through scoped SDK jobs
-before M8.5 acceptance. Preserve picker gesture timing, cancellation,
+Next: audit all existing import formats and remaining picker workflow decisions
+for parity; migrate remaining orchestration through scoped SDK jobs before
+M8.5 acceptance. Exercise real import outputs in Development when its window
+is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep
