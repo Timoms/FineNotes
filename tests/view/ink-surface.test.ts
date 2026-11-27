@@ -16,6 +16,7 @@ import type { PointerDebugRecord } from "../../src/input/pointer-controller";
 import { type InkRun, type InkTracer, inkRuns, penOptions } from "../../src/ink/freehand";
 import { StrokeBuilder } from "../../src/ink/stroke-builder";
 import { History } from "../../src/model/history";
+import { makeTable } from "../../src/model/table";
 import { type InkDocument, type Page, type Stroke, blankPage } from "../../src/model/document";
 import { IdSequence, highestIdNumber, strokeIdsOf } from "../../src/view/id-sequence";
 import { PointerHud } from "../../src/view/pointer-hud";
@@ -30,6 +31,7 @@ import {
   moveSelection,
   selectionGesture,
   startSelection,
+  tapSelection,
 } from "../../src/plugins/selection";
 import type {
   EraserDabJob,
@@ -37,6 +39,7 @@ import type {
   SelectionGestureJob,
   SelectionFinishJob,
   SelectionMoveJob,
+  SelectionTapJob,
   ShapePresetJob,
 } from "../../src/sdk";
 
@@ -259,6 +262,101 @@ describe("plugin shape preset routing", () => {
 });
 
 describe("plugin selection gesture routing", () => {
+  it("keeps ink inside a tapped table selected with the table", () => {
+    const stroke = line("s1", 20, 80, 30);
+    const target = page("p1", [stroke]);
+    const table = makeTable({
+      id: "g1",
+      x: 10,
+      y: 10,
+      w: 100,
+      h: 80,
+      rows: 2,
+      cols: 2,
+      color: "#000000",
+      textColor: "#000000",
+      header: false,
+    });
+    target.tables = [table];
+    const select = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionTap: tapSelection },
+      doc: documentOf(target),
+      toolState: { tool: "select" },
+      baseScale: 1,
+      userZoom: 1,
+      pageAt: () => target,
+      clearSelection: () => {},
+      deselectImage: () => {},
+      tapParkedText: () => false,
+      tapWithHeldText: () => false,
+      strokeAt: () => null,
+      tableAt: () => ({ table }),
+      tableFrameOf: () => ({ x: 10, y: 10, w: 100, h: 80 }),
+      strokeIndex: { within: () => new Set(["s1"]) },
+      select,
+    });
+    run(surface, "tapSelect", { index: 0 }, { x: 50, y: 30 }, 4);
+    expect(select).toHaveBeenCalledExactlyOnceWith("p1", {
+      strokes: [stroke],
+      images: [],
+      textBoxes: [],
+      tables: [table],
+    });
+  });
+
+  it("selects ink before lower objects through the host hit tests", () => {
+    const stroke = line("s1", 10, 90, 10);
+    const target = page("p1", [stroke]);
+    const select = vi.fn();
+    const surface = surfaceWith({
+      callbacks: { selectionTap: tapSelection },
+      doc: documentOf(target),
+      toolState: { tool: "select" },
+      baseScale: 1,
+      userZoom: 1,
+      pageAt: () => target,
+      clearSelection: () => {},
+      deselectImage: () => {},
+      tapParkedText: () => false,
+      tapWithHeldText: () => false,
+      strokeAt: () => stroke,
+      select,
+    });
+    run(surface, "tapSelect", { index: 0 }, { x: 50, y: 10 }, 4);
+    expect(select).toHaveBeenCalledExactlyOnceWith("p1", {
+      strokes: [stroke],
+      images: [],
+      textBoxes: [],
+    });
+  });
+
+  it("expires retained tap operations after the handler returns", () => {
+    let retained!: SelectionTapJob;
+    const target = page("p1", []);
+    const select = vi.fn();
+    const surface = surfaceWith({
+      callbacks: {
+        selectionTap: (job: SelectionTapJob) => {
+          retained = job;
+          job.prepare();
+        },
+      },
+      doc: documentOf(target),
+      toolState: { tool: "select" },
+      baseScale: 1,
+      userZoom: 1,
+      pageAt: () => target,
+      clearSelection: () => {},
+      deselectImage: () => {},
+      select,
+    });
+    run(surface, "tapSelect", { index: 0 }, { x: 1, y: 2 }, 4);
+    expect(retained.current).toBe(false);
+    expect(retained.stroke()).toBe(false);
+    expect(select).not.toHaveBeenCalled();
+  });
+
   it("expires retained lasso move operations", () => {
     let retained!: SelectionMoveJob;
     const lasso = {

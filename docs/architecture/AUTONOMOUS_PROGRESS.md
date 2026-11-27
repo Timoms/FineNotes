@@ -646,7 +646,7 @@ coverage thresholds passed (93.77% statements, 87.79% branches, 94.05%
 functions, 95.55% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
-The selection plugin now sequences lasso movement: press cancellation,
+Commit `bae136a` moves lasso movement sequencing into the selection plugin: press cancellation,
 freehand points, current point updates, line-space previews, Smart Clip
 previews and ordinary lasso previews. The host retains calibrated points and
 rendering, validates each operation and expires the job after the event. Eight
@@ -657,6 +657,14 @@ reconstructed direct baseline. It includes job allocation and point updates
 but excludes real pointer delivery, other modes and rendering; it is not a
 device latency result. Physical pointer and Development UI acceptance remain
 open. Re-run full gates after this batch.
+
+The selection plugin now chooses tap hit order: parked/held text, text boxes,
+ink, graphs, tables and images. The host keeps hit tests and document objects,
+limits the job to the current document and expires retained operations. Nine
+focused suites passed 320 tests, including held text, ink priority, table ink
+and stale actions; typecheck, changed-file lint, review lint and an isolated
+build passed. Physical pointer and Development UI acceptance remain open.
+Re-run full gates after this batch.
 
 ## Pending acceptance
 
@@ -676,8 +684,8 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate remaining selection-editing decisions through scoped SDK
-services, then continue shape recognition and ruler workflows. Preserve all
+Next: migrate remaining selection hit/filter and editing decisions through
+scoped SDK services, then continue shape recognition and ruler workflows. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;
 measure pointer performance when a suitable device is available.

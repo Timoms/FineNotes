@@ -10,6 +10,7 @@ import type {
   SelectionStartContext,
   SelectionStartDecision,
   SelectionMoveJob,
+  SelectionTapJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -689,6 +690,7 @@ export interface InkSurfaceCallbacks {
   selectionFinish: (job: SelectionFinishJob) => void;
   selectionStart: (context: SelectionStartContext) => SelectionStartDecision | null;
   selectionMove: (job: SelectionMoveJob) => void;
+  selectionTap: (job: SelectionTapJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -8189,70 +8191,129 @@ export class InkSurface {
    * screen px.
    */
   private tapSelect(box: PageBox, p: Pt, tolerancePx: number): void {
+    const document = this.doc;
     const tappedPage = this.pageAt(box.index);
-    if (tappedPage && this.tapParkedText(tappedPage, p)) return;
-    if (tappedPage && this.tapWithHeldText(tappedPage, p)) return;
-    this.clearSelection();
-    this.deselectImage();
-    const page = this.pageAt(box.index);
-    if (!page) return;
-    const tolerance = tolerancePx / this.unitScale;
-    const filter = lassoFilterFor(this.toolState);
-    if (filter.textBoxes) {
-      const frames = page.textBoxes.map((textBox) => ({
-        textBox,
-        ...this.textBoxFrameOf(page.id, textBox),
-      }));
-      const hit = topImageAt(frames, p, tolerance);
-      const view = hit ? this.textBoxInputs.get(`${page.id}:${hit.textBox.id}`) : undefined;
-      if (hit && view && !this.callbacks.isLocked?.()) {
-        // GoodNotes: the lasso edits text. A tap selects the box with its
-        // text options beside it; a second tap types, the lasso in hand.
-        this.holdTextBox(view, null, true);
-        return;
-      }
-      if (hit) {
-        this.select(page.id, { strokes: [], images: [], textBoxes: [hit.textBox] });
-        return;
-      }
-    }
-    const stroke = this.strokeAt(page, p, tolerance, filter);
-    if (stroke) {
-      this.select(page.id, { strokes: [stroke], images: [], textBoxes: [] });
-      return;
-    }
-    // A graph lies under the ink and over the tables; it is picked up on its own.
-    const graph = filter.graphs ? graphAt(page, p) : null;
-    if (graph) {
-      this.select(page.id, { strokes: [], images: [], textBoxes: [], graphs: [graph] });
-      return;
-    }
-    // A table lies under the ink and over the pictures. It is picked up with
-    // the handwriting in its cells, which stays ink of its own but goes
-    // where the table goes.
-    const table = filter.tables ? this.tableAt(page, p)?.table : undefined;
-    if (table) {
-      const f = this.tableFrameOf(table);
-      const frame: Bounds = { minX: f.x, minY: f.y, maxX: f.x + f.w, maxY: f.y + f.h };
-      const near = this.strokeIndex.within(page.id, frame);
-      const inked = page.strokes.filter((stroke) => {
-        const b = near.has(stroke.id) ? strokeBounds(stroke) : null;
-        return (
-          b !== null &&
-          lassoTakesStroke(stroke, filter) &&
-          b.minX >= frame.minX &&
-          b.minY >= frame.minY &&
-          b.maxX <= frame.maxX &&
-          b.maxY <= frame.maxY
-        );
+    let page: Page | null = null;
+    let filter: ReturnType<typeof lassoFilterFor> | null = null;
+    let tolerance = 0;
+    let active = true;
+    let selected = false;
+    let prepared = false;
+    let checkedParked = false;
+    let checkedHeld = false;
+    const current = (): boolean => active && !selected && this.doc === document;
+    const select = (action: () => boolean): boolean => {
+      if (!current()) return false;
+      const found = action();
+      if (found) selected = true;
+      return found;
+    };
+    try {
+      this.callbacks.selectionTap({
+        get current() {
+          return current();
+        },
+        parkedText: () => {
+          if (checkedParked || prepared || !tappedPage) return false;
+          checkedParked = true;
+          return select(() => this.tapParkedText(tappedPage, p));
+        },
+        heldText: () => {
+          if (checkedHeld || prepared || !tappedPage) return false;
+          checkedHeld = true;
+          return select(() => this.tapWithHeldText(tappedPage, p));
+        },
+        prepare: () => {
+          if (!current() || prepared) return false;
+          prepared = true;
+          this.clearSelection();
+          this.deselectImage();
+          page = this.pageAt(box.index);
+          if (!page) return false;
+          tolerance = tolerancePx / this.unitScale;
+          filter = lassoFilterFor(this.toolState);
+          return current();
+        },
+        text: () => {
+          const target = page;
+          if (!prepared || !target || !filter?.textBoxes) return false;
+          return select(() => {
+            const frames = target.textBoxes.map((textBox) => ({
+              textBox,
+              ...this.textBoxFrameOf(target.id, textBox),
+            }));
+            const hit = topImageAt(frames, p, tolerance);
+            const view = hit ? this.textBoxInputs.get(`${target.id}:${hit.textBox.id}`) : undefined;
+            if (hit && view && !this.callbacks.isLocked?.()) {
+              this.holdTextBox(view, null, true);
+              return true;
+            }
+            if (!hit) return false;
+            this.select(target.id, { strokes: [], images: [], textBoxes: [hit.textBox] });
+            return true;
+          });
+        },
+        stroke: () => {
+          const target = page;
+          const options = filter;
+          if (!prepared || !target || !options) return false;
+          return select(() => {
+            const stroke = this.strokeAt(target, p, tolerance, options);
+            if (!stroke) return false;
+            this.select(target.id, { strokes: [stroke], images: [], textBoxes: [] });
+            return true;
+          });
+        },
+        graph: () => {
+          const target = page;
+          if (!prepared || !target || !filter?.graphs) return false;
+          return select(() => {
+            const graph = graphAt(target, p);
+            if (!graph) return false;
+            this.select(target.id, { strokes: [], images: [], textBoxes: [], graphs: [graph] });
+            return true;
+          });
+        },
+        table: () => {
+          const target = page;
+          const options = filter;
+          if (!prepared || !target || !options?.tables) return false;
+          return select(() => {
+            const table = this.tableAt(target, p)?.table;
+            if (!table) return false;
+            const f = this.tableFrameOf(table);
+            const frame: Bounds = { minX: f.x, minY: f.y, maxX: f.x + f.w, maxY: f.y + f.h };
+            const near = this.strokeIndex.within(target.id, frame);
+            const inked = target.strokes.filter((stroke) => {
+              const b = near.has(stroke.id) ? strokeBounds(stroke) : null;
+              return (
+                b !== null &&
+                lassoTakesStroke(stroke, options) &&
+                b.minX >= frame.minX &&
+                b.minY >= frame.minY &&
+                b.maxX <= frame.maxX &&
+                b.maxY <= frame.maxY
+              );
+            });
+            this.select(target.id, { strokes: inked, images: [], textBoxes: [], tables: [table] });
+            return true;
+          });
+        },
+        image: () => {
+          const target = page;
+          if (!prepared || !target || !filter?.images) return false;
+          return select(() => {
+            const unlocked = target.images.filter((candidate) => candidate.locked !== true);
+            const image = topImageAt(unlocked, p, tolerance);
+            if (!image) return false;
+            this.setImageSelection(target.id, image);
+            return true;
+          });
+        },
       });
-      this.select(page.id, { strokes: inked, images: [], textBoxes: [], tables: [table] });
-      return;
+    } finally {
+      active = false;
     }
-    // A locked picture is passed over, as if it were part of the paper.
-    const unlocked = page.images.filter((candidate) => candidate.locked !== true);
-    const image = filter.images ? topImageAt(unlocked, p, tolerance) : null;
-    if (image) this.setImageSelection(page.id, image);
   }
 
   // --- Picking a colour from the page --------------------------------------------

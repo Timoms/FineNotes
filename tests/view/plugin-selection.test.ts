@@ -15,6 +15,7 @@ describe("SDK selection adapter", () => {
       finish: () => {},
       start: () => null,
       move: () => {},
+      tap: () => {},
     });
     registration.dispose();
     registration.dispose();

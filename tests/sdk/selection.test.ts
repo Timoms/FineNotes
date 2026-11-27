@@ -11,6 +11,7 @@ import {
   moveSelection,
   selectionPlugin,
   startSelection,
+  tapSelection,
 } from "../../src/plugins/selection";
 import type {
   Control,
@@ -21,10 +22,48 @@ import type {
   SelectionStartContext,
   SelectionStartDecision,
   SelectionMoveJob,
+  SelectionTapJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it.each(["parkedText", "heldText", "text", "stroke", "graph", "table", "image"] as const)(
+  "tries tap targets in order and stops at %s",
+  (target) => {
+    const calls: string[] = [];
+    const attempt = (name: string) => () => {
+      calls.push(name);
+      return name === target;
+    };
+    const job: SelectionTapJob = {
+      current: true,
+      parkedText: attempt("parkedText"),
+      heldText: attempt("heldText"),
+      prepare: () => {
+        calls.push("prepare");
+        return true;
+      },
+      text: attempt("text"),
+      stroke: attempt("stroke"),
+      graph: attempt("graph"),
+      table: attempt("table"),
+      image: attempt("image"),
+    };
+    tapSelection(job);
+    const order = [
+      "parkedText",
+      "heldText",
+      "prepare",
+      "text",
+      "stroke",
+      "graph",
+      "table",
+      "image",
+    ];
+    expect(calls).toEqual(order.slice(0, order.indexOf(target) + 1));
+  },
+);
 
 it.each([
   [{ mode: "freehand", moved: true }, ["stop", "points", "update", "lasso"]],
@@ -126,6 +165,7 @@ describe("production selection plugin", () => {
     let finishHandler!: (job: SelectionFinishJob) => void;
     let startHandler!: (context: SelectionStartContext) => SelectionStartDecision | null;
     let moveHandler!: (job: SelectionMoveJob) => void;
+    let tapHandler!: (job: SelectionTapJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -143,6 +183,7 @@ describe("production selection plugin", () => {
             finishHandler = handler.finish;
             startHandler = handler.start;
             moveHandler = handler.move;
+            tapHandler = handler.tap;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -182,6 +223,21 @@ describe("production selection plugin", () => {
     const oldFinish = finishHandler;
     const oldStart = startHandler;
     const oldMove = moveHandler;
+    const oldTap = tapHandler;
+    const parkedText = vi.fn(() => true);
+    const tapJob: SelectionTapJob = {
+      current: true,
+      parkedText,
+      heldText: vi.fn(() => false),
+      prepare: vi.fn(() => true),
+      text: vi.fn(() => false),
+      stroke: vi.fn(() => false),
+      graph: vi.fn(() => false),
+      table: vi.fn(() => false),
+      image: vi.fn(() => false),
+    };
+    oldTap(tapJob);
+    expect(parkedText).toHaveBeenCalledOnce();
     const updatePoint = vi.fn();
     const moveJob: SelectionMoveJob = {
       current: true,
@@ -249,6 +305,10 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    oldTap(tapJob);
+    expect(parkedText).toHaveBeenCalledOnce();
+    tapHandler(tapJob);
+    expect(parkedText).toHaveBeenCalledTimes(2);
     oldMove(moveJob);
     expect(updatePoint).toHaveBeenCalledOnce();
     moveHandler(moveJob);
@@ -266,6 +326,8 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    tapHandler(tapJob);
+    expect(parkedText).toHaveBeenCalledTimes(2);
     moveHandler(moveJob);
     expect(updatePoint).toHaveBeenCalledTimes(2);
     expect(startHandler(startContext)).toBeNull();

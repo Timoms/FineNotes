@@ -6,6 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActiveTool } from "../../src/view/toolbar";
+import { tapSelection } from "../../src/plugins/selection";
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkSurface, Toolbar, PEN_TYPES } = await (async () => {
   const surface = await import("../../src/view/ink-surface");
@@ -222,6 +223,7 @@ describe("a finger tap on a text box", () => {
     s.pageAt = () => page;
     Object.defineProperty(s, "unitScale", { value: 1 });
     s.toolState = { tool: "select", lassoFilter: undefined };
+    (s.callbacks as Fake).selectionTap = tapSelection;
     s.select = vi.fn();
     run(s, "tapSelect", { index: 0 }, { x: 150, y: 120 }, 4);
     expect(s.heldText).toBe(view);

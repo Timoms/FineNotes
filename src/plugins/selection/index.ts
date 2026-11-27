@@ -6,6 +6,7 @@ import type {
   SelectionMoveJob,
   SelectionStartContext,
   SelectionStartDecision,
+  SelectionTapJob,
 } from "../../sdk";
 
 const MODES: readonly SelectionMode[] = ["rect", "freehand", "lines", "single"];
@@ -50,6 +51,14 @@ export function moveSelection(job: SelectionMoveJob): void {
   else job.previewLasso();
 }
 
+export function tapSelection(job: SelectionTapJob): void {
+  if (!job.current || job.parkedText() || !job.current || job.heldText()) return;
+  if (!job.current || !job.prepare()) return;
+  if (!job.current || job.text() || !job.current || job.stroke()) return;
+  if (!job.current || job.graph() || !job.current || job.table()) return;
+  if (job.current) job.image();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -71,6 +80,7 @@ export function selectionPlugin(): PluginDefinition {
             finish: finishSelection,
             start: startSelection,
             move: moveSelection,
+            tap: tapSelection,
           });
         });
         context.service("ui").toolbar({

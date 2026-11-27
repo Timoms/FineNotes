@@ -1039,11 +1039,25 @@ export interface SelectionMoveJob {
   previewLasso(): void;
 }
 
+/** A tap can test host-owned targets without exposing their content. */
+export interface SelectionTapJob {
+  readonly current: boolean;
+  parkedText(): boolean;
+  heldText(): boolean;
+  prepare(): boolean;
+  text(): boolean;
+  stroke(): boolean;
+  graph(): boolean;
+  table(): boolean;
+  image(): boolean;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
   start(context: SelectionStartContext): SelectionStartDecision | null;
   move(job: SelectionMoveJob): void;
+  tap(job: SelectionTapJob): void;
 }
 
 export interface SelectionService {
