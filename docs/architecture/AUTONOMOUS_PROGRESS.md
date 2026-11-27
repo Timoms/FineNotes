@@ -167,6 +167,17 @@ Typecheck, full lint, review lint, formatting, diff checks and an isolated
 production build also passed at `e7ff946`. Re-run milestone gates after the
 cleanup before claiming a final M8.4 gate.
 
+At `3b4eee0`, the full suite passed 6,043 tests with 9 skipped; coverage
+thresholds passed (93.86% statements, 87.89% branches, 94.23% functions,
+95.58% lines). Typecheck, lint, review lint, formatting and an isolated
+production build passed. Notebook compatibility is included in the suite.
+M8.4 remains open for a final orchestration and real-device parity audit.
+
+M8.5 audit: closing the import dialog while a PDF file is being read now
+prevents conversion and saving. Closing during conversion also prevents a new
+save; a save already started is allowed to finish. Three focused import suites
+passed 27 tests and changed-file lint passed. The plugin migration remains open.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -185,10 +196,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: audit remaining M8.4 recording, playback and transcription behavior for
-parity and lifecycle gaps, address any gaps, then run the full milestone quality
-gates before proceeding to M8.5 import. Keep media engines and storage in the
-host, and preserve original-document guards and in-flight result handling.
+Next: implement M8.5 import as a built-in plugin using a public SDK contract.
+Start with `src/view/import-notebook-modal.ts` run sequencing and its entry
+points in `src/main.ts`; preserve PDF and format sniffing, progressive writes,
+rollback and cancellation, with host-owned parsers and vault operations.
+Continue the M8.4 orchestration audit, keeping media engines and storage in
+the host and preserving original-document guards and in-flight results.
 Preserve recording and playback lifecycles, saved audio and transcript behavior,
 permissions, cancellation and synchronization. Do not start a microphone
 recording. Deploy a fresh verified build to Development before further desktop

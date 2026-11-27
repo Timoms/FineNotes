@@ -82,6 +82,20 @@ describe("notebook import saving", () => {
     expect(trashFile).toHaveBeenNthCalledWith(2, first);
   });
 
+  it("does not save a PDF when the dialog closes while the file is being read", async () => {
+    state.pdfResult = result();
+    const { modal, subject, create } = setup();
+    let finishRead!: (bytes: ArrayBuffer) => void;
+    const reading = new Promise<ArrayBuffer>((resolve) => {
+      finishRead = resolve;
+    });
+    const task = subject.run([{ name: "Lecture.pdf", read: () => reading }]);
+    modal.onClose();
+    finishRead(new Uint8Array([1]).buffer);
+    await task;
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("reports a PDF write failure as a save failure", async () => {
     state.pdfResult = result();
     const { modal, subject } = setup();

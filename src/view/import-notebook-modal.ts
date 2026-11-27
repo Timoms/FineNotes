@@ -317,11 +317,13 @@ export class ImportNotebookModal extends Modal {
         let one: ImportBatch;
         try {
           const bytes = new Uint8Array(await picked.read());
+          if (this.closed) break;
           if (isPdf(bytes)) {
             // A PDF needs pdf.js to read its pages and ink, so it is read here.
             const converted = await importPdf(bytes, picked.name);
             one = { results: [], failures: [...converted.failures] };
             for (const result of converted.results) {
+              if (this.closed) break;
               try {
                 written.push({ result, file: await this.save(result) });
                 one.results.push(result);
