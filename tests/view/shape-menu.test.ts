@@ -2,8 +2,24 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { Toolbar } = await import("../../src/view/toolbar");
+const { InkView } = await import("../../src/view/ink-view");
 
 describe("SDK shape state adapter", () => {
+  it("discards an unfinished shape preview when its plugin stops", () => {
+    const cancelPluginShape = vi.fn();
+    const view = Object.assign(Object.create(InkView.prototype), {
+      shapePreset: null,
+      surface: { cancelPluginShape },
+    });
+    const registration = view.registerShapePreset(
+      () => true,
+      () => {},
+    );
+    registration.dispose();
+    registration.dispose();
+    expect(cancelPluginShape).toHaveBeenCalledOnce();
+  });
+
   it("keeps shape and table preferences in the existing toolbar state", () => {
     const state = {
       tool: "shape",

@@ -2,10 +2,23 @@ import { isShapeMode } from "../ink/shape-geometry";
 import { isTableSize } from "../ink/table-geometry";
 import { parseHexColor } from "../model/colors";
 import { PluginHostError } from "../sdk/errors";
-import type { ShapeChange, ShapeService, ShapeSnapshot, ViewContext, ViewHandle } from "../sdk";
+import type {
+  Disposable,
+  ShapeChange,
+  ShapePresetJob,
+  ShapeService,
+  ShapeSnapshot,
+  ViewContext,
+  ViewHandle,
+} from "../sdk";
 import type { PluginSession } from "./host";
 
 export interface ShapePorts {
+  registerPreset(
+    view: ViewHandle,
+    current: () => boolean,
+    run: (job: ShapePresetJob) => void,
+  ): Disposable;
   read(view: ViewHandle): ShapeSnapshot | null;
   change(view: ViewHandle, change: ShapeChange): void;
   pickColor(view: ViewHandle, done: (color: string | null) => void): void;
@@ -96,6 +109,20 @@ export function shapeProvider(ports: ShapePorts): (session: PluginSession) => Sh
       ports.change(view.id, next);
     };
     return {
+      registerPreset: (view, run) => {
+        if (!session.isCurrent(view))
+          throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+        const guarded = session.guard(run);
+        return view.resources.add(
+          ports.registerPreset(
+            view.id,
+            () => session.isCurrent(view),
+            (job) => {
+              if (session.isCurrent(view)) guarded(job);
+            },
+          ),
+        );
+      },
       read,
       change,
       pickColorFromPage: (view) => {

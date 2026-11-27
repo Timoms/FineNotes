@@ -1143,7 +1143,19 @@ export type ShapeChange =
   | { kind: "style"; value: ShapeStyle }
   | { kind: "table-size"; value: GridSize }
   | { kind: "table-header"; value: boolean };
+
+/** A preset shape pointer phase, with host-owned geometry and history. */
+export interface ShapePresetJob {
+  readonly current: boolean;
+  readonly phase: "down" | "move" | "up" | "cancel";
+  readonly mode: ShapeMode;
+  start(): void;
+  move(): void;
+  finish(): void;
+}
+
 export interface ShapeService {
+  registerPreset(view: ViewContext, run: (job: ShapePresetJob) => void): Disposable;
   read(view: ViewContext): ShapeSnapshot;
   change(view: ViewContext, change: ShapeChange): void;
   pickColorFromPage(view: ViewContext): void;

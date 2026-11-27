@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M9 eraser routing
+## Current batch: M9 shape preset gestures
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -594,6 +594,15 @@ statements, 87.78% branches, 94.07% functions, 95.56% lines). Typecheck, full
 lint, review lint, formatting, notebook compatibility within the suite, diff
 checks and an isolated build passed.
 
+Shape-preset and table pointer phases now run through a view-scoped plugin
+job; the host retains coordinates, geometry, preview, document mutation and
+history. Normal pointer cancellation still finishes the preset; plugin shutdown
+discards an uncommitted preview. Retained operations expire after each event.
+Seven focused suites passed 239 tests, including real rectangle and table
+creation, undo, redo and cancellation; typecheck, changed-file lint, review
+lint and an isolated build passed. Shape pointer performance, physical devices
+and Development UI behavior remain unverified. Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -612,10 +621,10 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify eraser plugin gesture parity, performance and lifecycle further,
-then migrate remaining eraser and drawing policies through the SDK without
-changing input calibration, linked-stroke behavior or history. Retain shutdown
-cancellation of uncommitted previews.
+Next: continue M9 by migrating remaining shape gesture and recognition policies
+and then ruler and selection workflows through the SDK. Preserve calibrated
+input, table and preset behavior, document history and shutdown cancellation;
+measure pointer performance when a suitable device is available.
 Audit remaining archive/package conversion decisions and import formats for
 parity, including cancellation and staged-write rollback. Continue PDF
 result/share migration through view-scoped SDK contracts while preserving output

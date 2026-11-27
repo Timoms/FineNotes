@@ -46,6 +46,7 @@ import type {
   PenGestureContext,
   EraserDabJob,
   EraserGestureJob,
+  ShapePresetJob,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -656,6 +657,10 @@ export class InkView extends TextFileView {
     current: () => boolean;
     run: (job: EraserGestureJob) => void;
   } | null = null;
+  private shapePreset: {
+    current: () => boolean;
+    run: (job: ShapePresetJob) => void;
+  } | null = null;
   private pdfImporter: {
     current: () => boolean;
     handler: PdfImportHandler;
@@ -1086,6 +1091,18 @@ export class InkView extends TextFileView {
         if (this.eraserGesture !== binding) return;
         this.eraserGesture = null;
         this.surface?.cancelPluginEraser();
+      },
+    };
+  }
+
+  registerShapePreset(current: () => boolean, run: (job: ShapePresetJob) => void): Disposable {
+    const binding = { current, run };
+    this.shapePreset = binding;
+    return {
+      dispose: () => {
+        if (this.shapePreset !== binding) return;
+        this.shapePreset = null;
+        this.surface?.cancelPluginShape();
       },
     };
   }
@@ -4306,6 +4323,10 @@ export class InkView extends TextFileView {
         },
         eraserGesture: (job) => {
           const binding = this.eraserGesture;
+          if (binding?.current()) binding.run(job);
+        },
+        shapePreset: (job) => {
+          const binding = this.shapePreset;
           if (binding?.current()) binding.run(job);
         },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),

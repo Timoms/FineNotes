@@ -24,7 +24,8 @@ import { SizeWait } from "../../src/view/surface-size";
 import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-model";
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
-import type { EraserDabJob, EraserGestureJob } from "../../src/sdk";
+import { shapePresetGesture } from "../../src/plugins/shape";
+import type { EraserDabJob, EraserGestureJob, ShapePresetJob } from "../../src/sdk";
 
 vi.mock("obsidian", () => ({
   Notice: class {},
@@ -120,6 +121,127 @@ describe("plugin eraser routing", () => {
     expect(retained.current).toBe(false);
     expect(retained.sweep(expected)).toBe(false);
     expect(sweep).toHaveBeenCalledOnce();
+  });
+});
+
+describe("plugin shape preset routing", () => {
+  it.each(["inkUp", "inkCancel"])(
+    "commits a real rectangle on %s and preserves undo and redo",
+    (finish) => {
+      const w = ink(twoPages());
+      const box = boxOf(w.doc, 0);
+      Object.assign(w.surface, {
+        callbacks: { ...(w.surface.callbacks as object), shapePreset: shapePresetGesture },
+        toolState: { tool: "shape", shapeMode: "rect" },
+        shapeDrag: null,
+        textMark: null,
+        activePage: box,
+        showShapeDraft: () => {},
+        atFitZoom: () => 1,
+        strokeColor: () => "#000000",
+        strokeSize: () => 2,
+        styleShape: (stroke: Stroke) => stroke,
+      });
+      run(w.surface, "inkDown", box, { x: 10, y: 10 }, {});
+      run(w.surface, "inkMove", box, [{ x: 50, y: 40 }]);
+      run(w.surface, finish, box, {});
+      expect(w.doc.pages[0].strokes).toHaveLength(4);
+      expect(w.doc.pages[0].strokes.at(-1)?.shape).toBe("rect");
+      w.undo();
+      expect(w.doc.pages[0].strokes).toHaveLength(3);
+      w.history.redo(w.doc);
+      expect(w.doc.pages[0].strokes.at(-1)?.shape).toBe("rect");
+    },
+  );
+
+  it("commits a table preset through the plugin and preserves undo", () => {
+    const w = ink(twoPages());
+    const box = boxOf(w.doc, 0);
+    Object.assign(w.surface, {
+      callbacks: { ...(w.surface.callbacks as object), shapePreset: shapePresetGesture },
+      toolState: {
+        tool: "shape",
+        shapeMode: "table",
+        tableSize: { rows: 2, cols: 3 },
+        tableHeader: true,
+      },
+      shapeDrag: null,
+      textMark: null,
+      activePage: box,
+      showShapeDraft: () => {},
+      atFitZoom: () => 1,
+      tableStyle: () => ({ color: "#000000" }),
+    });
+    run(w.surface, "inkDown", box, { x: 10, y: 10 }, {});
+    run(w.surface, "inkMove", box, [{ x: 200, y: 150 }]);
+    run(w.surface, "inkUp", box, {});
+    expect(w.doc.pages[0].tables).toHaveLength(1);
+    const table = w.doc.pages[0].tables?.[0];
+    expect(table?.rows).toHaveLength(2);
+    expect(table?.cols).toHaveLength(3);
+    expect(table?.header).toBe(true);
+    w.undo();
+    expect(w.doc.pages[0].tables ?? []).toHaveLength(0);
+  });
+
+  it.each(["up", "cancel"] as const)(
+    "routes a preset drag and %s through the plugin",
+    (finishPhase) => {
+      const finish = vi.fn();
+      const show = vi.fn();
+      const surface = surfaceWith({
+        callbacks: { shapePreset: shapePresetGesture },
+        toolState: { tool: "shape", shapeMode: "rect" },
+        shapeDrag: null,
+        textMark: null,
+        showShapeDraft: show,
+        atFitZoom: () => 2,
+        finishShapeDrag: finish,
+      });
+      const box = { index: 0, x: 0, y: 0, width: 100, height: 100 };
+      run(surface, "inkDown", box, { x: 10, y: 10 }, {});
+      expect(surface.shapeDrag).toMatchObject({ preset: "rect", origin: { x: 10, y: 10 } });
+      run(surface, "inkMove", box, [{ x: 30, y: 40 }]);
+      expect(surface.shapeDrag).toMatchObject({ to: { x: 30, y: 40 }, moved: true });
+      expect(show).toHaveBeenCalledTimes(2);
+      run(surface, finishPhase === "up" ? "inkUp" : "inkCancel", box, {});
+      expect(finish).toHaveBeenCalledExactlyOnceWith(box);
+    },
+  );
+
+  it("sequences preset phases and expires retained operations", () => {
+    const calls: string[] = [];
+    let retained!: ShapePresetJob;
+    const surface = surfaceWith({
+      callbacks: {
+        shapePreset: (job: ShapePresetJob) => {
+          retained = job;
+          shapePresetGesture(job);
+        },
+      },
+    });
+    for (const phase of ["down", "move", "up", "cancel"] as const) {
+      run(surface, "routeShapePreset", phase, "rect", () => calls.push(phase));
+    }
+    expect(calls).toEqual(["down", "move", "up", "cancel"]);
+    expect(retained.current).toBe(false);
+    retained.finish();
+    expect(calls).toHaveLength(4);
+  });
+
+  it("discards an unfinished preset when the shape plugin stops", () => {
+    const clearWet = vi.fn();
+    const surface = surfaceWith({
+      shapeDrag: { preset: "rect" },
+      activePage: {},
+      toolState: { tool: "shape" },
+      pressTool: null,
+      renderer: { clearWet },
+    });
+    run(surface, "cancelPluginShape");
+    expect(surface.shapeDrag).toBeNull();
+    expect(surface.activePage).toBeNull();
+    expect(clearWet).toHaveBeenCalledOnce();
   });
 });
 

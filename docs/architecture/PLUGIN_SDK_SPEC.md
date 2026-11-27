@@ -1011,6 +1011,9 @@ microphone request; the host owns and flushes the recorder. Stop and discard
 are sequenced by the plugin, with a host fallback that saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
+The draft `shape` capability binds preset pointer-event jobs to a view; the
+plugin sequences them while the host owns geometry, preview and undo.
+
 The draft `eraser` capability binds a view-scoped dab handler: the plugin
 chooses standard, whole-stroke or ruled routing and sequences pointer-event
 phases while the host owns calibrated input, swept hit testing, previews and

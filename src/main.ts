@@ -969,6 +969,8 @@ export default class GoodObsidianPlugin extends Plugin {
           },
         }),
         shape: shapeProvider({
+          registerPreset: (view, current, run) =>
+            requireView(view).registerShapePreset(current, run),
           read: (view) => this.pluginViews.get(view)?.readPluginShape() ?? null,
           change: (view, change) => {
             const notebook = this.pluginViews.get(view);

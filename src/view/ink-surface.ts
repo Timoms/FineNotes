@@ -4,6 +4,7 @@ import type {
   EraserDabJob,
   EraserGestureJob,
   EraserMode,
+  ShapePresetJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -678,6 +679,7 @@ export interface InkSurfaceCallbacks {
   /** The eraser plugin routes each dab while the host keeps calibrated geometry. */
   eraserDab: (job: EraserDabJob) => boolean;
   eraserGesture: (job: EraserGestureJob) => void;
+  shapePreset: (job: ShapePresetJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -5878,11 +5880,12 @@ export class InkSurface {
   };
 
   private inkDown(box: PageBox, at: Pt, sample: PointerSample): void {
-    const mode = this.toolState.tool === "shape" ? shapeModeFor(this.toolState) : "auto";
-    if (mode !== "auto") {
-      // A preset is dragged out as its bounding box, as in GoodNotes.
-      this.shapeDrag = { preset: mode, origin: at, to: at, moved: false };
-      this.showShapeDraft(box);
+    if (this.toolState.tool === "shape") {
+      const mode = shapeModeFor(this.toolState);
+      this.routeShapePreset("down", mode, () => {
+        this.shapeDrag = { preset: mode, origin: at, to: at, moved: false };
+        this.showShapeDraft(box);
+      });
       return;
     }
     if (this.startTextMark(box, at)) return;
@@ -5945,14 +5948,16 @@ export class InkSurface {
       return;
     }
     if (this.shapeDrag) {
-      if (last) {
+      const mode = this.shapeDrag.preset;
+      this.routeShapePreset("move", mode, () => {
+        if (!last || !this.shapeDrag) return;
         const local = this.toPage(box, last);
         const drag = this.shapeDrag;
         drag.to = { x: clamp(local.x, 0, box.width), y: clamp(local.y, 0, box.height) };
         const travelled = Math.hypot(drag.to.x - drag.origin.x, drag.to.y - drag.origin.y);
         if (travelled >= this.atFitZoom(SHAPE_TAP_SLOP)) drag.moved = true;
         this.showShapeDraft(box);
-      }
+      });
       return;
     }
     if (this.circleDrag) {
@@ -5992,7 +5997,7 @@ export class InkSurface {
       return;
     }
     if (this.shapeDrag) {
-      this.finishShapeDrag(box);
+      this.routeShapePreset("up", this.shapeDrag.preset, () => this.finishShapeDrag(box));
       return;
     }
     if (this.circleDrag) {
@@ -6016,7 +6021,7 @@ export class InkSurface {
       return;
     }
     if (box && this.shapeDrag) {
-      this.finishShapeDrag(box);
+      this.routeShapePreset("cancel", this.shapeDrag.preset, () => this.finishShapeDrag(box));
       return;
     }
     // A cancelled drag of a held loop's selection is kept, as the frame's is.
@@ -6756,6 +6761,48 @@ export class InkSurface {
   }
 
   // --- Shape tool presets ------------------------------------------------------
+
+  private routeShapePreset(
+    phase: ShapePresetJob["phase"],
+    mode: ShapePresetJob["mode"],
+    action: () => void,
+  ): void {
+    let active = true;
+    let started = false;
+    const invoke = (expected: ShapePresetJob["phase"] | "finish"): void => {
+      if (
+        !active ||
+        started ||
+        (expected === "finish" ? phase !== "up" && phase !== "cancel" : phase !== expected)
+      )
+        return;
+      started = true;
+      action();
+    };
+    try {
+      this.callbacks.shapePreset({
+        get current() {
+          return active;
+        },
+        phase,
+        mode,
+        start: () => invoke("down"),
+        move: () => invoke("move"),
+        finish: () => invoke("finish"),
+      });
+    } finally {
+      active = false;
+    }
+  }
+
+  /** Discard a preset preview when its plugin stops. */
+  cancelPluginShape(): void {
+    const activeShape = this.activePage !== null && this.gestureTool() === "shape";
+    if (!this.shapeDrag && !activeShape) return;
+    this.shapeDrag = null;
+    if (activeShape) this.activePage = null;
+    if (activeShape || !this.activePage) this.renderer?.clearWet();
+  }
 
   /**
    * Geometry of the preset being dragged; a tap places a default size,

@@ -5,7 +5,14 @@ import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { shapeProvider } from "../../src/plugin-host/shape";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import { shapePlugin } from "../../src/plugins/shape";
-import type { Control, ShapeChange, ShapeService, ShapeSnapshot, ViewContext } from "../../src/sdk";
+import type {
+  Control,
+  ShapeChange,
+  ShapePresetJob,
+  ShapeService,
+  ShapeSnapshot,
+  ViewContext,
+} from "../../src/sdk";
 
 function snapshot(): ShapeSnapshot {
   return {
@@ -33,6 +40,8 @@ describe("production shape plugin", () => {
     const state = snapshot();
     const changes: ShapeChange[] = [];
     let active = false;
+    let preset!: (job: ShapePresetJob) => void;
+    const disposePreset = vi.fn();
     let controls: readonly Control[] = [];
     let pagePick: ((color: string | null) => void) | undefined;
     const toolbar = new ToolbarRegistry();
@@ -40,6 +49,10 @@ describe("production shape plugin", () => {
       definitions: [shapePlugin()],
       services: {
         shape: shapeProvider({
+          registerPreset: (_view, _current, run) => {
+            preset = run;
+            return { dispose: disposePreset };
+          },
           read: () => state,
           change: (_view, change) => {
             changes.push(change);
@@ -91,6 +104,17 @@ describe("production shape plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
+    const startPreset = vi.fn();
+    const job: ShapePresetJob = {
+      current: true,
+      phase: "down",
+      mode: "rect",
+      start: startPreset,
+      move: vi.fn(),
+      finish: vi.fn(),
+    };
+    preset(job);
+    expect(startPreset).toHaveBeenCalledOnce();
     const button = toolbar.get("shape/button")!;
     expect(button.legacyToolbarId).toBe("shape");
     expect(button.hideInPractice).toBe(true);
@@ -159,6 +183,9 @@ describe("production shape plugin", () => {
     });
     expect(style.shapeGraphic?.().style).toEqual(state.style);
     await host.disable("shape");
+    preset(job);
+    expect(startPreset).toHaveBeenCalledOnce();
+    expect(disposePreset).toHaveBeenCalledOnce();
     expect(active).toBe(false);
     expect(toolbar.items()).toEqual([]);
     await host.dispose();
@@ -192,6 +219,7 @@ describe("production shape plugin", () => {
       ],
       services: {
         shape: shapeProvider({
+          registerPreset: () => ({ dispose() {} }),
           read: () => state,
           change,
           pickColor: (_view, callback) => {

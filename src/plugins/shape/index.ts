@@ -2,6 +2,7 @@ import type {
   Control,
   PluginDefinition,
   ShapeMode,
+  ShapePresetJob,
   ShapeService,
   ShapeStyle,
   ViewContext,
@@ -189,7 +190,14 @@ function shapeOptions(shape: ShapeService, view: ViewContext): readonly Control[
   ];
 }
 
-/** Shape and table menus; drawing and document edits remain host-owned. */
+export function shapePresetGesture(job: ShapePresetJob): void {
+  if (!job.current) return;
+  if (job.phase === "down") job.start();
+  else if (job.phase === "move") job.move();
+  else job.finish();
+}
+
+/** Shape and table menus; geometry and document edits remain host-owned. */
 export function shapePlugin(): PluginDefinition {
   return {
     manifest: {
@@ -203,7 +211,10 @@ export function shapePlugin(): PluginDefinition {
       activate: (context) => {
         const shape = context.service("shape");
         const tools = context.service("nativeTools");
-        context.onView((view) => tools.own(view, "shape"));
+        context.onView((view) => {
+          tools.own(view, "shape");
+          shape.registerPreset(view, shapePresetGesture);
+        });
         context.service("ui").toolbar({
           id: "shape/button",
           legacyToolbarId: "shape",
