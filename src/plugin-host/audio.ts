@@ -12,6 +12,7 @@ import type {
   AudioRecordingControls,
   AudioRecordingStop,
   AudioRecordingDiscard,
+  AudioRecordingRemove,
   Disposable,
   Resources,
   ViewHandle,
@@ -126,6 +127,7 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
       );
       const stop = session.guard((job: AudioRecordingStop) => recording.stop(job));
       const discard = session.guard((job: AudioRecordingDiscard) => recording.discard(job));
+      const remove = session.guard((job: AudioRecordingRemove) => recording.remove(job));
       return view.resources.add(
         ports.registerRecording(view.id, () => session.isCurrent(view), {
           toggle: (controls) => {
@@ -136,6 +138,9 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
           },
           discard: async (job) => {
             await discard(job);
+          },
+          remove: (job) => {
+            remove(job);
           },
         }),
       );

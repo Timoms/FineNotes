@@ -49,6 +49,16 @@ export interface AudioRecordingHandler {
   toggle(controls: AudioRecordingControls): void;
   stop(job: AudioRecordingStop): Promise<void>;
   discard(job: AudioRecordingDiscard): Promise<void>;
+  remove(job: AudioRecordingRemove): void;
+}
+
+/** Remove a recording from this notebook without deleting its audio file. */
+export interface AudioRecordingRemove {
+  readonly current: boolean;
+  allow(): boolean;
+  closePlayback(): void;
+  remove(): boolean;
+  notice(): void;
 }
 
 /** Host-owned stop work may complete after the plugin is disabled. */

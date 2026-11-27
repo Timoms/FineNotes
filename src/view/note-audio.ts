@@ -68,6 +68,7 @@ import type {
   AudioRecordingStart,
   AudioRecordingStop,
   AudioRecordingDiscard,
+  AudioRecordingRemove,
   Disposable,
   Resources,
 } from "../sdk";
@@ -651,19 +652,64 @@ export class NoteAudio {
   }
 
   private remove(recording: Recording): void {
+    const binding = this.recordingBinding;
     const surface = this.host.surface();
-    if (!surface) return;
-    if (this.host.isLocked()) {
-      new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
-      return;
+    const document = surface?.document;
+    if (!binding?.current() || !surface || !document) return;
+    let active = true;
+    let allowed = false;
+    let closed = false;
+    let removed = false;
+    let notified = false;
+    const current = () =>
+      active &&
+      this.alive &&
+      this.recordingBinding === binding &&
+      binding.current() &&
+      this.host.surface() === surface &&
+      surface.document === document;
+    const present = () =>
+      (document.recordings ?? []).some((entry) => sameRecording(entry, recording));
+    const job: AudioRecordingRemove = {
+      get current() {
+        return current();
+      },
+      allow: () => {
+        if (!current() || !present()) return false;
+        if (this.host.isLocked()) {
+          new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
+          return false;
+        }
+        allowed = true;
+        return true;
+      },
+      closePlayback: () => {
+        if (!current() || !allowed || closed || !present()) return;
+        closed = true;
+        const playing = this.player?.recording;
+        if (playing && sameRecording(playing, recording)) this.closePlayer();
+      },
+      remove: () => {
+        if (!current() || !allowed || !closed || removed || !present() || this.host.isLocked())
+          return false;
+        removed = true;
+        surface.applyCommand(new RemoveRecording(recording));
+        return true;
+      },
+      notice: () => {
+        if (!current() || !removed || notified) return;
+        notified = true;
+        new Notice(
+          `FineNotes: removed from this note — the audio stays in ${recording.path}. ` +
+            "Undo brings it back.",
+        );
+      },
+    };
+    try {
+      binding.handler.remove(job);
+    } finally {
+      active = false;
     }
-    const playing = this.player?.recording;
-    if (playing && sameRecording(playing, recording)) this.closePlayer();
-    surface.applyCommand(new RemoveRecording(recording));
-    new Notice(
-      `FineNotes: removed from this note — the audio stays in ${recording.path}. ` +
-        "Undo brings it back.",
-    );
   }
 
   private openTranscript(recording: Recording): void {

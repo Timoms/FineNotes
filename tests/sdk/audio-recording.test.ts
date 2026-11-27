@@ -5,6 +5,7 @@ import type {
   AudioRecordingDiscard,
   AudioRecordingStart,
   AudioRecordingStop,
+  AudioRecordingRemove,
 } from "../../src/sdk";
 
 it("starts synchronously in the tap and abandons a stale permission result", async () => {
@@ -99,4 +100,34 @@ it("does not discard if the view goes stale during confirmation", async () => {
   await pending;
   expect(begin).not.toHaveBeenCalled();
   expect(discard).not.toHaveBeenCalled();
+});
+
+it("removes only after authorization and stops if the view expires", () => {
+  const calls: string[] = [];
+  let active = true;
+  const job: AudioRecordingRemove = {
+    get current() {
+      return active;
+    },
+    allow: () => {
+      calls.push("allow");
+      return true;
+    },
+    closePlayback: () => {
+      calls.push("close");
+    },
+    remove: () => {
+      calls.push("remove");
+      return true;
+    },
+    notice: () => calls.push("notice"),
+  };
+  recordingHandler().remove(job);
+  expect(calls).toEqual(["allow", "close", "remove", "notice"]);
+  calls.length = 0;
+  recordingHandler().remove({ ...job, allow: () => false });
+  expect(calls).toEqual([]);
+  active = false;
+  recordingHandler().remove(job);
+  expect(calls).toEqual([]);
 });

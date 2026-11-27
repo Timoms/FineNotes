@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { History } from "../../src/model/history";
+import type { AudioRecordingRemove } from "../../src/sdk";
 
 const recorder = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock("obsidian", () => import("./fake-obsidian"));
@@ -17,7 +19,7 @@ vi.mock("../../src/view/audio-recorder", () => ({
 const { NoteAudio } = await import("../../src/view/note-audio");
 const { recordingHandler } = await import("../../src/plugins/audio/recording");
 
-function setup() {
+function setup(isLocked = () => false) {
   const note = { path: "test.notebook.md" };
   const original = { recordings: [] as unknown[] };
   const replacement = { recordings: [] as unknown[] };
@@ -50,7 +52,7 @@ function setup() {
     file: () => note,
     surface: () => surface,
     toolbar: () => toolbar,
-    isLocked: () => false,
+    isLocked,
   } as never);
   Object.assign(audio, { showPill() {}, explainLimit() {} });
   const binding = audio.registerRecording(() => true, recordingHandler());
@@ -194,5 +196,56 @@ it("saves instead of deleting if a plugin abandons an in-progress discard", asyn
   await vi.waitFor(() => expect(item.toolbar.setRecording).toHaveBeenCalledWith(true));
   await (item.audio as unknown as { discardRecording(): Promise<void> }).discardRecording();
   expect(recorder.stop).toHaveBeenCalledOnce();
+  expect(item.trash).not.toHaveBeenCalled();
+});
+
+it("removes a recording from the disposable document with undo and preserves the file", () => {
+  const item = setup();
+  const saved = { id: "a1", path: "audio.m4a", start: 1, duration: 1000 };
+  item.surface.document.recordings.push(saved);
+  const history = new History();
+  item.surface.applyCommand.mockImplementation((command) =>
+    history.push(item.surface.document as never, command),
+  );
+  const closePlayer = vi.fn();
+  Object.assign(item.audio, { player: { recording: saved }, closePlayer });
+  (item.audio as unknown as { remove(recording: typeof saved): void }).remove(saved);
+  expect(closePlayer).toHaveBeenCalledOnce();
+  expect(item.surface.document.recordings ?? []).toEqual([]);
+  history.undo(item.surface.document as never);
+  expect(item.surface.document.recordings).toEqual([saved]);
+  history.redo(item.surface.document as never);
+  expect(item.surface.document.recordings ?? []).toEqual([]);
+  expect(item.trash).not.toHaveBeenCalled();
+});
+
+it("rejects locked, removed, disabled and retained recording removal actions", () => {
+  const saved = { id: "a1", path: "audio.m4a", start: 1, duration: 1000 };
+  const locked = setup(() => true);
+  locked.surface.document.recordings.push(saved);
+  (locked.audio as unknown as { remove(recording: typeof saved): void }).remove(saved);
+  expect(locked.surface.applyCommand).not.toHaveBeenCalled();
+  const item = setup();
+  item.surface.document.recordings.push(saved);
+  let retained!: AudioRecordingRemove;
+  item.audio.registerRecording(() => true, {
+    ...recordingHandler(),
+    remove: (job) => {
+      retained = job;
+    },
+  });
+  (item.audio as unknown as { remove(recording: typeof saved): void }).remove(saved);
+  expect(retained.current).toBe(false);
+  expect(retained.allow()).toBe(false);
+  retained.closePlayback();
+  expect(retained.remove()).toBe(false);
+  retained.notice();
+  item.surface.document.recordings.length = 0;
+  const binding = item.audio.registerRecording(() => true, recordingHandler());
+  (item.audio as unknown as { remove(recording: typeof saved): void }).remove(saved);
+  item.surface.document.recordings.push(saved);
+  binding.dispose();
+  (item.audio as unknown as { remove(recording: typeof saved): void }).remove(saved);
+  expect(item.surface.applyCommand).not.toHaveBeenCalled();
   expect(item.trash).not.toHaveBeenCalled();
 });

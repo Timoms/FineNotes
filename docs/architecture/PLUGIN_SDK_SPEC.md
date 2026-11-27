@@ -1012,7 +1012,9 @@ Playback and tap-to-seek choices also use scoped audio jobs; the host keeps
 recording lookup and player operations.
 Recording startup is sequenced by the plugin without deferring the synchronous
 microphone request; the host owns and flushes the recorder. Stop and discard
-are sequenced by the plugin, with a host fallback that saves the recording if
+are sequenced by the plugin. Recording removal is also plugin-sequenced, while
+the host checks protection and keeps the audio file and undo history intact. A
+host fallback saves the recording if
 the handler is interrupted. Interrupted discard preserves the saved file.
 
 The draft `selection` capability binds lasso pointer-event and group cut/delete jobs to a view;

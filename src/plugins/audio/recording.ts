@@ -34,6 +34,11 @@ export function recordingHandler(): AudioRecordingHandler {
         job.finish();
       }
     },
+    remove(job) {
+      if (!job.current || !job.allow() || !job.current) return;
+      job.closePlayback();
+      if (job.current && job.remove() && job.current) job.notice();
+    },
     async discard(job) {
       let started = false;
       try {

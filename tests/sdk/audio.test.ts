@@ -3,7 +3,7 @@ import { audioProvider } from "../../src/plugin-host/audio";
 import { PluginHost } from "../../src/plugin-host/host";
 import { CommandRegistry } from "../../src/plugin-host/commands";
 import { audioPlugin, transcribeCloud } from "../../src/plugins/audio";
-import type { AudioCloudJob, AudioDeviceJob } from "../../src/sdk";
+import type { AudioCloudJob, AudioDeviceJob, AudioRecordingHandler } from "../../src/sdk";
 
 it("stops a pending cloud transcription before upload when the plugin stops", async () => {
   let run!: (job: AudioCloudJob) => Promise<void>;
@@ -166,6 +166,7 @@ it("does not start device transcription after a view closes during confirmation"
 });
 
 it("chooses zero, one or many recordings and ignores a stale picker", async () => {
+  let recording!: AudioRecordingHandler;
   let count = 0;
   let picked!: (index: number) => void;
   const empty = vi.fn();
@@ -176,7 +177,10 @@ it("chooses zero, one or many recordings and ignores a stale picker", async () =
     services: {
       commands: commands.provider,
       audio: audioProvider({
-        registerRecording: () => ({ dispose() {} }),
+        registerRecording: (_view, _current, handler) => {
+          recording = handler;
+          return { dispose() {} };
+        },
         registerPlayback: () => ({ dispose() {} }),
         registerReplay: () => ({ dispose() {} }),
         registerCloudTranscriber: () => ({ dispose() {} }),
@@ -210,6 +214,15 @@ it("chooses zero, one or many recordings and ignores a stale picker", async () =
   picked(1);
   expect(transcribe).toHaveBeenLastCalledWith(1, false);
   await host.disable("audio");
+  const allow = vi.fn(() => true);
+  recording.remove({
+    current: true,
+    allow,
+    closePlayback: vi.fn(),
+    remove: vi.fn(() => true),
+    notice: vi.fn(),
+  });
+  expect(allow).not.toHaveBeenCalled();
   picked(0);
   expect(transcribe).toHaveBeenCalledTimes(2);
   await host.dispose();
