@@ -680,6 +680,8 @@ export default class GoodObsidianPlugin extends Plugin {
             requireView(view).registerAudioReplay(current, replay),
           registerPlayback: (view, current, playback) =>
             requireView(view).registerAudioPlayback(current, playback),
+          registerRecording: (view, current, recording) =>
+            requireView(view).registerAudioRecording(current, recording),
         }),
         cloudAi: cloudAiProvider({
           automaticEnabled: () =>

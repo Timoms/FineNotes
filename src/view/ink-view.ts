@@ -40,6 +40,7 @@ import type {
   AudioTranscriptionMenu,
   AudioReplayHandler,
   AudioPlaybackHandler,
+  AudioRecordingHandler,
   AskConversation,
   AskConversationFactory,
   AskPagesResult,
@@ -2424,6 +2425,10 @@ export class InkView extends TextFileView {
 
   registerAudioPlayback(current: () => boolean, playback: AudioPlaybackHandler): Disposable {
     return this.audio?.registerPlayback(current, playback) ?? { dispose() {} };
+  }
+
+  registerAudioRecording(current: () => boolean, recording: AudioRecordingHandler): Disposable {
+    return this.audio?.registerRecording(current, recording) ?? { dispose() {} };
   }
 
   runPluginAssistance(id: string): void {

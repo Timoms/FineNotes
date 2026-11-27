@@ -8,6 +8,8 @@ import type {
   AudioPlaybackHandler,
   AudioPlaybackJob,
   AudioTapJob,
+  AudioRecordingHandler,
+  AudioRecordingControls,
   Disposable,
   Resources,
   ViewHandle,
@@ -36,6 +38,11 @@ export interface AudioPorts {
     view: ViewHandle,
     current: () => boolean,
     playback: AudioPlaybackHandler,
+  ): Disposable;
+  registerRecording(
+    view: ViewHandle,
+    current: () => boolean,
+    recording: AudioRecordingHandler,
   ): Disposable;
 }
 
@@ -107,6 +114,19 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
             play(job, ms);
           },
           tap: (job) => tap(job) === true,
+        }),
+      );
+    },
+    registerRecording(view, recording) {
+      if (!session.isCurrent(view)) throw new Error("The notebook view has changed.");
+      const toggle = session.guard((controls: AudioRecordingControls) =>
+        recording.toggle(controls),
+      );
+      return view.resources.add(
+        ports.registerRecording(view.id, () => session.isCurrent(view), {
+          toggle: (controls) => {
+            toggle(controls);
+          },
         }),
       );
     },

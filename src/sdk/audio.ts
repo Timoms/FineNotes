@@ -25,6 +25,28 @@ export interface AudioService {
   transcriptionMenu(view: ViewContext, device: boolean): AudioTranscriptionMenu | null;
   registerReplay(view: ViewContext, replay: AudioReplayHandler): Disposable;
   registerPlayback(view: ViewContext, playback: AudioPlaybackHandler): Disposable;
+  registerRecording(view: ViewContext, recording: AudioRecordingHandler): Disposable;
+}
+
+export interface AudioRecordingControls {
+  readonly current: boolean;
+  readonly recording: boolean;
+  readonly busy: boolean;
+  stop(): void;
+  start(): AudioRecordingStart | null;
+}
+
+export interface AudioRecordingStart {
+  readonly current: boolean;
+  begin(): Promise<void>;
+  accept(): void;
+  abandon(): Promise<void>;
+  failure(error: unknown): void;
+  finish(): void;
+}
+
+export interface AudioRecordingHandler {
+  toggle(controls: AudioRecordingControls): void;
 }
 
 export interface AudioPlaybackJob {

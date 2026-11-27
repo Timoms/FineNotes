@@ -1006,6 +1006,9 @@ provides a detached stroke timeline and retains player, input and rendering
 control. The binding closes playback and clears rendering hooks on shutdown.
 Playback and tap-to-seek choices also use scoped audio jobs; the host keeps
 recording lookup and player operations.
+Recording startup is sequenced by the plugin without deferring the synchronous
+microphone request; the host owns and flushes the recorder. Stop and discard
+sequencing remain in Core.
 
 ```ts
 export interface ImportedNotebook {

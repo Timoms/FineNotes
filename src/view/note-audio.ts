@@ -63,6 +63,9 @@ import type {
   AudioPlaybackHandler,
   AudioPlaybackJob,
   AudioTapJob,
+  AudioRecordingHandler,
+  AudioRecordingControls,
+  AudioRecordingStart,
   Disposable,
   Resources,
 } from "../sdk";
@@ -113,6 +116,10 @@ export class NoteAudio {
     () => performance.now(),
   );
   private recorder: AudioRecorder | null = null;
+  private recordingOrigin: { file: TFile; surface: InkSurface; document: InkDocument } | null =
+    null;
+  private recordingBinding: { current: () => boolean; handler: AudioRecordingHandler } | null =
+    null;
   /** A recording being asked for (the microphone prompt may be up). */
   private starting = false;
   /** A recording being stopped and saved. */
@@ -166,48 +173,103 @@ export class NoteAudio {
 
   // --- Recording ----------------------------------------------------------------
 
-  /** The mic: start a recording, or stop the one running. Call inside the tap. */
-  toggleRecording(): void {
-    if (this.recorder) {
-      void this.stopRecording("user");
-      return;
-    }
-    if (this.starting || this.finishing) return;
-    void this.startRecording();
+  registerRecording(current: () => boolean, handler: AudioRecordingHandler): Disposable {
+    const binding = { current, handler };
+    this.recordingBinding = binding;
+    return {
+      dispose: () => {
+        if (this.recordingBinding !== binding) return;
+        this.recordingBinding = null;
+        if (this.recorder) void this.stopRecording("closed");
+      },
+    };
   }
 
-  private async startRecording(): Promise<void> {
+  /** The microphone permission request must begin in the original tap. */
+  toggleRecording(): void {
+    const binding = this.recordingBinding;
+    if (!binding?.current()) return;
+    const current = (): boolean =>
+      binding.current() && this.alive && this.recordingBinding === binding;
+    const recording = (): boolean => this.recorder !== null;
+    const busy = (): boolean => this.starting || this.finishing !== null;
+    const controls: AudioRecordingControls = {
+      get current() {
+        return current();
+      },
+      get recording() {
+        return recording();
+      },
+      get busy() {
+        return busy();
+      },
+      stop: () => {
+        if (current()) void this.stopRecording("user");
+      },
+      start: () => this.prepareRecordingStart(current),
+    };
+    binding.handler.toggle(controls);
+  }
+
+  private prepareRecordingStart(active: () => boolean): AudioRecordingStart | null {
     const file = this.host.file();
-    if (!file) return;
+    const surface = this.host.surface();
+    const document = surface?.document;
+    if (!file || !surface || !document || !active()) return null;
     if (this.host.isLocked()) {
       new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
-      return;
+      return null;
     }
     const recorder = new AudioRecorder(this.host.app, this.clock);
-    this.starting = true;
-    // Synchronously, inside the tap: `start` asks for the microphone before
-    // its first await. A player left open would be recorded too.
-    const started = recorder.start(file.path, this.folderFor("audio"));
-    this.closePlayer();
-    try {
-      await started;
-    } catch (error) {
-      new Notice(`FineNotes: couldn't start recording — ${errorMessage(error)}.`, 10000);
-      return;
-    } finally {
-      this.starting = false;
-    }
-    if (!this.alive) {
-      // The note closed while the microphone prompt was up.
-      void recorder.stop();
-      return;
-    }
-    this.recorder = recorder;
-    recorder.onInterrupted = (why) => void this.stopRecording(why);
-    this.host.toolbar()?.setRecording(true);
-    this.panel?.setRecording(true);
-    this.showPill();
-    this.explainLimit(recorder.keepsScreenOn);
+    const current = (): boolean =>
+      active() &&
+      this.alive &&
+      this.host.file() === file &&
+      this.host.surface() === surface &&
+      surface.document === document &&
+      !this.host.isLocked();
+    let begun = false;
+    let accepted = false;
+    let settled = false;
+    let abandoned = false;
+    return {
+      get current() {
+        return current();
+      },
+      begin: () => {
+        if (!current() || begun || this.starting || this.finishing || this.recorder)
+          throw new Error("The recording is unavailable.");
+        begun = true;
+        this.starting = true;
+        const started = recorder.start(file.path, this.folderFor("audio"));
+        this.closePlayer();
+        return started.finally(() => {
+          settled = true;
+        });
+      },
+      accept: () => {
+        if (!current() || !begun || !settled || accepted || abandoned) return;
+        accepted = true;
+        this.recorder = recorder;
+        this.recordingOrigin = { file, surface, document };
+        recorder.onInterrupted = (why) => void this.stopRecording(why);
+        this.host.toolbar()?.setRecording(true);
+        this.panel?.setRecording(true);
+        this.showPill();
+        this.explainLimit(recorder.keepsScreenOn);
+      },
+      abandon: async () => {
+        if (!begun || !settled || accepted || abandoned) return;
+        abandoned = true;
+        await recorder.stop();
+      },
+      failure: (error) => {
+        new Notice(`FineNotes: couldn't start recording — ${errorMessage(error)}.`, 10000);
+      },
+      finish: () => {
+        if (begun && settled) this.starting = false;
+      },
+    };
   }
 
   /** Stop the running recording, save it, and add it to the note. */
@@ -215,12 +277,14 @@ export class NoteAudio {
     const recorder = this.recorder;
     if (!recorder) return this.finishing ?? Promise.resolve();
     this.recorder = null;
+    const origin = this.recordingOrigin;
+    this.recordingOrigin = null;
     this.hidePill();
     this.host.toolbar()?.setRecording(false);
     this.panel?.setRecording(false);
     const finishing: Promise<void> = recorder
       .stop()
-      .then((result) => this.finishRecording(result, reason))
+      .then((result) => this.finishRecording(result, reason, origin))
       .catch((error) => {
         new Notice(`FineNotes: the recording could not be saved — ${errorMessage(error)}.`, 0);
       })
@@ -251,6 +315,7 @@ export class NoteAudio {
       if (!sure || this.recorder !== recorder) return;
     }
     this.recorder = null;
+    this.recordingOrigin = null;
     this.hidePill();
     this.host.toolbar()?.setRecording(false);
     this.panel?.setRecording(false);
@@ -271,7 +336,11 @@ export class NoteAudio {
     await finishing;
   }
 
-  private finishRecording(result: RecorderResult, reason: StopReason): void {
+  private finishRecording(
+    result: RecorderResult,
+    reason: StopReason,
+    origin: { file: TFile; surface: InkSurface; document: InkDocument } | null,
+  ): void {
     const { saved, problem } = result;
     if (!saved) {
       new Notice(
@@ -285,7 +354,14 @@ export class NoteAudio {
     const length = formatClock(saved.duration);
     const surface = this.alive ? this.host.surface() : null;
     let linked = false;
-    if (surface && !this.host.isLocked()) {
+    if (
+      surface &&
+      origin &&
+      surface === origin.surface &&
+      surface.document === origin.document &&
+      this.host.file() === origin.file &&
+      !this.host.isLocked()
+    ) {
       surface.applyCommand(
         new AddRecording({
           id: nextRecordingId(surface.document.recordings),

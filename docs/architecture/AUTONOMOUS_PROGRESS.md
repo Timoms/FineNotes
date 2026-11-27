@@ -138,10 +138,19 @@ player and clears its input and fade hooks. Focused replay, audio, lifecycle
 and SDK suites passed 201 tests; typecheck, changed-file lint and review lint
 passed. Real playback and device performance remain unverified.
 
-The audio plugin now makes playback and tap-to-seek decisions through scoped
+Commit `a945468` moves playback and tap-to-seek decisions through scoped
 SDK jobs. The host retains audio loading, timestamp/recording lookup and player
 controls. Focused audio, replay, view and SDK suites passed 229 tests; typecheck
 and changed-file lint passed. Real playback has not yet been tested.
+
+Recording toggle and startup decisions now run in the audio plugin. The host
+still invokes the microphone synchronously inside the original tap, owns the
+recorder and flushes it when the plugin stops. A late permission result is
+stopped, and a recording that finishes after document replacement is saved but
+not attached to the replacement notebook. Focused fake-recorder, audio, view
+and SDK suites passed 147 tests; typecheck, changed-file lint and review lint
+passed. No microphone was activated. Stop/interruption and discard sequencing
+remain in the host and need migration without weakening its critical flush.
 
 ## Pending acceptance
 
@@ -161,7 +170,7 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M8.4 with recording start, stop, interruption and discard
+Next: continue M8.4 with recording stop, interruption and discard
 workflows in `src/view/note-audio.ts`
 through view-scoped SDK services. Keep media engines and storage in the host,
 and preserve the original-document guards and in-flight result handling.
