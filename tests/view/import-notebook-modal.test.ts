@@ -1,6 +1,10 @@
 import type { App, TFile } from "obsidian";
 import type { ImportResult } from "../../src/import/import-notebook";
-import type { NotebookImportFile, NotebookImportJob } from "../../src/sdk";
+import type {
+  NotebookImportFile,
+  NotebookImportJob,
+  NotebookImportOpenAction,
+} from "../../src/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
@@ -166,7 +170,9 @@ describe("notebook import saving", () => {
     );
     await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
     expect(() => retained.summary()).toThrow("unavailable");
-    expect(() => retained.present("Imported", [])).toThrow("unavailable");
+    expect(() => retained.present("Imported", [], { open: () => {}, more: () => {} })).toThrow(
+      "unavailable",
+    );
   });
 
   it("does not open an imported notebook from a result retained after the plugin stops", async () => {
@@ -179,6 +185,48 @@ describe("notebook import saving", () => {
     active = false;
     await button!.button("Open").click();
     expect(open).not.toHaveBeenCalled();
+  });
+
+  it("opens the selected saved notebook through the plugin result action", async () => {
+    state.pdfResult = result();
+    const { subject, open } = setup();
+    await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
+    const row = Setting.created.find((setting) =>
+      setting.buttons.some((item) => item.text === "Open"),
+    );
+    await row!.button("Open").click();
+    expect(open).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledWith({ path: "Notes/Lecture.notebook.md" });
+  });
+
+  it("allows a result action to open its notebook once, after closing the dialog", async () => {
+    state.pdfResult = result();
+    let held!: NotebookImportOpenAction;
+    const { subject, open } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        await file.convertPdf();
+        await file.savePdf(0);
+        job.present("Imported", ["PDF"], {
+          open: (action) => {
+            held = action;
+            action.open();
+            action.close();
+            action.open();
+            action.open();
+          },
+          more: () => {},
+        });
+      },
+    );
+    await subject.run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }]);
+    const row = Setting.created.find((setting) =>
+      setting.buttons.some((item) => item.text === "Open"),
+    );
+    await row!.button("Open").click();
+    held.open();
+    expect(open).toHaveBeenCalledOnce();
   });
 
   it("closes child pickers when the import dialog closes", () => {

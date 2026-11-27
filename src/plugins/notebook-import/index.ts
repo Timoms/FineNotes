@@ -4,6 +4,7 @@ import type {
   NotebookImportBackup,
   NotebookImportJob,
   NotebookImportSummary,
+  NotebookImportResultActions,
   PdfImportReadJob,
   PdfImportInsertJob,
   PluginDefinition,
@@ -70,6 +71,17 @@ export function importProgress(index: number, total: number, name: string): stri
   return total > 1 ? `Importing ${index + 1} of ${total}: ${leaf}…` : `Importing ${leaf}…`;
 }
 
+const RESULT_ACTIONS: NotebookImportResultActions = {
+  open(action) {
+    if (!action.current) return;
+    action.close();
+    if (action.current) action.open();
+  },
+  more(action) {
+    if (action.current) action.showPicker();
+  },
+};
+
 export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   for (let index = 0; index < job.count && job.current; index++) {
     try {
@@ -97,7 +109,7 @@ export async function runNotebookImport(job: NotebookImportJob): Promise<void> {
   }
   if (job.current) {
     const { heading, descriptions } = importPresentation(job.summary());
-    job.present(heading, descriptions);
+    job.present(heading, descriptions, RESULT_ACTIONS);
   }
 }
 

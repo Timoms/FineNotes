@@ -51,6 +51,18 @@ export interface NotebookImportSummary {
   }[];
 }
 
+/** A result action can only open its selected, host-held notebook. */
+export interface NotebookImportOpenAction {
+  readonly current: boolean;
+  close(): void;
+  open(): void;
+}
+
+export interface NotebookImportResultActions {
+  open(action: NotebookImportOpenAction): void;
+  more(action: { readonly current: boolean; showPicker(): void }): void;
+}
+
 /** A single import dialog's ordered, cancellable batch. */
 export interface NotebookImportJob {
   readonly current: boolean;
@@ -60,7 +72,11 @@ export interface NotebookImportJob {
   read(index: number): Promise<NotebookImportFile | null>;
   failure(index: number, error: unknown): void;
   summary(): NotebookImportSummary;
-  present(heading: string, descriptions: readonly string[]): void;
+  present(
+    heading: string,
+    descriptions: readonly string[],
+    actions: NotebookImportResultActions,
+  ): void;
 }
 
 /** Host-held PDF data scoped to one notebook view. */

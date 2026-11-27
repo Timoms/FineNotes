@@ -453,6 +453,13 @@ coverage thresholds passed (93.81% statements, 87.81% branches, 94.12% functions
 95.57% lines). Typecheck, full lint, review lint, formatting, notebook
 compatibility within the suite, diff checks and an isolated build passed.
 
+The import plugin now sequences result opening and returning to the picker.
+The host restricts each open action to its selected saved notebook, allows it
+once after dialog close, and expires retained actions. Four focused suites
+passed 31 tests; typecheck, changed-file lint, review lint and an isolated
+build passed. The updated actions have not been checked in the Development UI.
+Re-run full gates after this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -471,8 +478,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: migrate remaining picker and result-action decisions from
-`ImportNotebookModal` into the built-in import plugin through scoped SDK jobs. Preserve picker gesture timing, cancellation,
+Next: migrate remaining picker decisions from `ImportNotebookModal` into the
+built-in import plugin through scoped SDK jobs, then audit format parity and
+staged-write rollback before M8.5 acceptance. Preserve picker gesture timing, cancellation,
 attachment storage, original-document guards and one-step history. Audit
 remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
 full quality gates and Development UI tests with disposable fixtures. Keep

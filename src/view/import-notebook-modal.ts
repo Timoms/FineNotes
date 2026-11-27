@@ -35,7 +35,7 @@ import {
 } from "../model/new-notebook";
 import { buildInkFile } from "../model/serialize";
 import { errorMessage } from "../util/errors";
-import type { NotebookImportJob } from "../sdk";
+import type { NotebookImportJob, NotebookImportResultActions } from "../sdk";
 import { saveImageAttachment } from "./image-import";
 import { isPdf, readPdf } from "../import/pdf";
 import { readPdfPages } from "./pdf-reading";
@@ -329,7 +329,11 @@ export class ImportNotebookModal extends Modal {
     const status = el.createEl("p");
     const batch: ImportBatch = { results: [], failures: [] };
     const written: Array<{ result: ImportResult; file: TFile }> = [];
-    let presentation: { heading: string; descriptions: readonly string[] } | null = null;
+    let presentation: {
+      heading: string;
+      descriptions: readonly string[];
+      actions: NotebookImportResultActions;
+    } | null = null;
     try {
       let running = true;
       const current = (): boolean => running && !this.closed && this.options.current();
@@ -450,14 +454,17 @@ export class ImportNotebookModal extends Modal {
               })),
             };
           },
-          present: (heading, descriptions) => {
+          present: (heading, descriptions, actions) => {
             const values: unknown = descriptions;
             if (
               !current() ||
               presentation ||
               typeof heading !== "string" ||
               !Array.isArray(values) ||
-              values.length !== written.length
+              values.length !== written.length ||
+              !actions ||
+              typeof actions.open !== "function" ||
+              typeof actions.more !== "function"
             )
               throw new Error("The import results are unavailable.");
             const safeDescriptions = (values as unknown[]).map((description) => {
@@ -465,7 +472,7 @@ export class ImportNotebookModal extends Modal {
                 throw new Error("The import results are unavailable.");
               return description;
             });
-            presentation = { heading, descriptions: safeDescriptions };
+            presentation = { heading, descriptions: safeDescriptions, actions };
           },
         });
       } finally {
@@ -556,7 +563,11 @@ export class ImportNotebookModal extends Modal {
   private showResults(
     batch: ImportBatch,
     written: Array<{ result: ImportResult; file: TFile }>,
-    presentation: { heading: string; descriptions: readonly string[] },
+    presentation: {
+      heading: string;
+      descriptions: readonly string[];
+      actions: NotebookImportResultActions;
+    },
   ): void {
     this.showTitle(presentation.heading);
     const el = this.contentEl;
@@ -572,11 +583,7 @@ export class ImportNotebookModal extends Modal {
         button
           .setClass("clickable-icon")
           .setButtonText("Open")
-          .onClick(() => {
-            if (!this.active()) return;
-            this.close();
-            void this.options.open(file);
-          }),
+          .onClick(() => this.openResult(file, presentation.actions)),
       );
     }
     for (const failure of batch.failures) {
@@ -596,11 +603,7 @@ export class ImportNotebookModal extends Modal {
           .setClass("clickable-icon")
           .setButtonText(written.length === 1 ? "Open notebook" : "Open the first")
           .setCta()
-          .onClick(() => {
-            if (!this.active()) return;
-            this.close();
-            void this.options.open(first.file);
-          }),
+          .onClick(() => this.openResult(first.file, presentation.actions)),
       );
     }
     buttons
@@ -608,7 +611,7 @@ export class ImportNotebookModal extends Modal {
         button
           .setClass("clickable-icon")
           .setButtonText("Import more")
-          .onClick(() => this.showPicker()),
+          .onClick(() => this.moreResults(presentation.actions)),
       )
       .addButton((button) =>
         button
@@ -616,6 +619,57 @@ export class ImportNotebookModal extends Modal {
           .setButtonText("Done")
           .onClick(() => this.close()),
       );
+  }
+
+  private openResult(file: TFile, actions: NotebookImportResultActions): void {
+    if (!this.active()) return;
+    let running = true;
+    let closed = false;
+    let opened = false;
+    const current = (): boolean => running && this.options.current() && (!this.closed || closed);
+    try {
+      actions.open({
+        get current() {
+          return current();
+        },
+        close: () => {
+          if (!current() || closed) return;
+          closed = true;
+          this.close();
+        },
+        open: () => {
+          if (!current() || !closed || opened) return;
+          opened = true;
+          void this.options.open(file);
+        },
+      });
+    } catch (error) {
+      if (this.options.current())
+        new Notice(`FineNotes: couldn't open the imported notebook — ${errorMessage(error)}`, 8000);
+    } finally {
+      running = false;
+    }
+  }
+
+  private moreResults(actions: NotebookImportResultActions): void {
+    if (!this.active()) return;
+    let running = true;
+    const current = (): boolean => running && this.active();
+    try {
+      actions.more({
+        get current() {
+          return current();
+        },
+        showPicker: () => {
+          if (current()) this.showPicker();
+        },
+      });
+    } catch (error) {
+      if (this.options.current())
+        new Notice(`FineNotes: couldn't reopen import — ${errorMessage(error)}`, 8000);
+    } finally {
+      running = false;
+    }
   }
 }
 

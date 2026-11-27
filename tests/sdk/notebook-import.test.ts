@@ -124,9 +124,11 @@ it("presents the completed results after all files are processed", async () => {
     }),
     present,
   });
-  expect(present).toHaveBeenCalledWith("Imported 1 notebook", [
-    "2 pages · from Xournal++ · 1 picture",
-  ]);
+  expect(present).toHaveBeenCalledWith(
+    "Imported 1 notebook",
+    ["2 pages · from Xournal++ · 1 picture"],
+    expect.objectContaining({ open: expect.any(Function), more: expect.any(Function) }),
+  );
 });
 
 it("saves converted notebooks in the order supplied by the converter", async () => {
