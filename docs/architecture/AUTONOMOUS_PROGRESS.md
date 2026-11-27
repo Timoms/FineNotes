@@ -610,14 +610,18 @@ Typecheck, full lint, review lint, formatting, notebook compatibility within
 the suite, diff checks and an isolated build passed. Physical-device and
 Development UI behavior remain unverified.
 
-The selection plugin now sequences lasso pointer down, move, lift and cancel
+Commit `bf23037` moves lasso pointer down, move, lift and cancel sequencing
 through view-scoped SDK jobs. The host retains selection geometry, Smart Clip,
 line insertion, rendering, document mutation and history. Normal pointer
 cancellation keeps its existing finish behavior; plugin shutdown discards an
 unfinished path while preserving a settled selection. Eight focused suites
 passed 252 tests, including line insertion and shutdown; typecheck, changed-file
 lint, review lint and an isolated build passed. Pointer performance, physical
-devices and Development UI behavior remain unverified. Re-run full gates.
+devices and Development UI behavior remain unverified. At `bf23037`, the full
+suite passed 6,130 tests with 9 skipped; coverage thresholds passed (93.77%
+statements, 87.78% branches, 94.05% functions, 95.55% lines). Typecheck, full
+lint, review lint, formatting, notebook compatibility within the suite, diff
+checks and an isolated build passed.
 
 ## Pending acceptance
 
@@ -637,8 +641,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: continue M9 by migrating remaining selection operations, shape
-recognition policies and ruler workflows through the SDK. Preserve calibrated
+Next: migrate lasso finish decisions (tap, insert space, selection, protection
+and Smart Clip) into the selection plugin through a scoped host job; then
+continue shape recognition and ruler workflows through the SDK. Preserve calibrated
 input, table and preset behavior, document history and shutdown cancellation;
 measure pointer performance when a suitable device is available.
 Audit remaining archive/package conversion decisions and import formats for
