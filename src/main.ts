@@ -683,6 +683,8 @@ export default class GoodObsidianPlugin extends Plugin {
           background: (view, current) => requireView(view).prepareBackgroundReading(current),
           wordCheck: (view, current) => requireView(view).prepareWordCheck(current),
           watchWordChecking: (view, listener) => requireView(view).watchWordChecking(listener),
+          watchWordCorrections: (view, current, resources, listener) =>
+            requireView(view).watchWordCorrections(current, resources, listener),
           learn: (signal) => this.learner.start(signal),
           enabled: () => this.settings.handwritingOnDevice !== false,
           revision: (view) => this.pluginViews.get(view)?.searchRevision() ?? null,

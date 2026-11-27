@@ -9,6 +9,7 @@ const readingPorts = {
   background: () => null,
   wordCheck: () => null,
   watchWordChecking: () => ({ dispose() {} }),
+  watchWordCorrections: () => ({ dispose() {} }),
   learn: async (_signal: AbortSignal) => {},
   enabled: () => true,
   revision: () => 1,

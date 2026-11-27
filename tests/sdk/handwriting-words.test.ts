@@ -41,6 +41,7 @@ it("runs word checking in order and releases its listener on disable", async () 
             },
           }),
           watchWordChecking: () => ({ dispose }),
+          watchWordCorrections: () => ({ dispose() {} }),
           enabled: () => true,
           revision: () => 1,
           page: () => null,

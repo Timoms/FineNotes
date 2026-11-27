@@ -67,6 +67,30 @@ export interface WordCheckJob {
 
 export type WordCheckStep = { readonly kind: "wait" } | WordCheckJob;
 
+export interface WordCorrectionRow {
+  icon: string;
+  label: string;
+  sub?: string;
+  run(): void;
+}
+
+/** A correction bound to the ink and document from which it was offered. */
+export interface WordCorrection {
+  readonly read: string;
+  readonly suggestions: readonly string[];
+  readonly margin: number | null;
+  readonly threshold: number;
+  readonly current: boolean;
+  replace(word: string): string;
+  show(content: {
+    chips: readonly string[];
+    onChip(word: string): void;
+    rows: readonly WordCorrectionRow[];
+  }): void;
+  edit(submit: (text: string) => void): void;
+  answer(kind: "misread" | "mistake" | "ignore", text: string): Promise<void>;
+}
+
 export type BackgroundStep =
   { readonly kind: "wait" } | { readonly kind: "clear"; apply(): void } | BackgroundReading;
 
@@ -75,6 +99,7 @@ export interface HandwritingService {
   background(view: ViewContext): BackgroundStep | null;
   wordCheck(view: ViewContext): WordCheckStep | null;
   watchWordChecking(view: ViewContext, listener: () => void): Disposable;
+  watchWordCorrections(view: ViewContext, listener: (word: WordCorrection) => void): Disposable;
   learn(): Promise<void>;
   enabled(): boolean;
   page(view: ViewContext): HandwritingPageSession | null;

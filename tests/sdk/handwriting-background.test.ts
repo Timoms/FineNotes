@@ -39,6 +39,7 @@ it("runs the background job and ignores a result after the plugin stops", async 
           enabled: () => true,
           wordCheck: () => null,
           watchWordChecking: () => ({ dispose() {} }),
+          watchWordCorrections: () => ({ dispose() {} }),
           revision: () => 1,
           page: () => null,
           model: async () => ({ name: "x", layers: 1, hidden: 1, lmContexts: 0, simd: false }),

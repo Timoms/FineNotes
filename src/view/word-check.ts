@@ -28,10 +28,9 @@ import {
   parseWordList,
   serializeCorrections,
 } from "../recognition/hwr/corrections";
-import { type LexiconSuggestion, SUGGEST_MARGIN, replaceCore } from "../recognition/hwr/lexicon";
+import type { LexiconSuggestion } from "../recognition/hwr/lexicon";
 import type { Stroke } from "../model/document";
 import { DialogKeyboard } from "./dialog-keyboard";
-import { WordPopover, type WordPopoverRow } from "./word-popover";
 import { errorMessage } from "../util/errors";
 
 export function wordListPath(pluginDir: string): string {
@@ -133,61 +132,6 @@ export class WordCheck {
     return this.corrections.corrections.length;
   }
 
-  /**
-   * The card for a tapped word (word-popover.ts): what Grape read, then the
-   * answers. Nothing is changed without a tap.
-   *
-   * - When its ink fits list words about as well as the reading (margin
-   *   under `SUGGEST_MARGIN`), it is probably a misread: the best list words
-   *   come first, as chips ("Did you mean"), then Correct the reading, That's
-   *   what I wrote, and Add to dictionary.
-   * - Otherwise the ink really shows this word: That's what I wrote (with the
-   *   closest list spelling under it), Add to dictionary, then Correct.
-   *
-   * `done` runs after an answer is saved, to take the underline away;
-   * `closed` whenever the card closes, answered or not.
-   */
-  ask(
-    word: CheckedWord,
-    at: { x: number; y: number },
-    done: () => void,
-    closed: () => void = () => {},
-  ): WordPopover {
-    const read = word.word.text;
-    const found = word.suggestion;
-    const misread = !!found && found.words.length > 0 && found.margin < SUGGEST_MARGIN;
-    const reply = (kind: CorrectionKind, text: string) =>
-      void this.answer(word, kind, text).then(done);
-    const correct: WordPopoverRow = {
-      icon: "pencil",
-      label: "Correct the reading…",
-      run: () => new WordCorrectionModal(this.app, read, (text) => reply("misread", text)).open(),
-    };
-    const wrote: WordPopoverRow = {
-      icon: "check",
-      label: "That's what I wrote",
-      sub: !misread && found?.words[0] ? `Closest word: ${found.words[0]}` : undefined,
-      run: () => reply("mistake", read),
-    };
-    // Stored as "ignore", the kind's name since the first corrections files.
-    const add: WordPopoverRow = {
-      icon: "eye-off",
-      label: "Add to dictionary",
-      sub: "Never underline it again",
-      run: () => reply("ignore", read),
-    };
-    return new WordPopover(
-      at,
-      {
-        read,
-        chips: misread ? found.words : [],
-        onChip: (w) => reply("misread", replaceCore(read, w)),
-        rows: misread ? [correct, wrote, add] : [wrote, add, correct],
-      },
-      closed,
-    );
-  }
-
   /** Record an answer given elsewhere (a lassoed title corrected in its dialog). */
   record(word: CheckedWord, kind: CorrectionKind, text: string): Promise<void> {
     return this.answer(word, kind, text);
@@ -223,13 +167,14 @@ export class WordCheck {
 }
 
 /** "What does it say?": one field, prefilled with the reading. */
-class WordCorrectionModal extends Modal {
+export class WordCorrectionModal extends Modal {
   private readonly keyboard: DialogKeyboard;
 
   constructor(
     app: App,
     private readonly read: string,
     private readonly submit: (text: string) => void,
+    private readonly closed: () => void = () => {},
   ) {
     super(app);
     this.keyboard = new DialogKeyboard(this.modalEl);
@@ -275,5 +220,6 @@ class WordCorrectionModal extends Modal {
   override onClose(): void {
     this.keyboard.end();
     this.contentEl.empty();
+    this.closed();
   }
 }

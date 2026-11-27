@@ -7,8 +7,9 @@ import type {
   HandwritingService,
   BackgroundStep,
   WordCheckStep,
+  WordCorrection,
 } from "../sdk/handwriting";
-import type { ViewHandle } from "../sdk/types";
+import type { Resources, ViewHandle } from "../sdk/types";
 import type { PluginSession } from "./host";
 
 function isList(value: unknown): boolean {
@@ -19,6 +20,12 @@ export interface HandwritingPorts {
   background(view: ViewHandle, current: () => boolean): BackgroundStep | null;
   wordCheck(view: ViewHandle, current: () => boolean): WordCheckStep | null;
   watchWordChecking(view: ViewHandle, listener: () => void): { dispose(): void };
+  watchWordCorrections(
+    view: ViewHandle,
+    current: () => boolean,
+    resources: Resources,
+    listener: (word: WordCorrection) => void,
+  ): { dispose(): void };
   learn(signal: AbortSignal): Promise<void>;
   enabled(): boolean;
   revision(view: ViewHandle): number | null;
@@ -55,6 +62,21 @@ export function handwritingProvider(
           ports.watchWordChecking(view.id, () => {
             void guarded();
           }),
+        );
+      },
+      watchWordCorrections: (view, listener) => {
+        if (!session.isCurrent(view))
+          throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
+        const guarded = session.guard(listener);
+        return view.resources.add(
+          ports.watchWordCorrections(
+            view.id,
+            () => session.isCurrent(view),
+            view.resources,
+            (word) => {
+              void guarded(word);
+            },
+          ),
         );
       },
       learn: async () => {

@@ -28,6 +28,7 @@ import type {
   BackgroundStep,
   WordCheckStep,
   WordCheckJob,
+  WordCorrection,
   TemplateStart,
   TemplateTarget,
 } from "../sdk";
@@ -269,7 +270,8 @@ import {
 } from "../recognition/hwr/lexicon";
 import { editedWords, matchCase, selectionWords } from "../recognition/hwr/selection-words";
 import type { SpellingFix } from "./spelling-row";
-import type { WordPopover } from "./word-popover";
+import { WordPopover } from "./word-popover";
+import { WordCorrectionModal } from "./word-check";
 import { nextDeviceStep } from "../recognition/device-reading";
 import type { LinkableNote } from "../search/link-choices";
 import {
@@ -631,6 +633,9 @@ export class InkView extends TextFileView {
   private unwatchPluginEditingActions: Disposable | null = null;
   /** The wait before the page in view is checked for misread words. */
   private readonly wordCheckListeners = new Set<() => void>();
+  private readonly wordCorrectionListeners = new Set<
+    (index: number, ids: string[], at: { x: number; y: number }) => void
+  >();
   private calculationTimer = 0;
   private pendingCalculation: { pageId: string; strokeId: string } | null = null;
   private readonly calculatedLines = new Set<string>();
@@ -3621,41 +3626,111 @@ export class InkView extends TextFileView {
     return entry;
   }
 
-  /** A finger tapped an underlined word: ask what it says. */
-  private askAboutWord(index: number, strokeIds: string[], at: { x: number; y: number }): void {
+  /** Subscribe the plugin to taps on underlined words for this view. */
+  watchWordCorrections(
+    active: () => boolean,
+    resources: Resources,
+    listener: (word: WordCorrection) => void,
+  ): Disposable {
+    const tapped = (index: number, ids: string[], at: { x: number; y: number }): void => {
+      const word = this.prepareWordCorrection(index, ids, at, active, resources);
+      if (word) listener(word);
+    };
+    this.wordCorrectionListeners.add(tapped);
+    return { dispose: () => this.wordCorrectionListeners.delete(tapped) };
+  }
+
+  private askAboutWord(index: number, ids: string[], at: { x: number; y: number }): void {
+    for (const listener of [...this.wordCorrectionListeners]) listener(index, ids, at);
+  }
+
+  private prepareWordCorrection(
+    index: number,
+    strokeIds: string[],
+    at: { x: number; y: number },
+    active: () => boolean,
+    resources: Resources,
+  ): WordCorrection | null {
     const file = this.file;
     const surface = this.surface;
     const page = surface?.document.pages[index];
-    if (!file || !surface || !page) return;
+    if (!file || !surface || !page || !active()) return null;
+    const checked = this.checkedWords.get(page.id);
     const key = strokeKey(strokeIds);
-    const word = this.checkedWords.get(page.id)?.words.find((w) => strokeKey(w.strokeIds) === key);
-    if (!word) return;
+    const word = checked?.words.find((w) => strokeKey(w.strokeIds) === key);
+    if (!checked || !word) return null;
     const ids = new Set(strokeIds);
     const strokes = page.strokes.filter((stroke) => ids.has(stroke.id));
-    const suggestion = this.checkedWords.get(page.id)?.suggestions?.get(key) ?? null;
+    const suggestion = checked.suggestions?.get(key) ?? null;
     const asked = { note: file.path, pageId: page.id, word, strokes, suggestion };
-    // Its underline turns red while the card is open.
-    surface.setActiveWordFlag(page.id, strokeIds);
-    const closed = () => {
-      if (this.surface === surface) surface.setActiveWordFlag(null);
-    };
-    this.wordPopover?.close();
-    this.wordPopover = this.plugin.wordCheck.ask(
-      asked,
-      at,
-      () => {
-        // Answered: underline the page's words again, without this one.
-        const checked = this.checkedWords.get(page.id);
-        if (!checked || this.surface !== surface) return;
-        void this.plugin.wordCheck.flags(file.path, page.id, checked.words).then((flagged) =>
+    const doc = this.doc;
+    const hash = pageContentHash(page);
+    const current = (): boolean =>
+      active() &&
+      this.file === file &&
+      this.doc === doc &&
+      this.surface === surface &&
+      this.wordsChecked &&
+      surface.document.pages[index] === page &&
+      pageContentHash(page) === hash &&
+      this.checkedWords.get(page.id) === checked;
+    return {
+      read: word.text,
+      suggestions: suggestion?.words ?? [],
+      margin: suggestion?.margin ?? null,
+      threshold: SUGGEST_MARGIN,
+      get current() {
+        return current();
+      },
+      replace: (text) => replaceCore(word.text, text),
+      show: (content) => {
+        if (!current()) return;
+        this.wordPopover?.close();
+        surface.setActiveWordFlag(page.id, strokeIds);
+        let owned: Disposable | null = null;
+        const popover = new WordPopover(at, { read: word.text, ...content }, () => {
+          if (this.surface === surface) surface.setActiveWordFlag(null);
+          if (this.wordPopover === popover) this.wordPopover = null;
+          owned?.dispose();
+        });
+        this.wordPopover = popover;
+        owned = resources.add({ dispose: () => popover.close() });
+      },
+      edit: (submit) => {
+        if (!current()) return;
+        let owned: Disposable | null = null;
+        let closed = false;
+        const modal = new WordCorrectionModal(
+          this.app,
+          word.text,
+          (text) => {
+            if (current()) submit(text);
+          },
+          () => {
+            closed = true;
+            owned?.dispose();
+          },
+        );
+        modal.open();
+        if (!closed)
+          owned = resources.add({
+            dispose: () => {
+              if (!closed) modal.close();
+            },
+          });
+      },
+      answer: async (kind, text) => {
+        if (!current()) return;
+        await this.plugin.wordCheck.record(asked, kind, text);
+        if (!current()) return;
+        const flagged = await this.plugin.wordCheck.flags(file.path, page.id, checked.words);
+        if (current())
           surface.setWordFlags(
             page.id,
             flagged.map((w) => w.strokeIds),
-          ),
-        );
+          );
       },
-      closed,
-    );
+    };
   }
 
   private async offerHandwrittenLinks(

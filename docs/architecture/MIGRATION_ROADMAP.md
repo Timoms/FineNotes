@@ -1145,3 +1145,14 @@ The word-check, background, page-reader, practice and command suites passed
 Typecheck, review lint and diff checks passed. Correction popovers and semantic
 selection orchestration remain in the host and are not yet migrated; desktop
 verification and the complete M8.2 gates remain pending.
+
+### M8.2 handwriting — word correction batch
+
+The handwriting plugin now owns correction choices, their ordering and actions.
+The SDK exposes page-bound correction sessions; the host retains the existing
+popover and editor, lexicon, correction file, and learning data. Sessions reject
+answers after the view, page ink, setting, or plugin lifetime changes, and close
+open UI on view disposal. Focused SDK and view tests cover action ordering,
+correction, stale callbacks and lifecycle cleanup. Desktop correction and model
+training remain unverified. Next: migrate semantic selection and handwritten
+link orchestration, then run the complete M8.2 gates.

@@ -4,6 +4,7 @@ import {
   DEVICE_READ_NEXT_MS,
   WORD_CHECK_WAIT_MS,
   type WordCheckStep,
+  type WordCorrection,
   type PluginDefinition,
 } from "../../sdk";
 
@@ -21,6 +22,41 @@ export function handwritingPlugin(): PluginDefinition {
         const handwriting = context.service("handwriting");
         const document = context.service("document");
         context.onView((view) => {
+          handwriting.watchWordCorrections(view, (word: WordCorrection) => {
+            if (!word.current) return;
+            const misread =
+              word.suggestions.length > 0 && word.margin !== null && word.margin < word.threshold;
+            const answer = (kind: "misread" | "mistake" | "ignore", text: string): void => {
+              if (word.current) void word.answer(kind, text);
+            };
+            const correct = {
+              icon: "pencil",
+              label: "Correct the reading…",
+              run: () => {
+                if (word.current) word.edit((text) => answer("misread", text));
+              },
+            };
+            const wrote = {
+              icon: "check",
+              label: "That's what I wrote",
+              sub:
+                !misread && word.suggestions[0]
+                  ? `Closest word: ${word.suggestions[0]}`
+                  : undefined,
+              run: () => answer("mistake", word.read),
+            };
+            const add = {
+              icon: "eye-off",
+              label: "Add to dictionary",
+              sub: "Never underline it again",
+              run: () => answer("ignore", word.read),
+            };
+            word.show({
+              chips: misread ? word.suggestions : [],
+              onChip: (suggestion) => answer("misread", word.replace(suggestion)),
+              rows: misread ? [correct, wrote, add] : [wrote, add, correct],
+            });
+          });
           let timer: number | undefined;
           let wordTimer: number | undefined;
           const scheduleWords = (): void => {
