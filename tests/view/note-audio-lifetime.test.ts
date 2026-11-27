@@ -5,6 +5,7 @@ import type { AudioCloudJob, AudioDeviceJob, Resources } from "../../src/sdk";
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { NoteAudio } = await import("../../src/view/note-audio");
 const { transcribeCloud, transcribeDevice } = await import("../../src/plugins/audio");
+const { playbackHandler } = await import("../../src/plugins/audio/playback");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -234,4 +235,24 @@ it("closes playback and clears replay rendering when the plugin stops", () => {
   expect(fade).toHaveBeenCalledWith(null);
   expect(strokeTap).toHaveBeenCalledWith(null);
   expect(reset).toHaveBeenCalledWith(true);
+});
+
+it("routes playback and tap-to-seek through the current plugin binding", () => {
+  const item = setup();
+  const player = { recording: item.recording, seek: vi.fn(), play: vi.fn(), hint: vi.fn() };
+  let active = true;
+  item.controller.registerPlayback(() => active, playbackHandler());
+  Object.assign(item.controller, { player, load: () => player });
+  const inside = item.controller as unknown as {
+    play(recording: Recording, ms: number): void;
+    onStrokeTap(page: { epoch: number }, stroke: { t0: number }): boolean;
+  };
+  inside.play(item.recording, 250);
+  expect(player.seek).toHaveBeenLastCalledWith(250);
+  expect(inside.onStrokeTap({ epoch: 1 }, { t0: 1000 })).toBe(true);
+  expect(player.seek).toHaveBeenLastCalledWith(0);
+  expect(player.play).toHaveBeenCalledTimes(2);
+  active = false;
+  expect(inside.onStrokeTap({ epoch: 1 }, { t0: 1000 })).toBe(false);
+  expect(player.play).toHaveBeenCalledTimes(2);
 });

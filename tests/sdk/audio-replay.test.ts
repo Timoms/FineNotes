@@ -56,6 +56,7 @@ it("withdraws replay callbacks when the audio plugin stops", async () => {
     services: {
       commands: commands.provider,
       audio: audioProvider({
+        registerPlayback: () => ({ dispose() {} }),
         registerCloudTranscriber: () => ({ dispose() {} }),
         registerDeviceTranscriber: () => ({ dispose() {} }),
         transcriptionMenu: () => null,

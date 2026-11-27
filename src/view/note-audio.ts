@@ -60,6 +60,9 @@ import type {
   AudioTranscriptionMenu,
   AudioReplayContext,
   AudioReplayHandler,
+  AudioPlaybackHandler,
+  AudioPlaybackJob,
+  AudioTapJob,
   Disposable,
   Resources,
 } from "../sdk";
@@ -117,6 +120,7 @@ export class NoteAudio {
   private pill: RecordingPill | null = null;
   private tick = 0;
   private player: AudioPlayerBar | null = null;
+  private playbackBinding: { current: () => boolean; handler: AudioPlaybackHandler } | null = null;
   private replayBinding: {
     current: () => boolean;
     handler: AudioReplayHandler;
@@ -482,16 +486,57 @@ export class NoteAudio {
 
   // --- Player and tap-to-seek -------------------------------------------------------
 
-  /** Play `recording` from `fromMs` in the player bar, opening it if needed. */
+  registerPlayback(current: () => boolean, handler: AudioPlaybackHandler): Disposable {
+    const binding = { current, handler };
+    this.playbackBinding = binding;
+    return {
+      dispose: () => {
+        if (this.playbackBinding !== binding) return;
+        if (this.player) this.closePlayer();
+        this.playbackBinding = null;
+      },
+    };
+  }
+
+  /** Play a recording through the plugin's view-scoped workflow. */
   private play(recording: Recording, fromMs = 0): void {
-    if (this.recorder || this.starting) {
-      new Notice("FineNotes: stop recording before playing one back.");
-      return;
-    }
-    const player = this.load(recording);
-    if (!player) return;
-    player.seek(fromMs);
-    player.play();
+    const binding = this.playbackBinding;
+    const surface = this.host.surface();
+    const document = surface?.document;
+    const note = this.host.file();
+    const current = (): boolean =>
+      !!binding &&
+      binding.current() &&
+      this.alive &&
+      !!surface &&
+      !!note &&
+      this.host.surface() === surface &&
+      surface.document === document &&
+      this.host.file() === note;
+    if (!binding || !current()) return;
+    let loaded: AudioPlayerBar | null = null;
+    const blocked = (): boolean => !!this.recorder || this.starting;
+    const job: AudioPlaybackJob = {
+      get current() {
+        return current();
+      },
+      get blocked() {
+        return blocked();
+      },
+      blockedNotice: () => new Notice("FineNotes: stop recording before playing one back."),
+      load: () => {
+        if (!current()) return false;
+        loaded = this.load(recording);
+        return loaded !== null;
+      },
+      seek: (ms) => {
+        if (current()) loaded?.seek(ms);
+      },
+      play: () => {
+        if (current()) loaded?.play();
+      },
+    };
+    binding.handler.play(job, fromMs);
   }
 
   /** Put `recording` in the player (opening it), or say why not. */
@@ -602,29 +647,70 @@ export class NoteAudio {
    * would have done) for ink written outside every recording, with a hint.
    */
   private onStrokeTap(page: Page, stroke: Stroke): boolean {
+    const binding = this.playbackBinding;
     const player = this.player;
-    if (!player) return false;
+    const surface = this.host.surface();
+    const document = surface?.document;
+    const note = this.host.file();
+    const current = (): boolean =>
+      !!binding &&
+      binding.current() &&
+      this.alive &&
+      !!player &&
+      !!surface &&
+      !!note &&
+      this.player === player &&
+      this.host.surface() === surface &&
+      surface.document === document &&
+      this.host.file() === note;
+    if (!binding || !player || !current()) return false;
     const at = strokeTime(page, stroke);
-    if (at === null) {
-      player.hint("That ink has no time stamp — it was written before version 0.5.");
-      return false;
-    }
-    const hit = findRecordingAt(this.recordings(), at, player.recording?.id);
-    if (!hit) {
-      player.hint(
-        this.recordings().length > 1
-          ? "That was written outside every recording in this note."
-          : "That was written outside this recording — there is nothing to play there.",
-      );
-      return false;
-    }
-    const loaded = this.load(hit.recording);
-    if (!loaded) return true;
-    const target = seekTargetMs(hit.offsetMs, hit.recording.duration);
-    loaded.seek(target);
-    loaded.play();
-    loaded.hint(`Playing from ${formatClock(target)}, just before that was written.`);
-    return true;
+    const recordings = [...this.recordings()];
+    let loaded: AudioPlayerBar | null = null;
+    const job: AudioTapJob = {
+      get current() {
+        return current();
+      },
+      timestamp: at,
+      many: recordings.length > 1,
+      find: () => {
+        if (!current() || at === null) return null;
+        const hit = findRecordingAt(recordings, at, player.recording?.id);
+        return hit
+          ? {
+              index: recordings.indexOf(hit.recording),
+              offset: hit.offsetMs,
+              duration: hit.recording.duration,
+            }
+          : null;
+      },
+      load: (index) => {
+        if (!current() || !Number.isInteger(index)) return false;
+        const selected = recordings[index];
+        const held =
+          selected && this.recordings().find((recording) => sameRecording(recording, selected));
+        loaded = held ? this.load(held) : null;
+        return loaded !== null;
+      },
+      target: (offset, duration) => seekTargetMs(offset, duration),
+      seek: (ms) => {
+        if (current()) loaded?.seek(ms);
+      },
+      play: () => {
+        if (current()) loaded?.play();
+      },
+      hint: (kind, ms) => {
+        if (!current()) return;
+        if (kind === "untimed")
+          player.hint("That ink has no time stamp — it was written before version 0.5.");
+        else if (kind === "outside-many")
+          player.hint("That was written outside every recording in this note.");
+        else if (kind === "outside")
+          player.hint("That was written outside this recording — there is nothing to play there.");
+        else loaded?.hint(`Playing from ${formatClock(ms ?? 0)}, just before that was written.`);
+      },
+    };
+    return binding.handler.tap(job);
   }
 
   // --- Transcription ----------------------------------------------------------------

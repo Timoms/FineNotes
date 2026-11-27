@@ -24,6 +24,33 @@ export interface AudioService {
   ): Disposable;
   transcriptionMenu(view: ViewContext, device: boolean): AudioTranscriptionMenu | null;
   registerReplay(view: ViewContext, replay: AudioReplayHandler): Disposable;
+  registerPlayback(view: ViewContext, playback: AudioPlaybackHandler): Disposable;
+}
+
+export interface AudioPlaybackJob {
+  readonly current: boolean;
+  readonly blocked: boolean;
+  blockedNotice(): void;
+  load(): boolean;
+  seek(ms: number): void;
+  play(): void;
+}
+
+export interface AudioTapJob {
+  readonly current: boolean;
+  readonly timestamp: number | null;
+  readonly many: boolean;
+  find(): { index: number; offset: number; duration: number } | null;
+  load(index: number): boolean;
+  target(offset: number, duration: number): number;
+  seek(ms: number): void;
+  play(): void;
+  hint(kind: "untimed" | "outside" | "outside-many" | "playing", ms?: number): void;
+}
+
+export interface AudioPlaybackHandler {
+  play(job: AudioPlaybackJob, fromMs: number): void;
+  tap(job: AudioTapJob): boolean;
 }
 
 export interface AudioReplayContext {

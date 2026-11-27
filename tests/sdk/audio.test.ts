@@ -22,6 +22,7 @@ it("stops a pending cloud transcription before upload when the plugin stops", as
     services: {
       commands: commands.provider,
       audio: audioProvider({
+        registerPlayback: () => ({ dispose() {} }),
         registerReplay: () => ({ dispose() {} }),
         transcriptionMenu: () => null,
         registerDeviceTranscriber: () => ({ dispose() {} }),
@@ -126,6 +127,7 @@ it("does not start device transcription after a view closes during confirmation"
     services: {
       commands: commands.provider,
       audio: audioProvider({
+        registerPlayback: () => ({ dispose() {} }),
         registerReplay: () => ({ dispose() {} }),
         transcriptionMenu: () => null,
         registerCloudTranscriber: () => ({ dispose() {} }),
@@ -172,6 +174,7 @@ it("chooses zero, one or many recordings and ignores a stale picker", async () =
     services: {
       commands: commands.provider,
       audio: audioProvider({
+        registerPlayback: () => ({ dispose() {} }),
         registerReplay: () => ({ dispose() {} }),
         registerCloudTranscriber: () => ({ dispose() {} }),
         registerDeviceTranscriber: () => ({ dispose() {} }),

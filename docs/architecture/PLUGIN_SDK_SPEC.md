@@ -1004,6 +1004,8 @@ the picker and rejects a recording removed before selection.
 Replay timing and page-follow decisions run in the audio plugin; the host
 provides a detached stroke timeline and retains player, input and rendering
 control. The binding closes playback and clears rendering hooks on shutdown.
+Playback and tap-to-seek choices also use scoped audio jobs; the host keeps
+recording lookup and player operations.
 
 ```ts
 export interface ImportedNotebook {
