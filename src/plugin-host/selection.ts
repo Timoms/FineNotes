@@ -6,6 +6,7 @@ import type {
   SelectionGestureJob,
   SelectionStartContext,
   SelectionMode,
+  SelectionMoveJob,
   SelectionService,
   ViewContext,
   ViewHandle,
@@ -46,6 +47,7 @@ export function selectionProvider(
         const gesture = session.guard((job: SelectionGestureJob) => handler.gesture(job));
         const finish = session.guard((job: SelectionFinishJob) => handler.finish(job));
         const start = session.guard((context: SelectionStartContext) => handler.start(context));
+        const move = session.guard((job: SelectionMoveJob) => handler.move(job));
         return view.resources.add(
           ports.registerGesture(view.id, () => session.isCurrent(view), {
             gesture: (job) => {
@@ -55,6 +57,9 @@ export function selectionProvider(
               if (session.isCurrent(view)) finish(job);
             },
             start: (context) => (session.isCurrent(view) ? (start(context) ?? null) : null),
+            move: (job) => {
+              if (session.isCurrent(view)) move(job);
+            },
           }),
         );
       },

@@ -6,7 +6,12 @@ import { Scope } from "../../src/plugin-host/scope";
 import { selectionProvider } from "../../src/plugin-host/selection";
 import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
-import { finishSelection, selectionPlugin, startSelection } from "../../src/plugins/selection";
+import {
+  finishSelection,
+  moveSelection,
+  selectionPlugin,
+  startSelection,
+} from "../../src/plugins/selection";
 import type {
   Control,
   PluginDefinition,
@@ -15,10 +20,40 @@ import type {
   SelectionFinishJob,
   SelectionStartContext,
   SelectionStartDecision,
+  SelectionMoveJob,
   SelectionService,
   NativeToolService,
   ViewContext,
 } from "../../src/sdk";
+
+it.each([
+  [{ mode: "freehand", moved: true }, ["stop", "points", "update", "lasso"]],
+  [{ mode: "single" }, ["update"]],
+  [{ hasSpace: true }, ["update", "space"]],
+  [{ smartClip: true }, ["update", "clip"]],
+  [{}, ["update", "lasso"]],
+  [{ held: true }, []],
+  [{ current: false }, []],
+] as const)("sequences the existing lasso move for %o", (override, expected) => {
+  const calls: string[] = [];
+  const job: SelectionMoveJob = {
+    current: true,
+    mode: "rect",
+    held: false,
+    moved: false,
+    hasSpace: false,
+    smartClip: false,
+    stopPress: () => calls.push("stop"),
+    addPoints: () => calls.push("points"),
+    updatePoint: () => calls.push("update"),
+    dragSpace: () => calls.push("space"),
+    previewClip: () => calls.push("clip"),
+    previewLasso: () => calls.push("lasso"),
+    ...override,
+  };
+  moveSelection(job);
+  expect(calls).toEqual(expected);
+});
 
 it.each([
   [{ requested: "freehand" }, { mode: "freehand", useSpace: false, warnNoLines: false }],
@@ -90,6 +125,7 @@ describe("production selection plugin", () => {
     let gesture!: (job: SelectionGestureJob) => void;
     let finishHandler!: (job: SelectionFinishJob) => void;
     let startHandler!: (context: SelectionStartContext) => SelectionStartDecision | null;
+    let moveHandler!: (job: SelectionMoveJob) => void;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -106,6 +142,7 @@ describe("production selection plugin", () => {
             gesture = handler.gesture;
             finishHandler = handler.finish;
             startHandler = handler.start;
+            moveHandler = handler.move;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -144,6 +181,24 @@ describe("production selection plugin", () => {
     const oldGesture = gesture;
     const oldFinish = finishHandler;
     const oldStart = startHandler;
+    const oldMove = moveHandler;
+    const updatePoint = vi.fn();
+    const moveJob: SelectionMoveJob = {
+      current: true,
+      mode: "single",
+      held: false,
+      moved: false,
+      hasSpace: false,
+      smartClip: false,
+      stopPress: vi.fn(),
+      addPoints: vi.fn(),
+      updatePoint,
+      dragSpace: vi.fn(),
+      previewClip: vi.fn(),
+      previewLasso: vi.fn(),
+    };
+    oldMove(moveJob);
+    expect(updatePoint).toHaveBeenCalledOnce();
     const startContext: SelectionStartContext = {
       requested: "rect",
       forcedRectangle: false,
@@ -194,6 +249,10 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    oldMove(moveJob);
+    expect(updatePoint).toHaveBeenCalledOnce();
+    moveHandler(moveJob);
+    expect(updatePoint).toHaveBeenCalledTimes(2);
     expect(oldStart(startContext)).toBeNull();
     expect(startHandler(startContext)?.mode).toBe("rect");
     oldFinish(resultJob);
@@ -207,6 +266,8 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    moveHandler(moveJob);
+    expect(updatePoint).toHaveBeenCalledTimes(2);
     expect(startHandler(startContext)).toBeNull();
     finishHandler(resultJob);
     expect(region).toHaveBeenCalledTimes(2);

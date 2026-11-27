@@ -3,6 +3,7 @@ import type {
   SelectionFinishJob,
   SelectionGestureJob,
   SelectionMode,
+  SelectionMoveJob,
   SelectionStartContext,
   SelectionStartDecision,
 } from "../../sdk";
@@ -38,6 +39,17 @@ export function startSelection(context: SelectionStartContext): SelectionStartDe
   };
 }
 
+export function moveSelection(job: SelectionMoveJob): void {
+  if (!job.current || job.held) return;
+  if (job.moved) job.stopPress();
+  if (job.mode === "freehand") job.addPoints();
+  job.updatePoint();
+  if (!job.current || job.mode === "single") return;
+  if (job.hasSpace) job.dragSpace();
+  else if (job.smartClip) job.previewClip();
+  else job.previewLasso();
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -58,6 +70,7 @@ export function selectionPlugin(): PluginDefinition {
             gesture: selectionGesture,
             finish: finishSelection,
             start: startSelection,
+            move: moveSelection,
           });
         });
         context.service("ui").toolbar({

@@ -14,6 +14,7 @@ describe("SDK selection adapter", () => {
       gesture: () => {},
       finish: () => {},
       start: () => null,
+      move: () => {},
     });
     registration.dispose();
     registration.dispose();

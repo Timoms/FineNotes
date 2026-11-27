@@ -25,12 +25,18 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
-import { finishSelection, selectionGesture, startSelection } from "../../src/plugins/selection";
+import {
+  finishSelection,
+  moveSelection,
+  selectionGesture,
+  startSelection,
+} from "../../src/plugins/selection";
 import type {
   EraserDabJob,
   EraserGestureJob,
   SelectionGestureJob,
   SelectionFinishJob,
+  SelectionMoveJob,
   ShapePresetJob,
 } from "../../src/sdk";
 
@@ -253,6 +259,60 @@ describe("plugin shape preset routing", () => {
 });
 
 describe("plugin selection gesture routing", () => {
+  it("expires retained lasso move operations", () => {
+    let retained!: SelectionMoveJob;
+    const lasso = {
+      mode: "rect",
+      origin: { x: 10, y: 10 },
+      to: { x: 10, y: 10 },
+      held: false,
+      space: null,
+    };
+    const surface = surfaceWith({
+      callbacks: {
+        selectionMove: (job: SelectionMoveJob) => {
+          retained = job;
+        },
+      },
+      lasso,
+      drawingSmartClip: false,
+      baseScale: 1,
+      userZoom: 1,
+    });
+    run(surface, "selectMove", [{ x: 50, y: 50 }]);
+    expect(retained.current).toBe(false);
+    retained.updatePoint();
+    expect(lasso.to).toEqual({ x: 10, y: 10 });
+  });
+
+  it.each([false, true])("routes a rectangle move with Smart Clip=%s", (smartClip) => {
+    const renderLasso = vi.fn();
+    const renderSmartClip = vi.fn();
+    const stopPress = vi.fn();
+    const lasso = {
+      box: { index: 0, width: 100, height: 100 },
+      mode: "rect",
+      origin: { x: 10, y: 10 },
+      to: { x: 10, y: 10 },
+      held: false,
+      space: null,
+    };
+    const surface = surfaceWith({
+      callbacks: { selectionMove: moveSelection },
+      lasso,
+      drawingSmartClip: smartClip,
+      baseScale: 1,
+      userZoom: 1,
+      stopPress,
+      renderer: { renderLasso, renderSmartClip },
+    });
+    run(surface, "selectMove", [{ x: 50, y: 50 }]);
+    expect(lasso.to).toEqual({ x: 50, y: 50 });
+    expect(stopPress).toHaveBeenCalledOnce();
+    expect(renderLasso).toHaveBeenCalledTimes(smartClip ? 0 : 1);
+    expect(renderSmartClip).toHaveBeenCalledTimes(smartClip ? 1 : 0);
+  });
+
   it("starts a rectangular fallback on unruled pages through the plugin", () => {
     const p = page("p1", []);
     const flashReadout = vi.fn();

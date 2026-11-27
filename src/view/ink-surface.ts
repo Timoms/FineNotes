@@ -9,6 +9,7 @@ import type {
   SelectionFinishJob,
   SelectionStartContext,
   SelectionStartDecision,
+  SelectionMoveJob,
   PenGestureContext,
   PenGestureKind,
   Resources,
@@ -687,6 +688,7 @@ export interface InkSurfaceCallbacks {
   selectionGesture: (job: SelectionGestureJob) => void;
   selectionFinish: (job: SelectionFinishJob) => void;
   selectionStart: (context: SelectionStartContext) => SelectionStartDecision | null;
+  selectionMove: (job: SelectionMoveJob) => void;
   /**
    * Where the box the text pill acts on is on screen (client px), or `null`
    * when there is none: the host floats the pill beside it, as GoodNotes
@@ -7791,28 +7793,81 @@ export class InkSurface {
   private selectMove(samples: readonly Pt[]): void {
     const lasso = this.lasso;
     const last = samples[samples.length - 1];
-    if (!lasso || !last || lasso.held) return;
-    const scale = this.unitScale;
-    const moved = Math.hypot(last.x - lasso.origin.x, last.y - lasso.origin.y) * scale;
-    if (moved > TAP_SLOP_PX) this.stopPress();
-    if (lasso.mode === "freehand") for (const sample of samples) lasso.path.add(sample);
-    lasso.to = { x: last.x, y: last.y };
-    if (lasso.mode === "single") return;
-    if (lasso.space) {
-      this.dragSpace(lasso, lasso.space);
-      return;
+    if (!lasso || !last) return;
+    const moved =
+      Math.hypot(last.x - lasso.origin.x, last.y - lasso.origin.y) * this.unitScale > TAP_SLOP_PX;
+    let active = true;
+    let stopped = false;
+    let added = false;
+    let updated = false;
+    let previewed = false;
+    const current = (): boolean => active && this.lasso === lasso;
+    try {
+      this.callbacks.selectionMove({
+        get current() {
+          return current();
+        },
+        mode: lasso.mode,
+        held: lasso.held,
+        moved,
+        hasSpace: Boolean(lasso.space),
+        smartClip: this.drawingSmartClip,
+        stopPress: () => {
+          if (!current() || stopped || !moved) return;
+          stopped = true;
+          this.stopPress();
+        },
+        addPoints: () => {
+          if (!current() || added || updated || lasso.mode !== "freehand") return;
+          added = true;
+          for (const sample of samples) lasso.path.add(sample);
+        },
+        updatePoint: () => {
+          if (!current() || updated) return;
+          updated = true;
+          lasso.to = { x: last.x, y: last.y };
+        },
+        dragSpace: () => {
+          if (!current() || !updated || previewed || !lasso.space || lasso.mode === "single")
+            return;
+          previewed = true;
+          this.dragSpace(lasso, lasso.space);
+        },
+        previewClip: () => {
+          if (
+            !current() ||
+            !updated ||
+            previewed ||
+            lasso.space ||
+            lasso.mode === "single" ||
+            !this.drawingSmartClip
+          )
+            return;
+          previewed = true;
+          const bounds = polygonOf(this.lassoLoop(lasso))?.bounds;
+          if (bounds) this.renderer?.renderSmartClip(lasso.box.index, bounds);
+        },
+        previewLasso: () => {
+          if (
+            !current() ||
+            !updated ||
+            previewed ||
+            lasso.space ||
+            lasso.mode === "single" ||
+            this.drawingSmartClip
+          )
+            return;
+          previewed = true;
+          const loop = this.lassoLoop(lasso);
+          this.renderer?.renderLasso(
+            lasso.box.index,
+            lasso.mode === "freehand" ? smoothLoop(loop) : loop,
+          );
+        },
+      });
+    } finally {
+      active = false;
     }
-    const loop = this.lassoLoop(lasso);
-    if (this.drawingSmartClip) {
-      const bounds = polygonOf(loop)?.bounds;
-      if (bounds) this.renderer?.renderSmartClip(lasso.box.index, bounds);
-      return;
-    }
-    // Drawn rounded off, as GoodNotes draws it; taken on the loop as drawn.
-    this.renderer?.renderLasso(
-      lasso.box.index,
-      lasso.mode === "freehand" ? smoothLoop(loop) : loop,
-    );
   }
 
   /** The lasso's pen stayed put long enough: open the tap-and-hold bar where it is. */

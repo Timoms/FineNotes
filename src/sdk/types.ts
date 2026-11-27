@@ -1023,10 +1023,27 @@ export interface SelectionStartDecision {
   readonly warnNoLines: boolean;
 }
 
+/** A lasso move without exposing calibrated points or document content. */
+export interface SelectionMoveJob {
+  readonly current: boolean;
+  readonly mode: SelectionMode;
+  readonly held: boolean;
+  readonly moved: boolean;
+  readonly hasSpace: boolean;
+  readonly smartClip: boolean;
+  stopPress(): void;
+  addPoints(): void;
+  updatePoint(): void;
+  dragSpace(): void;
+  previewClip(): void;
+  previewLasso(): void;
+}
+
 export interface SelectionGestureHandler {
   gesture(job: SelectionGestureJob): void;
   finish(job: SelectionFinishJob): void;
   start(context: SelectionStartContext): SelectionStartDecision | null;
+  move(job: SelectionMoveJob): void;
 }
 
 export interface SelectionService {
