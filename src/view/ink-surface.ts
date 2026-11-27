@@ -6038,7 +6038,7 @@ export class InkSurface {
     const result = recognizeAtZoom(builder.points(), this.userZoom, { held: true });
     this.diagHold = { fired: true, verdict: verdictOf(builder.points(), true) };
     this.hudVerdict("hold", builder.points(), result, true);
-    if (!result || (result.kind === "line" && this.toolState.tool !== "shape")) return;
+    if (!result || !this.acceptRecognizedShape(result.kind)) return;
     const pivot = shapePivot(result.kind, result.pts);
     if (!pivot) return;
     this.snap = {
@@ -6487,7 +6487,17 @@ export class InkSurface {
     const practice = Boolean(this.practice);
     return (
       this.callbacks.penGesturePolicy?.({ kind, enabled, practice }) ??
-      (enabled && (kind === "auto-shape" || kind === "circle" ? !practice : true))
+      (enabled &&
+        kind !== "recognized-line" &&
+        (kind === "auto-shape" || kind === "circle" ? !practice : true))
+    );
+  }
+
+  private acceptRecognizedShape(kind: ShapeKind): boolean {
+    return (
+      kind !== "line" ||
+      this.toolState.tool === "shape" ||
+      this.allowPenGesture("recognized-line", true)
     );
   }
 
@@ -6554,7 +6564,7 @@ export class InkSurface {
       // have trailed a tail as it left the glass.
       const held = heldLongEnough;
       shape = recognizeAtZoom(sampledPoints, this.userZoom, { held });
-      if (shape?.kind === "line" && this.toolState.tool !== "shape") shape = null;
+      if (shape && !this.acceptRecognizedShape(shape.kind)) shape = null;
       this.hudVerdict(cancelledWhileHeld ? "cx-hold" : "lift", sampledPoints, shape, held);
     } else if (!shape && this.debug) {
       this.hud.mark(final ? "lift·nohold" : "cx·nohold");

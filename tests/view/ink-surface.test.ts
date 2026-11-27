@@ -2185,11 +2185,14 @@ describe("pen gesture policy", () => {
     });
     expect(run(surface, "snapOnLift")).toBe(false);
     expect(decide).toHaveBeenCalledWith({ kind: "auto-shape", enabled: true, practice: false });
+    expect(run(surface, "acceptRecognizedShape", "line")).toBe(false);
+    expect(run(surface, "acceptRecognizedShape", "circle")).toBe(true);
     state.tool = "shape";
+    expect(run(surface, "acceptRecognizedShape", "line")).toBe(true);
     expect(run(surface, "snapOnLift")).toBe(true);
-    expect(decide).toHaveBeenCalledOnce();
+    expect(decide).toHaveBeenCalledTimes(2);
     expect(run(surface, "allowPenGesture", "scribble", false)).toBe(false);
-    expect(decide).toHaveBeenCalledOnce();
+    expect(decide).toHaveBeenCalledTimes(2);
     expect(run(surface, "allowPenGesture", "circle", true)).toBe(false);
     expect(decide).toHaveBeenLastCalledWith({ kind: "circle", enabled: true, practice: false });
   });

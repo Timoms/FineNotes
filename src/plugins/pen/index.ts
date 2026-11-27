@@ -333,6 +333,7 @@ export function penPlugin(): PluginDefinition {
             view,
             (state) =>
               state.enabled &&
+              state.kind !== "recognized-line" &&
               (state.kind === "auto-shape" || state.kind === "circle" ? !state.practice : true),
           );
         });
