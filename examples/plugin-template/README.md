@@ -33,3 +33,12 @@ npx tsc -p tsconfig.sdk.json --outDir "$sdk_types_dir"
 The output contains declarations for the public SDK only. It does not contain
 JavaScript, a standalone runtime or an installable package. SDK 0.1.0 remains a
 draft while the migration and compatibility review continue.
+
+## Rehearse package consumption locally
+
+Run `npm run sdk:rehearse` to build a private `@finenotes-x/sdk` package in
+a fresh temporary directory. It checks that the bundled runtime only uses
+SDK source, compiles a separate TypeScript consumer using bundler resolution,
+and runs the JavaScript entry in Node. The script prints the package path.
+The artifact contains SDK helpers and declarations. Plugin activation and
+services still run inside a FineNotes development build.

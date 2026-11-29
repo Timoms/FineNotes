@@ -105,6 +105,9 @@ SDK range and capabilities and persists local enable/disable choices. The
 catalogue remains explicit: this does not discover or execute external code. A
 [view-decoration example](../../examples/view-decoration/README.md) shows
 screen-only rendering and view/plugin cleanup with a focused lifecycle test.
+The local SDK package check (`npm run sdk:rehearse`) produces a private
+temporary package and checks independent declaration and JavaScript consumers.
+It uses the draft compatibility version and adds no runtime plugin discovery.
 
 ## Future developer experience
 

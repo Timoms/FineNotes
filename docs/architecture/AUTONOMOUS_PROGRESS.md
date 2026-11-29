@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: page template PDF export lifecycle
+## Current batch: local SDK package rehearsal
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1169,7 +1169,7 @@ No external service or physical stylus was exercised.
 
 ### Page template PDF export lifecycle
 
-The templates SDK carries its view lifetime into page PDF rendering and
+Commit `a6e4538` carries the templates SDK view lifetime into page PDF rendering and
 storage. Replacing the notebook, removing the page or stopping the plugin
 before the write cancels the operation. Template storage rechecks the source
 after measuring the PDF and before creating its file. The source notebook,
@@ -1181,6 +1181,24 @@ statements, 87.80% branches, 93.94% functions and 95.57% lines. Typecheck,
 lint, review lint, formatting, diff checks and an isolated production build
 passed. The initial build found an untyped test spy; the typed spy passed the
 rerun and made no runtime change.
+
+The verified `a6e4538` build was deployed and byte compared only in Development.
+The live Save page as template command used an in-memory library destination
+inside the disposable fixture folder. It produced a 42,789-byte one-page
+PDF with a content stream. The source notebook stayed byte-for-byte unchanged,
+and the previous library setting was restored without saving a settings change.
+
+### Local SDK package rehearsal
+
+`npm run sdk:rehearse` now creates a private SDK package under a new temporary
+directory. The script bundles only SDK source, emits SDK declarations, compiles
+a TypeScript consumer outside the repository and imports the package by name
+in Node. The package continues to advertise draft SDK 0.1.0. FineNotes remains
+the runtime for plugin activation and services. No distribution mechanism was
+added.
+The rehearsal, the three declaration, boundary and template suites (five
+tests), changed-file lint, formatting and diff checks passed. The successful
+artifact was left in its task-owned temporary directory.
 
 ## Pending acceptance
 
@@ -1202,10 +1220,10 @@ active window still belongs to Development.
 
 Next: verify concurrent vault writes, reload, close and recovery in a
 disposable Development notebook. Check physical pen feel where a device is
-available. Next, verify the page-as-template PDF in Development if the
-configured library can be scoped to disposable fixtures. Then check M10's
-local SDK packaging, preserving draft compatibility and proving independent
-declaration and runtime consumption without publication. The
+available. Next, verify the Bundled plugins settings rows and restored
+enable/disable state in Development. Continue M10 by auditing remaining
+host compatibility branches against the demonstrated parity and checking
+developer diagnostics for blocked capabilities and dependencies. The
 remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
