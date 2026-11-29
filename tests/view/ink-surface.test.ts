@@ -29,6 +29,7 @@ import * as pasteChoice from "../../src/view/paste-choice";
 import * as systemClipboard from "../../src/view/system-clipboard";
 import { inkFrom, rectangle } from "../ink/ink-synth";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
+import { annotationActions } from "../../src/plugins/annotations";
 import { shapePresetGesture } from "../../src/plugins/shape";
 import { startPen } from "../../src/plugins/pen";
 import {
@@ -51,6 +52,9 @@ import {
   tapSelection,
 } from "../../src/plugins/selection";
 import type {
+  EditingOperation,
+  EditingState,
+  Resources,
   EraserDabJob,
   EraserGestureJob,
   SelectionGestureJob,
@@ -92,6 +96,21 @@ function surfaceWith(state: State): State {
 function run<T = unknown>(surface: State, method: string, ...args: unknown[]): T {
   const fn = (InkSurface.prototype as unknown as Record<string, (...a: unknown[]) => T>)[method];
   return fn.apply(surface, args);
+}
+
+const actionResources: Resources = {
+  signal: new AbortController().signal,
+  add: (resource) => resource,
+};
+
+function annotationMenu(
+  state: EditingState,
+  operations: Partial<Record<EditingOperation, (resources: Resources) => void>>,
+): SelectionAction[] {
+  return annotationActions(state).map((action) => ({
+    ...action,
+    run: () => operations[action.operation]?.(actionResources),
+  }));
 }
 
 afterEach(() => {
@@ -2386,6 +2405,7 @@ describe("Add to contents on a selection", () => {
       palette: [],
       toolState: {},
       callbacks: {
+        editingActions: annotationMenu,
         onAddSection: () => undefined,
         onLinkStrokes: () => undefined,
         onAddComment: (...args: unknown[]) => comments.push(args),
@@ -2412,7 +2432,7 @@ describe("Add to contents on a selection", () => {
     expect(last.kind === "action" && last.action.id).toBe("delete");
     // A comment is pinned at the selection's top-right corner.
     actions.find((a) => a.id === "comment")?.run?.();
-    expect(comments).toEqual([[0, { x: 300, y: 105 }]]);
+    expect(comments).toEqual([[0, { x: 300, y: 105 }, actionResources]]);
   });
 
   it("is not offered when the host takes no sections", () => {
@@ -2447,6 +2467,7 @@ describe("handwritten links", () => {
       linkSuggestions: new Map(),
       wordFlags: new Map(),
       callbacks: {
+        editingActions: annotationMenu,
         onLinkStrokes: (...args: unknown[]) => asked.push(args),
         onOpenLink: (target: string) => opened.push(target),
         onSuggestedLink: (...args: unknown[]) => offered.push(args),
@@ -2477,7 +2498,7 @@ describe("handwritten links", () => {
     const acts = l.actions(["rest"]);
     expect(acts.map((a) => a.label)).toEqual(["Link to…"]);
     acts[0].run?.();
-    expect(l.asked).toEqual([[0, ["rest"], null]]);
+    expect(l.asked).toEqual([[0, ["rest"], null, actionResources]]);
   });
 
   it("offers Change, Open and Remove for linked ink", () => {
@@ -2485,7 +2506,7 @@ describe("handwritten links", () => {
     const acts = l.actions(["fir"]);
     expect(acts.map((a) => a.label)).toEqual(["Change link", "Open link", "Remove link"]);
     acts[0].run?.();
-    expect(l.asked).toEqual([[0, ["fir"], "Signals#FIR"]]);
+    expect(l.asked).toEqual([[0, ["fir"], "Signals#FIR", actionResources]]);
     acts[1].run?.();
     expect(l.opened).toEqual(["Signals#FIR"]);
     acts[2].run?.();
@@ -2498,6 +2519,14 @@ describe("handwritten links", () => {
     expect(l.actions(["fir"])).toEqual([]);
     const k = linked();
     expect(k.actions([])).toEqual([]);
+  });
+
+  it("removes the annotation menu when its plugin stops and keeps existing link taps", () => {
+    const l = linked();
+    Object.assign(l.surface.callbacks as object, { editingActions: () => null });
+    expect(l.actions(["fir"])).toEqual([]);
+    expect(run<boolean>(l.surface, "openLinkAt", l.p, { x: 150, y: 115 }, 6)).toBe(true);
+    expect(l.opened).toEqual(["Signals#FIR"]);
   });
 
   it("a finger tap on linked ink, or just under it, opens the link; elsewhere it does not", () => {

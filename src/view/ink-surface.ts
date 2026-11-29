@@ -356,7 +356,6 @@ import {
   FlipImage,
   type ImageLayer,
   ReorderImage,
-  IMAGE_OPACITIES,
   SetImageLocked,
   SetImageFront,
   SetImageOpacity,
@@ -9156,112 +9155,7 @@ export class InkSurface {
         this.doc.pages.includes(page) &&
         page.images.includes(sel.image),
     );
-    return actions ?? this.legacyImageActions(sel);
-  }
-
-  private legacyImageActions(sel: { pageId: string; image: ImageElement }): SelectionAction[] {
-    const page = this.doc.pages.find((candidate) => candidate.images.includes(sel.image));
-    const can = (to: ImageLayer): boolean =>
-      page !== undefined && canReorderImage(page, sel.image, to);
-    return [
-      {
-        id: "crop",
-        icon: "crop",
-        label: "Crop",
-        group: "crop",
-        bar: true,
-        menu: "none",
-        run: () => this.startCrop(),
-      },
-      {
-        id: "cut",
-        icon: "scissors",
-        label: "Cut",
-        group: "edit",
-        bar: true,
-        menu: "tile",
-        run: () => this.cutSelection(),
-      },
-      {
-        id: "copy",
-        icon: "copy",
-        label: "Copy",
-        group: "edit",
-        menu: "tile",
-        run: () => this.copySelection(),
-      },
-      {
-        id: "duplicate",
-        icon: "copy-plus",
-        label: "Duplicate",
-        group: "edit",
-        bar: true,
-        menu: "tile",
-        run: () => this.duplicateSelectedImage(),
-      },
-      { ...this.pasteAction(sel.pageId, undefined, page), menu: "tile" },
-      {
-        id: "front",
-        icon: "bring-to-front",
-        label: "Bring to front",
-        group: "arrange",
-        segment: "Arrange",
-        enabled: can("front"),
-        run: () => this.reorderSelectedImage("front"),
-      },
-      {
-        id: "back",
-        icon: "send-to-back",
-        label: "Send to back",
-        group: "arrange",
-        segment: "Arrange",
-        enabled: can("back"),
-        run: () => this.reorderSelectedImage("back"),
-      },
-      {
-        id: "lock",
-        icon: "lock",
-        label: "Lock image",
-        group: "edit",
-        run: () => this.lockSelectedImage(),
-      },
-      {
-        id: "crop-image",
-        icon: "crop",
-        label: "Crop image",
-        group: "crop-image",
-        run: () => this.startCrop(),
-      },
-      ...flipActions((axis) => this.flipSelectedImage(axis), "arrange"),
-      {
-        id: "in-front",
-        icon: "layers",
-        label: "In front of ink",
-        group: "opacity",
-        checked: sel.image.front === true,
-        run: () => this.setSelectedImageFront(sel.image.front !== true),
-      },
-      ...IMAGE_OPACITIES.map((opacity): SelectionAction => ({
-        id: `opacity-${opacity}`,
-        icon: opacity === 1 ? "circle" : "circle-dashed",
-        label: `${Math.round(opacity * 100)} %`,
-        group: "opacity",
-        segment: "Opacity",
-        showLabel: true,
-        checked: Math.abs((sel.image.opacity ?? 1) - opacity) < 0.005,
-        run: () => this.setSelectedImageOpacity(opacity),
-      })),
-      {
-        id: "delete",
-        icon: "trash-2",
-        label: "Delete",
-        group: "edit",
-        menuGroup: "delete",
-        bar: true,
-        destructive: true,
-        run: () => this.deleteSelectedImage(),
-      },
-    ];
+    return actions ?? [];
   }
 
   /**
@@ -9562,43 +9456,8 @@ export class InkSurface {
           },
         },
         () => this.sameSelection(sel) && this.doc.pages.includes(page),
-      ) ?? this.legacyTaskActions(sel, index)
+      ) ?? []
     );
-  }
-
-  private legacyTaskActions(sel: GroupSelection, index: number): SelectionAction[] {
-    const page = this.doc.pages[index];
-    const make = this.callbacks.onMakeTask;
-    if (!page || !make || sel.strokes.length === 0) return [];
-    const ids = sel.strokes.map((stroke) => stroke.id);
-    const actions: SelectionAction[] = [
-      {
-        id: "task",
-        icon: "square-check-big",
-        label: "Task",
-        group: "turn",
-        submenu: TURN_INTO,
-        run: () => {
-          this.clearSelection();
-          make(index, ids);
-        },
-      },
-    ];
-    const held = tasksOf(page, ids);
-    if (held.length > 0) {
-      actions.push({
-        id: "untask",
-        icon: "square-x",
-        label: "Remove task",
-        group: "link",
-        run: () => {
-          if (this.callbacks.isLocked?.()) return;
-          const commands = held.map((task) => new SetTask(page, task.id, null));
-          this.applyCommand(new CompositeCommand("Remove task", commands));
-        },
-      });
-    }
-    return actions;
   }
 
   /**
@@ -9632,55 +9491,8 @@ export class InkSurface {
           },
         },
         () => this.sameSelection(sel) && this.doc.pages.includes(page),
-      ) ?? this.legacyLinkActions(sel, index)
+      ) ?? []
     );
-  }
-
-  private legacyLinkActions(sel: GroupSelection, index: number): SelectionAction[] {
-    const page = this.doc.pages[index];
-    const ask = this.callbacks.onLinkStrokes;
-    if (!page || !ask || sel.strokes.length === 0) return [];
-    const ids = sel.strokes.map((stroke) => stroke.id);
-    const links = linksOf(page, ids);
-    const one = links.length === 1 ? links[0] : null;
-    const actions: SelectionAction[] = [
-      {
-        id: "link",
-        icon: "link",
-        label: one ? "Change link" : "Link to…",
-        group: "turn",
-        submenu: TURN_INTO,
-        run: () => {
-          this.clearSelection();
-          ask(index, ids, one?.target ?? null);
-        },
-      },
-    ];
-    const open = this.callbacks.onOpenLink;
-    if (one && open) {
-      actions.push({
-        id: "open-link",
-        icon: "external-link",
-        label: "Open link",
-        group: "link",
-        bar: true,
-        run: () => open(one.target),
-      });
-    }
-    if (links.length > 0) {
-      actions.push({
-        id: "unlink",
-        icon: "unlink",
-        label: "Remove link",
-        group: "link",
-        run: () => {
-          if (this.callbacks.isLocked?.()) return;
-          const commands = linkStrokes(this.doc, page, ids, null);
-          if (commands.length > 0) this.applyCommand(new CompositeCommand("Remove link", commands));
-        },
-      });
-    }
-    return actions;
   }
 
   /** Paste, greyed while the clipboard holds nothing this surface can show. */

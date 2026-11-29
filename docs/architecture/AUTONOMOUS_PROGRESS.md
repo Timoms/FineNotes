@@ -1447,67 +1447,68 @@ Focused SDK and integration suites passed 581 tests with four skipped. The
 full suite passed 6,331 tests with nine skipped and coverage of 93.76%
 statements, 87.81% branches, 93.96% functions and 95.59% lines. Typecheck,
 lint, review lint, formatting, diff checks and an isolated production build
-passed. The 1.0 freeze and release remain gated on remaining acceptance.
+passed. The batch is committed as `4b09f43`. The 1.0 freeze remains gated on
+remaining acceptance.
+
+### M8.3 and M8.6 Development acceptance
+
+The installed SDK 0.2.0 build used the real scoped Ask storage service with
+synthetic conversation data. An independently edited source chat retained its
+exact text and a new copy held the pending local answer. The disposable
+notebook was unchanged. No provider request was made.
+
+The real Export PDF dialog produced a plain and a watermarked one-page A4
+vector PDF from the same disposable notebook. PDFKit reopened both and
+extracted the same source text. Rendered pages retained the title and rule,
+with the watermark visible only when opted in. Notebook bytes were unchanged
+and the watermark plugin's original state was restored. External share
+destinations were not exercised.
+
+### M10 Image and annotation actions
+
+Removed the duplicated image, task and handwritten link action definitions
+from the surface. The active SDK contributions supply the production menus;
+the host retains selection guards, rendering, persisted link taps, content
+mutations and history. Focused view and SDK suites passed 328 tests, and three
+annotation tests verified production menu metadata and shutdown. Image,
+task and link menu fixtures capture parity with the removed definitions and
+verify that retained callbacks cannot edit after plugin deactivation.
+
+The full suite passed 6,332 tests with nine skipped. Coverage passed
+(93.76% statements, 87.84% branches, 93.96% functions, 95.59% lines).
+Notebook compatibility and SDK boundary checks passed 146 tests. Typecheck,
+lint, review lint, formatting, diff checks and an isolated production build
+passed. The build was installed and byte-verified in Development.
 
 ## Pending acceptance
 
-- Exercise a correction, semantic selection and handwritten links with suitable
-  handwriting in a disposable Development-vault notebook. Verify persistence and
-  applicable undo/redo behavior. Exercise training with disposable practice data.
-- Verify touch, stylus and mobile behavior on physical devices. Hardware checks
-  do not block independent implementation.
-- Complete M8.3–M8.6, M9, M10 and the approved non-distributive M11 foundation;
-  run the requested milestone gates and desktop checks. Do not load third-party
-  executable plugins or send notebook data to unconfigured external services.
+- The real handwriting recognizer, correction action and persisted correction
+  store, semantic selection, handwritten link with undo and redo, and isolated
+  learner were exercised. The native correction dialog input and final
+  learner accuracy notice remain unverified.
+- Development has verified disposable import outputs, plain and watermarked
+  vector exports, and WAV playback. Real OS sharing, on-device audio
+  transcription, and microphone permission and recording are unverified.
+  No speech model was cached at the menu batch checkpoint.
+- Configured cloud provider behavior remains open. Use synthetic notebook data
+  and existing user-authorized configuration. No external request was made in
+  the recent migration checks.
+- Physical touch, stylus pressure, tilt, mobile ergonomics and performance on
+  target devices remain open. The private SDK has a versioned package and
+  declarations. The 1.0 freeze awaits required acceptance.
 
 ## Environment and next action
 
 The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
-The configured `.deploy-target` points to its plugin directory; recheck its
-canonical destination before each deployment. Before UI actions, verify the
-active window still belongs to Development.
+Verify its canonical plugin destination before each deployment and confirm
+the active view belongs to the disposable fixture before any UI action.
 
-Next: verify the saved Ask chat conflict path with synthetic local data in
-Development. Then remove the duplicated `legacyImageActions`,
-`legacyTaskActions` and `legacyLinkActions` in `InkSurface`. Keep the exact
-image menu parity fixture, require active contributions, and preserve
-existing notebook rendering and linked-ink taps. Continue the release-readiness
-review afterward.
-Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
-interrupted gestures from creating ink. Preserve all
-selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
-input, table and preset behavior, document history and shutdown cancellation;
-measure pointer performance when a suitable device is available.
-Audit remaining archive/package conversion decisions and import formats for
-parity, including cancellation and staged-write rollback. Continue PDF
-result/share migration through view-scoped SDK contracts while preserving output
-parity and partial-file rollback. Then audit remaining archive/package conversion
-decisions and import formats for M8.5 acceptance. Exercise real import outputs in Development when its window
-is accessible and re-run full gates after further implementation. Preserve picker gesture timing, cancellation,
-attachment storage, original-document guards and one-step history. Audit
-remaining archive detection, warnings and staged-write rollback. Remove obsolete orchestration only after parity, then run
-full quality gates and Development UI tests with disposable fixtures. Keep
-decompression, format parsers and vault writes host-owned.
-Continue M8.6 by auditing progress, cancellation and remaining sharing
-workflow decisions from `InkView.exportPdf` and `ExportPdfModal` through the
-view-scoped SDK plugin. Preserve streamed raster and vector PDF paths, output
-order, watermark decorations, rollback and original-document guards; inspect
-disposable exported files.
-Continue the non-distributive M11 foundation by adding developer templates,
-examples and diagnostics around the existing manifest and compatibility
-validation, with no third-party loader or distribution. Verify local management
-in the Development UI when the window becomes accessible.
-Continue M9 by migrating the remaining production pen and highlighter gesture
-and stroke policies through view-scoped SDK services, followed by shapes,
-eraser, ruler and selection. Preserve calibrated samples and host-owned
-rendering, transactions and history; use disposable pointer tests and compare
-performance against `BASELINE.md` without claiming hardware acceptance.
-Continue the M8.4 orchestration audit, keeping media engines and storage in
-the host and preserving original-document guards and in-flight results.
-Preserve recording and playback lifecycles, saved audio and transcript behavior,
-permissions, cancellation and synchronization. Do not start a microphone
-recording. Deploy a fresh verified build to Development before further desktop
-testing. Return to M8.3 external-service acceptance only with existing
-user-authorized configuration; do not send private notebook content.
-Keep credentials and unrestricted vault access in the host. Do not mark desktop,
-device or external-service checks as passed without performing them.
+Next: serialize on-device audio startup in `DeviceTranscriber.start`.
+Create a regression in `tests/view/device-transcriber-lifetime.test.ts`
+with two requests blocked on the model readiness check. Guard the preflight
+and the worker/result boundary against overlap, cancellation and release.
+Then use the foregrounded Development notebook to exercise synthetic
+desktop pointer and keyboard paths. Audit the remaining M9 selection and
+drawing fallbacks for production ownership and parity. Keep host layout,
+input calibration, file transactions and history. Run the release-readiness
+gates after the remaining independently executable changes.

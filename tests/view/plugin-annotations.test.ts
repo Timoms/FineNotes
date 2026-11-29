@@ -117,8 +117,53 @@ describe("annotations plugin", () => {
       );
     const tasks = surface.taskActions(sel, 0);
     const links = surface.linkActions(sel, 0);
-    expect(metadata(tasks)).toEqual(metadata(surface.legacyTaskActions(sel, 0)));
-    expect(metadata(links)).toEqual(metadata(surface.legacyLinkActions(sel, 0)));
+    expect(metadata(tasks)).toMatchInlineSnapshot(`
+      [
+        {
+          "group": "turn",
+          "icon": "square-check-big",
+          "id": "task",
+          "label": "Task",
+          "submenu": {
+            "icon": "wand-sparkles",
+            "label": "Turn into",
+          },
+        },
+        {
+          "group": "link",
+          "icon": "square-x",
+          "id": "untask",
+          "label": "Remove task",
+        },
+      ]
+    `);
+    expect(metadata(links)).toMatchInlineSnapshot(`
+      [
+        {
+          "group": "turn",
+          "icon": "link",
+          "id": "link",
+          "label": "Change link",
+          "submenu": {
+            "icon": "wand-sparkles",
+            "label": "Turn into",
+          },
+        },
+        {
+          "bar": true,
+          "group": "link",
+          "icon": "external-link",
+          "id": "open-link",
+          "label": "Open link",
+        },
+        {
+          "group": "link",
+          "icon": "unlink",
+          "id": "unlink",
+          "label": "Remove link",
+        },
+      ]
+    `);
     locked = true;
     tasks.find((action: { id: string }) => action.id === "untask").run();
     links.find((action: { id: string }) => action.id === "unlink").run();
@@ -133,6 +178,13 @@ describe("annotations plugin", () => {
     links.find((action: { id: string }) => action.id === "unlink").run();
     expect(page.links).toHaveLength(1);
     await host.disable("annotations");
+    surface.selection = sel;
+    expect(surface.taskActions(sel, 0)).toEqual([]);
+    expect(surface.linkActions(sel, 0)).toEqual([]);
+    tasks.find((action: { id: string }) => action.id === "untask").run();
+    links.find((action: { id: string }) => action.id === "unlink").run();
+    expect(page.tasks).toHaveLength(1);
+    expect(page.links).toHaveLength(1);
     expect(host.liveResourceCount()).toBe(0);
     await host.dispose();
   });

@@ -69,13 +69,155 @@ describe("image editing host integration", () => {
     const actions = surface.imageActions(sel);
     expect(surface.liveImageSelection()).toBe(sel);
     expect(surface.boxForImage(image).index).toBe(1);
-    expect(metadata(actions)).toEqual(metadata(surface.legacyImageActions(sel)));
+    expect(metadata(actions)).toMatchInlineSnapshot(`
+      [
+        {
+          "bar": true,
+          "group": "crop",
+          "icon": "crop",
+          "id": "crop",
+          "label": "Crop",
+          "menu": "none",
+        },
+        {
+          "bar": true,
+          "group": "edit",
+          "icon": "scissors",
+          "id": "cut",
+          "label": "Cut",
+          "menu": "tile",
+        },
+        {
+          "group": "edit",
+          "icon": "copy",
+          "id": "copy",
+          "label": "Copy",
+          "menu": "tile",
+        },
+        {
+          "bar": true,
+          "group": "edit",
+          "icon": "copy-plus",
+          "id": "duplicate",
+          "label": "Duplicate",
+          "menu": "tile",
+        },
+        {
+          "enabled": false,
+          "group": "edit",
+          "icon": "clipboard-paste",
+          "id": "paste",
+          "label": "Paste",
+          "menu": "tile",
+        },
+        {
+          "enabled": true,
+          "group": "arrange",
+          "icon": "bring-to-front",
+          "id": "front",
+          "label": "Bring to front",
+          "segment": "Arrange",
+        },
+        {
+          "enabled": false,
+          "group": "arrange",
+          "icon": "send-to-back",
+          "id": "back",
+          "label": "Send to back",
+          "segment": "Arrange",
+        },
+        {
+          "group": "edit",
+          "icon": "lock",
+          "id": "lock",
+          "label": "Lock image",
+        },
+        {
+          "group": "crop-image",
+          "icon": "crop",
+          "id": "crop-image",
+          "label": "Crop image",
+        },
+        {
+          "group": "arrange",
+          "icon": "flip-horizontal-2",
+          "id": "flip-x",
+          "label": "Flip horizontal",
+          "segment": "Flip",
+        },
+        {
+          "group": "arrange",
+          "icon": "flip-vertical-2",
+          "id": "flip-y",
+          "label": "Flip vertical",
+          "segment": "Flip",
+        },
+        {
+          "checked": false,
+          "group": "opacity",
+          "icon": "layers",
+          "id": "in-front",
+          "label": "In front of ink",
+        },
+        {
+          "checked": false,
+          "group": "opacity",
+          "icon": "circle",
+          "id": "opacity-1",
+          "label": "100 %",
+          "segment": "Opacity",
+          "showLabel": true,
+        },
+        {
+          "checked": false,
+          "group": "opacity",
+          "icon": "circle-dashed",
+          "id": "opacity-0.75",
+          "label": "75 %",
+          "segment": "Opacity",
+          "showLabel": true,
+        },
+        {
+          "checked": true,
+          "group": "opacity",
+          "icon": "circle-dashed",
+          "id": "opacity-0.5",
+          "label": "50 %",
+          "segment": "Opacity",
+          "showLabel": true,
+        },
+        {
+          "checked": false,
+          "group": "opacity",
+          "icon": "circle-dashed",
+          "id": "opacity-0.25",
+          "label": "25 %",
+          "segment": "Opacity",
+          "showLabel": true,
+        },
+        {
+          "bar": true,
+          "destructive": true,
+          "group": "edit",
+          "icon": "trash-2",
+          "id": "delete",
+          "label": "Delete",
+          "menuGroup": "delete",
+        },
+      ]
+    `);
     expect(actions.find((action: { id: string }) => action.id === "front")?.enabled).toBe(true);
     actions[0].run();
     expect(crop).toHaveBeenCalledOnce();
     surface.imageSel = null;
     actions[0].run();
     expect(crop).toHaveBeenCalledOnce();
+    surface.imageSel = sel;
+    await host.disable("demo");
+    expect(surface.imageActions(sel)).toEqual([]);
+    actions[0].run();
+    expect(crop).toHaveBeenCalledOnce();
+    expect(second.images).toContain(image);
     await host.dispose();
   });
 
