@@ -2650,6 +2650,8 @@ export class InkSurface {
     // A comment added, resolved or removed (an undo too).
     this.syncCommentMarkers();
     this.callbacks.onChange(pages, cause);
+    // Rebuild commands after the host advances the revision they are bound to.
+    if (this.actionBar?.isShown) this.syncActionBar();
   }
 
   /** After an edit to the ink: put the tiles right at once, then tell the host. */
@@ -9293,7 +9295,7 @@ export class InkSurface {
         });
       }
     }
-    actions.push(...this.shapeStyleActions(sel.strokes));
+    actions.push(...this.shapeStyleActions(sel, page));
     const heading = this.groupBounds(sel);
     const index = this.doc.pages.findIndex((page) => page.id === sel.pageId);
     // Highlighter ink over a PDF's text: the text it covers can be copied.
@@ -11077,83 +11079,66 @@ export class InkSurface {
     this.changed([sel.pageId]);
   }
 
-  /**
-   * The selected shapes' fill, line, corners and arrowheads, as menu rows
-   * with a check on what they have now (none where they differ). Each row
-   * restyles every shape that can take it, as one undo step.
-   */
-  private shapeStyleActions(strokes: readonly Stroke[]): SelectionAction[] {
-    const common = commonShapeStyle(strokes);
+  private shapeStyleActions(sel: GroupSelection, page: Page | undefined): SelectionAction[] {
+    if (!page || !this.callbacks.editingActions) return [];
+    const common = commonShapeStyle(sel.strokes);
     if (common.shapes === 0) return [];
     const { style } = common;
-    const out: SelectionAction[] = [];
-    // One segmented row per property (2.5): eleven check rows had become four lines.
-    const row = (
-      id: string,
-      icon: string,
-      label: string,
-      segment: string,
-      checked: boolean,
-      apply: ShapeStyle,
-    ): void => {
-      out.push({
-        id,
-        icon,
-        label,
-        group: "style",
-        segment,
-        checked,
-        run: () => this.restyleSelection(apply),
-      });
-    };
-    if (common.fillable) {
-      const fill =
-        style.fill === undefined
-          ? null
-          : style.fill === null
-            ? "none"
-            : splitFill(style.fill).alpha < 1
-              ? "soft"
-              : "solid";
-      row("fill-none", "square", "No fill", "Fill", fill === "none", { fill: null });
-      row("fill-soft", "droplet", "Soft fill", "Fill", fill === "soft", { fillFrom: "soft" });
-      row("fill-solid", "paint-bucket", "Solid fill", "Fill", fill === "solid", {
-        fillFrom: "solid",
-      });
-    }
-    row("line-solid", "minus", "Solid line", "Line", style.dash === null, { dash: null });
-    row("line-dash", "square-dashed", "Dashed line", "Line", style.dash === "dash", {
-      dash: "dash",
-    });
-    row("line-dot", "ellipsis", "Dotted line", "Line", style.dash === "dot", { dash: "dot" });
-    if (common.roundable) {
-      const rounded = typeof style.radius === "number" && style.radius > 0;
-      row("corners-square", "square", "Square corners", "Corners", !rounded, { radius: null });
-      row("corners", "square-round-corner", "Rounded corners", "Corners", rounded, {
-        radius: ROUND_RADIUS,
-      });
-    }
-    if (common.headed) {
-      const heads = style.heads ?? null;
-      const start = heads?.start;
-      const end = heads?.end;
-      const filled = start === "filled" || end === "filled";
-      const kind = filled ? "filled" : "open";
-      row("head-start", "arrow-left", "Arrow at start", "Arrows", start !== undefined, {
-        heads: { ...(start ? {} : { start: kind }), ...(end ? { end } : {}) },
-      });
-      row("head-end", "arrow-right", "Arrow at end", "Arrows", end !== undefined, {
-        heads: { ...(start ? { start } : {}), ...(end ? {} : { end: kind }) },
-      });
-      const flip = filled ? "open" : "filled";
-      row("head-filled", "triangle", "Filled arrowheads", "Arrows", filled, {
-        heads:
-          start || end
-            ? { ...(start ? { start: flip } : {}), ...(end ? { end: flip } : {}) }
-            : { end: "filled" },
-      });
-    }
-    return out;
+    const document = this.doc;
+    const fill =
+      style.fill === undefined
+        ? null
+        : style.fill === null
+          ? "none"
+          : splitFill(style.fill).alpha < 1
+            ? "soft"
+            : "solid";
+    const { start, end } = style.heads ?? {};
+    const filled = start === "filled" || end === "filled";
+    const kind = filled ? "filled" : "open";
+    const flip = filled ? "open" : "filled";
+    return (
+      this.callbacks.editingActions(
+        {
+          kind: "shape-style",
+          fillable: common.fillable,
+          fill,
+          dash: style.dash,
+          roundable: common.roundable,
+          rounded: typeof style.radius === "number" && style.radius > 0,
+          headed: common.headed,
+          headStart: start !== undefined,
+          headEnd: end !== undefined,
+          headFilled: filled,
+        },
+        {
+          "fill-none": () => this.restyleSelection({ fill: null }),
+          "fill-soft": () => this.restyleSelection({ fillFrom: "soft" }),
+          "fill-solid": () => this.restyleSelection({ fillFrom: "solid" }),
+          "line-solid": () => this.restyleSelection({ dash: null }),
+          "line-dash": () => this.restyleSelection({ dash: "dash" }),
+          "line-dot": () => this.restyleSelection({ dash: "dot" }),
+          "corners-square": () => this.restyleSelection({ radius: null }),
+          corners: () => this.restyleSelection({ radius: ROUND_RADIUS }),
+          "head-start": () =>
+            this.restyleSelection({
+              heads: { ...(start ? {} : { start: kind }), ...(end ? { end } : {}) },
+            }),
+          "head-end": () =>
+            this.restyleSelection({
+              heads: { ...(start ? { start } : {}), ...(end ? {} : { end: kind }) },
+            }),
+          "head-filled": () =>
+            this.restyleSelection({
+              heads:
+                start || end
+                  ? { ...(start ? { start: flip } : {}), ...(end ? { end: flip } : {}) }
+                  : { end: "filled" },
+            }),
+        },
+        () => this.doc === document && document.pages.includes(page) && this.sameSelection(sel),
+      ) ?? []
+    );
   }
 
   /** Restyle the selected shapes (`RestyleShapes`), as one undo step. */

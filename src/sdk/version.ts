@@ -9,7 +9,7 @@
  */
 
 /** The SDK version this build of FineNotes provides. Draft until 1.0. */
-export const SDK_VERSION = "0.2.1";
+export const SDK_VERSION = "0.2.2";
 
 type Version = readonly [major: number, minor: number, patch: number];
 

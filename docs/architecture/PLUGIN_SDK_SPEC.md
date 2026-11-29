@@ -432,6 +432,11 @@ actions using detached state. The host resolves the original selection and
 document before applying any operation. The bundled selection plugin declares
 `^0.2.1`; other bundled manifests and examples accept `^0.2.0`.
 
+SDK `0.2.2` adds the `shape-style` editing state and its fill, line, corner
+and arrowhead operations. The shape plugin declares `^0.2.2`. The host
+summarizes the selection's current styles and applies edits through its
+existing history and rendering services.
+
 SDK version, FineNotes app version, plugin version, settings schema and ink
 schema are independent. At draft stage require a matching tested SDK range;
 before stable 1.0 freeze behavior, error codes and supported contribution shapes.

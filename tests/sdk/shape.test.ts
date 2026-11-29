@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandRegistry } from "../../src/plugin-host/commands";
+import { EditingActionsRegistry } from "../../src/plugin-host/editing-actions";
 import { PluginHost } from "../../src/plugin-host/host";
 import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { shapeProvider } from "../../src/plugin-host/shape";
@@ -7,6 +8,7 @@ import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
 import { shapePlugin } from "../../src/plugins/shape";
 import type {
   Control,
+  EditingState,
   ShapeChange,
   ShapePresetJob,
   ShapeService,
@@ -45,6 +47,7 @@ describe("production shape plugin", () => {
     let controls: readonly Control[] = [];
     let pagePick: ((color: string | null) => void) | undefined;
     const toolbar = new ToolbarRegistry();
+    const editingActions = new EditingActionsRegistry();
     const host = new PluginHost({
       definitions: [shapePlugin()],
       services: {
@@ -89,6 +92,7 @@ describe("production shape plugin", () => {
         }),
         ui: uiProvider({
           toolbar,
+          editingActions,
           commands: new CommandRegistry({ add: () => {}, remove: () => {} }, () => "v"),
           dialogs: { open: () => ({ dispose: () => {} }) },
           notice: () => {},
@@ -104,6 +108,47 @@ describe("production shape plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
+    const selection: EditingState = {
+      kind: "shape-style",
+      fillable: true,
+      fill: "soft",
+      dash: "dot",
+      roundable: true,
+      rounded: true,
+      headed: true,
+      headStart: false,
+      headEnd: true,
+      headFilled: true,
+    };
+    const operations = [
+      "fill-none",
+      "fill-soft",
+      "fill-solid",
+      "line-solid",
+      "line-dash",
+      "line-dot",
+      "corners-square",
+      "corners",
+      "head-start",
+      "head-end",
+      "head-filled",
+    ];
+    const applyStyle = vi.fn();
+    const handlers = Object.fromEntries(operations.map((operation) => [operation, applyStyle]));
+    let current = true;
+    const selected = editingActions.actions("v", selection, handlers, () => current)!;
+    expect(selected.map((action) => action.id)).toEqual(operations);
+    expect(selected.filter((action) => action.checked).map((action) => action.id)).toEqual([
+      "fill-soft",
+      "line-dot",
+      "corners",
+      "head-end",
+      "head-filled",
+    ]);
+    selected[3]?.run?.();
+    current = false;
+    selected[4]?.run?.();
+    expect(applyStyle).toHaveBeenCalledOnce();
     const startPreset = vi.fn();
     const job: ShapePresetJob = {
       current: true,
@@ -182,7 +227,11 @@ describe("production shape plugin", () => {
       heads: { start: "filled" },
     });
     expect(style.shapeGraphic?.().style).toEqual(state.style);
+    current = true;
     await host.disable("shape");
+    selected[4]?.run?.();
+    expect(applyStyle).toHaveBeenCalledOnce();
+    expect(editingActions.actions("v", selection, handlers, () => true)).toBeNull();
     preset(job);
     expect(startPreset).toHaveBeenCalledOnce();
     expect(disposePreset).toHaveBeenCalledOnce();

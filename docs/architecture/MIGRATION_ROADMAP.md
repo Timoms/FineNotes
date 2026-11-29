@@ -1266,7 +1266,7 @@ remain open.
 
 The approved non-distributive M11 foundation has validated manifests, local
 management, example and template source, and redacted clipboard diagnostics.
-The current private package is SDK 0.2.1, with a scoped public contribution for
-common lasso actions. The package rehearsal verifies the public declarations
-and runtime entry point. Remaining acceptance and the 1.0 freeze are
-tracked in `AUTONOMOUS_PROGRESS.md`.
+The current private package is SDK 0.2.2, with scoped public editing
+contributions for common lasso actions and selected shape styles. The package
+rehearsal verifies the public declarations and runtime entry point. Remaining
+acceptance and the 1.0 freeze are tracked in `AUTONOMOUS_PROGRESS.md`.

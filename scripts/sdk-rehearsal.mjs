@@ -70,11 +70,15 @@ const toggle: RulerPointerHandler["toggle"] = () => {};
 const archive: SelectArchiveNotebookFormat = (matches) => matches("notability") ? "notability" : null;
 const selection: EditingState = { kind: "selection", hasInk: true, inkLocked: false,
   canPaste: false, showShrink: true, canShrink: true };
+const shapeStyle: EditingState = { kind: "shape-style", fillable: true, fill: "none",
+  dash: null, roundable: true, rounded: false, headed: false, headStart: false,
+  headEnd: false, headFilled: false };
 void plugin;
 void sidebar;
 void toggle;
 void archive;
 void selection;
+void shapeStyle;
 `,
 );
 execFileSync(

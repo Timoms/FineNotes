@@ -18,6 +18,18 @@ export type EditingState =
       showShrink: boolean;
       canShrink: boolean;
     }
+  | {
+      kind: "shape-style";
+      fillable: boolean;
+      fill: "none" | "soft" | "solid" | null;
+      dash: "dash" | "dot" | null | undefined;
+      roundable: boolean;
+      rounded: boolean;
+      headed: boolean;
+      headStart: boolean;
+      headEnd: boolean;
+      headFilled: boolean;
+    }
   | { kind: "graph"; canEdit: boolean }
   | { kind: "table" }
   | { kind: "comment"; location: "selection" | "page" | "marker"; enabled: boolean }
@@ -59,7 +71,21 @@ export type EditingOperation =
   | "untask"
   | "link"
   | "open-link"
-  | "unlink";
+  | "unlink"
+  | ShapeStyleOperation;
+
+export type ShapeStyleOperation =
+  | "fill-none"
+  | "fill-soft"
+  | "fill-solid"
+  | "line-solid"
+  | "line-dash"
+  | "line-dot"
+  | "corners-square"
+  | "corners"
+  | "head-start"
+  | "head-end"
+  | "head-filled";
 
 /** Placement uses the notebook's existing selection bar and menu. */
 export interface EditingAction {

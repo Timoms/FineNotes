@@ -2376,6 +2376,26 @@ describe("spaceReadout", () => {
   });
 });
 
+describe("editing menu revisions", () => {
+  it("refreshes the visible editing actions after advancing the host revision", () => {
+    let revision = 0;
+    const refreshed: number[] = [];
+    const surface = surfaceWith({
+      editRevision: 0,
+      actionBar: { isShown: true },
+      reportStatus: () => {},
+      syncPageTabs: () => {},
+      syncSectionRibbons: () => {},
+      syncSpaceHandles: () => {},
+      syncCommentMarkers: () => {},
+      syncActionBar: () => refreshed.push(revision),
+      callbacks: { onChange: () => revision++ },
+    });
+    run(surface, "changed", ["p1"]);
+    expect(refreshed).toEqual([1]);
+  });
+});
+
 describe("Add to contents on a selection", () => {
   it("offers the heading's left and middle to the host, and lets the selection go", () => {
     const p = page("p1", [line("h", 100, 300, 115)]);

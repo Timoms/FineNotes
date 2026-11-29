@@ -688,7 +688,7 @@ describe("bundled plugin diagnostics command", () => {
     const report = writeText.mock.calls[0][0];
     expect(JSON.parse(report)).toMatchObject({
       fineNotesVersion: VERSION,
-      sdkVersion: "0.2.1",
+      sdkVersion: "0.2.2",
       liveResourceCount: expect.any(Number),
       plugins: expect.arrayContaining([expect.objectContaining({ id: "pen", state: "active" })]),
     });

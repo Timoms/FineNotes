@@ -1409,7 +1409,8 @@ store. A fresh store reloaded the training example and suppressed the same
 flag; the notebook was unchanged by correction. A later check used the actual
 text-entry dialog. It prefilled and focused `helo`, accepted `hello` on Enter,
 closed, saved exactly one isolated training example and suppressed the flag
-after a fresh store load. The notebook bytes were unchanged. The handwritten link suggestion
+after a fresh store load. The notebook bytes were unchanged. The handwritten
+link suggestion
 prefilled the real link picker. Selecting another disposable notebook as the
 target created a link, which passed keyboard undo, redo, saving and reload with
 all 28 strokes preserved. A separate isolated learner took 12 synthetic
@@ -1521,10 +1522,10 @@ retained action is rejected after the selection or document changes or after
 the plugin is disabled. SDK 0.2.1 adds the selection editing state and shrink
 operation while retaining compatibility with the general 0.2.0 range.
 
-The final byte-verified Development build showed all seven actions. Clicking Duplicate created a second
-stroke, followed by working undo and redo. Disabling the plugin released the
-tool and blocked the retained Delete action. The plugin state, tool settings
-and notebook bytes were restored.
+The final byte-verified Development build showed all seven actions. Clicking
+Duplicate created a second stroke, followed by working undo and redo.
+Disabling the plugin released the tool and blocked the retained Delete
+action. The plugin state, tool settings and notebook bytes were restored.
 
 The six-tool benchmark used 20 synthetic pointer samples per gesture and the
 median of 12 timed gestures per tool. The prior build measured 2.9 ms pen,
@@ -1559,6 +1560,36 @@ skipped (coverage 93.76% statements, 87.84% branches, 93.96% functions,
 95.60% lines). Notebook compatibility and SDK boundary checks passed 146
 tests. Typecheck, lint, review lint, formatting, diff checks and an isolated
 production build passed.
+The batch is committed as `9f167c4`.
+
+### M9 Selected shape styles and SDK 0.2.2
+
+The shape plugin now contributes the established Fill, Line, Corners and
+Arrows controls for selected shapes. The host computes the applicable style
+summary, validates the originating document and selection, and applies the
+restyle through the existing history command and renderer invalidation.
+Visible menus now refresh after the host advances the document revision.
+This also keeps other contributed actions usable across consecutive edits.
+
+The installed runtime applied two consecutive styles to disposable ink and
+verified undo, redo and revocation of a retained action after plugin disable.
+The canvas window was hidden during this check, so it exercised actual
+registered actions instead of a visible selection menu. The same runtime
+opened the existing comment read-only with annotation editing disabled.
+The live marker and enabled edit dialog were not verified in that hidden
+window. Focused automated coverage verifies both branches. All fixture
+changes were undone, and the original notebook bytes matched.
+
+Development rendered the real 480 × 679 template preview PNG. It decoded
+successfully and contained 1,190 blue pixels from the source PDF rule.
+The diagnostics clipboard sink could not be intercepted in the app.
+
+Focused shape, surface and SDK tests passed 386. The full run passed 6,341
+tests with nine skipped. Coverage passed (93.76% statements, 87.82% branches,
+93.96% functions and 95.60% lines). Notebook compatibility and SDK boundary
+checks passed 146 tests. Typecheck, lint, review lint, formatting, diff checks,
+isolated production build and private SDK rehearsal passed. Development's
+installed files matched the isolated build byte-for-byte.
 
 ## Pending acceptance
 
@@ -1583,9 +1614,11 @@ The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
 Verify its canonical plugin destination before each deployment and confirm
 the active view belongs to the disposable fixture before any UI action.
 
-Next: install the read-access build in Development and exercise disabled
-annotation markers with disposable content. Then move the selection's
-shape-style menu policy (`InkSurface.shapeStyleActions`) into the shape
-plugin. Preserve exact fill, line, corner and arrowhead controls and the
-host's one-command restyle undo and redo. Check image export and finish the
-release acceptance matrix with the remaining manual gates.
+Next: scope the remaining selected-ink PNG save through the existing sticker
+contribution. Bind the render to the document, selection and contribution
+that initiated it in `InkSurface.saveSelectionAsSticker` and
+`InkView.saveSticker`. Reject completion after view replacement or plugin
+deactivation, preserve the selection rendering, storage and user feedback,
+and verify the resulting PNG. Then reconcile milestone acceptance against the
+automated and desktop evidence, including the remaining hardware and service
+checks.

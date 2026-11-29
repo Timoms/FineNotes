@@ -1,10 +1,13 @@
 import type {
   Control,
+  EditingAction,
+  EditingState,
   PluginDefinition,
   ShapeMode,
   ShapePresetJob,
   ShapeService,
   ShapeStyle,
+  ShapeStyleOperation,
   ViewContext,
 } from "../../sdk";
 
@@ -197,6 +200,38 @@ export function shapePresetGesture(job: ShapePresetJob): void {
   else job.finish();
 }
 
+export function selectedShapeActions(state: EditingState): readonly EditingAction[] {
+  if (state.kind !== "shape-style") return [];
+  const actions: EditingAction[] = [];
+  const row = (
+    operation: ShapeStyleOperation,
+    icon: string,
+    label: string,
+    segment: string,
+    checked: boolean,
+  ): void => {
+    actions.push({ id: operation, operation, icon, label, group: "style", segment, checked });
+  };
+  if (state.fillable) {
+    row("fill-none", "square", "No fill", "Fill", state.fill === "none");
+    row("fill-soft", "droplet", "Soft fill", "Fill", state.fill === "soft");
+    row("fill-solid", "paint-bucket", "Solid fill", "Fill", state.fill === "solid");
+  }
+  row("line-solid", "minus", "Solid line", "Line", state.dash === null);
+  row("line-dash", "square-dashed", "Dashed line", "Line", state.dash === "dash");
+  row("line-dot", "ellipsis", "Dotted line", "Line", state.dash === "dot");
+  if (state.roundable) {
+    row("corners-square", "square", "Square corners", "Corners", !state.rounded);
+    row("corners", "square-round-corner", "Rounded corners", "Corners", state.rounded);
+  }
+  if (state.headed) {
+    row("head-start", "arrow-left", "Arrow at start", "Arrows", state.headStart);
+    row("head-end", "arrow-right", "Arrow at end", "Arrows", state.headEnd);
+    row("head-filled", "triangle", "Filled arrowheads", "Arrows", state.headFilled);
+  }
+  return actions;
+}
+
 /** Shape and table menus; geometry and document edits remain host-owned. */
 export function shapePlugin(): PluginDefinition {
   return {
@@ -204,18 +239,24 @@ export function shapePlugin(): PluginDefinition {
       id: "shape",
       name: "Shapes",
       version: "1.0.0",
-      api: "^0.2.0",
+      api: "^0.2.2",
       capabilities: ["nativeTools", "shape", "ui"],
     },
     create: () => ({
       activate: (context) => {
         const shape = context.service("shape");
         const tools = context.service("nativeTools");
+        const ui = context.service("ui");
+        ui.editingActions({
+          id: "shape/selected-style",
+          kind: "shape-style",
+          actions: selectedShapeActions,
+        });
         context.onView((view) => {
           tools.own(view, "shape");
           shape.registerPreset(view, shapePresetGesture);
         });
-        context.service("ui").toolbar({
+        ui.toolbar({
           id: "shape/button",
           legacyToolbarId: "shape",
           label: "Shapes (S)",
