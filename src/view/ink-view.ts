@@ -609,8 +609,15 @@ export class InkView extends TextFileView {
   private readonly saver: BackgroundSaver;
   /** Obsidian's own `requestSave`, which says nothing about what changed. */
   private readonly saveRequest: () => void;
-  /** What `getViewData` answers while a background save writes; null otherwise. */
-  private preparedContents: string | null = null;
+  /** Exact contents accepted for the currently loaded file. */
+  private fileRevision: {
+    file: TFile;
+    contents: string;
+    writing: string | null;
+    conflict: boolean;
+  } | null = null;
+  private fileWrites = Promise.resolve();
+  private unloadingDocument: InkDocument | null = null;
   /** The save cache was found to have missed a change (reported once). */
   private missedReported = false;
   /** Saves and PDF rasterising wait while the pen writes (write-hold.ts). */
@@ -783,7 +790,6 @@ export class InkView extends TextFileView {
 
   /** What Obsidian writes to the file: the note rebuilt, unless its load was held. */
   getViewData(): string {
-    if (this.preparedContents !== null) return this.preparedContents;
     const body = this.syncedBody();
     const missed = this.encoder.missed;
     const text = this.guard.contents(() => buildInkFile(body, this.doc, this.encoder));
@@ -819,31 +825,70 @@ export class InkView extends TextFileView {
     this.saveRequest();
   }
 
-  /** A held load must never write, even if Obsidian asks for a closing save. */
-  private writeFile(clear?: boolean): Promise<void> {
-    if (this.guard.locked) return Promise.resolve();
-    return super.save(clear);
+  /** Serialize writes in this view and compare contents inside the vault transaction. */
+  private writeFile(clear = false, prepared?: string): Promise<void> {
+    const revision = this.fileRevision;
+    const doc = this.doc;
+    if (!revision || revision.file !== this.file || this.guard.locked || revision.conflict)
+      return Promise.resolve();
+    const contents = prepared ?? this.getViewData();
+    const edits = this.encoder.edits;
+    const current = () =>
+      this.fileRevision === revision && this.file === revision.file && this.doc === doc;
+    const save = async () => {
+      if (!current() || revision.conflict) return;
+      const cancelled = new Error("Stale notebook save");
+      try {
+        await this.app.vault.process(revision.file, (onDisk) => {
+          if (!current()) throw cancelled;
+          if (onDisk !== revision.contents) {
+            revision.conflict = true;
+            throw cancelled;
+          }
+          // Throwing also avoids touching the file on an unchanged save.
+          if (contents === onDisk) throw cancelled;
+          revision.writing = contents;
+          return contents;
+        });
+        revision.contents = contents;
+      } catch (error) {
+        if (error !== cancelled) {
+          new Notice(`FineNotes: could not save the notebook (${errorMessage(error)}).`, 10000);
+          return;
+        }
+        if (revision.conflict) {
+          if (current()) this.surface?.discardStalePen();
+          new Notice(
+            "FineNotes: the notebook changed on disk. Your changes were not saved.",
+            10000,
+          );
+          return;
+        }
+      } finally {
+        revision.writing = null;
+      }
+      if (clear && current() && this.encoder.edits === edits) this.clear();
+    };
+    this.fileWrites = this.fileWrites.then(save, save);
+    return this.fileWrites;
   }
 
-  /**
-   * A background save's result: Obsidian's save writes it, `getViewData`
-   * answering with it (Obsidian asks before its first `await`). `behind`:
-   * the notebook changed since, so it is marked unsaved again.
-   */
   private writePrepared(contents: string, behind: boolean): Promise<void> {
-    this.preparedContents = contents;
-    let saving: Promise<void>;
-    try {
-      saving = this.writeFile();
-    } finally {
-      this.preparedContents = null;
-    }
     if (behind) this.saveRequest();
-    return saving;
+    return this.writeFile(false, contents);
   }
 
   /** Obsidian read the file (on open, or because it changed on disk). */
-  setViewData(data: string, _clear: boolean): void {
+  setViewData(data: string, clear: boolean): void {
+    const revision = this.fileRevision;
+    if (
+      !clear &&
+      revision &&
+      revision.file === this.file &&
+      !revision.conflict &&
+      (data === revision.writing || data === revision.contents)
+    )
+      return;
     const began = performance.now();
     this.loadViewData(data);
     const kb = Math.round(data.length / 1024);
@@ -851,6 +896,13 @@ export class InkView extends TextFileView {
   }
 
   private loadViewData(data: string): void {
+    this.saver.supersede();
+    this.writeHold.saved();
+    this.surface?.discardStalePen();
+    this.unloadingDocument = null;
+    this.fileRevision = this.file
+      ? { file: this.file, contents: data, writing: null, conflict: false }
+      : null;
     this.askModal?.close();
     this.chatPanel?.close();
     this.askSession?.dispose();
@@ -964,6 +1016,10 @@ export class InkView extends TextFileView {
     this.loadedPath = null;
     // The worker holds this notebook's pages: let it go with them.
     this.saver.stop();
+    this.fileRevision = null;
+    this.unloadingDocument = null;
+    this.writeHold.saved();
+    this.surface?.discardStalePen();
     this.noteBody = "";
     this.doc = this.blankNotebook();
     if (!this.mounted) return;
@@ -2051,6 +2107,7 @@ export class InkView extends TextFileView {
    * running recording so it joins *this* note, and save that.
    */
   override async onUnloadFile(file: TFile): Promise<void> {
+    if (this.file !== file) return;
     const document = this.doc;
     // The conversation was about this notebook's pages.
     this.chatPanel?.close();
@@ -2059,12 +2116,11 @@ export class InkView extends TextFileView {
     this.askSession = null;
     const penFinished =
       this.file === file && this.surface?.document === this.doc && this.surface.finishPluginPen();
+    this.unloadingDocument = document;
     const audioFinished = await this.audio?.finishForUnload();
-    if ((penFinished || audioFinished) && this.file === file && this.doc === document) {
-      this.encoder.touchAll();
-      await this.saveNow(false, true);
-    }
-    await super.onUnloadFile(file);
+    if (this.file !== file || this.doc !== document) return;
+    if (penFinished || audioFinished) this.encoder.touchAll();
+    await this.save(true);
   }
 
   /**
@@ -2126,6 +2182,20 @@ export class InkView extends TextFileView {
   }
 
   override async onClose(): Promise<void> {
+    const file = this.file;
+    if (file && this.fileRevision?.file === file) {
+      try {
+        await this.onUnloadFile(file);
+      } catch (error) {
+        new Notice(
+          `FineNotes: could not finish saving the notebook (${errorMessage(error)}).`,
+          10000,
+        );
+      }
+    }
+    this.fileRevision = null;
+    this.writeHold.saved();
+    this.surface?.discardStalePen();
     this.askModal?.close();
     this.askSession?.dispose();
     this.askSession = null;
@@ -4468,6 +4538,7 @@ export class InkView extends TextFileView {
           );
         },
         onEditGraph: (pageId, graph, resources) => this.editGraph(pageId, graph, resources),
+        editRevision: () => this.encoder.edits,
         onChange: (pages, cause = "edit") => {
           if (this.surface) {
             this.sidebar?.setDocument(this.surface.document);
@@ -7458,6 +7529,7 @@ export class InkView extends TextFileView {
    * `isDamaged` instead.
    */
   private isProtected(): boolean {
+    if (this.unloadingDocument === this.doc || this.fileRevision?.conflict) return true;
     if (this.isDamaged()) return true;
     if (!isReadOnly(this.surface?.document ?? this.doc)) return false;
     // Once every few seconds: a pen held down asks on every sample.

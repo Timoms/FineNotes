@@ -427,7 +427,8 @@ describe("plugin pen start", () => {
     const drawWet = vi.fn();
     let retained!: PenStartJob;
     const surface = surfaceWith({
-      doc: {},
+      doc: { pages: [blankPage("p1")] },
+      editRevision: 0,
       activePage: box,
       toolState: { tool },
       callbacks: {
@@ -457,9 +458,11 @@ describe("plugin pen start", () => {
     const box = { index: 0 };
     const resumeLifted = vi.fn();
     const surface = surfaceWith({
-      doc: {},
+      doc: { pages: [blankPage("p1")] },
+      editRevision: 0,
       activePage: box,
       toolState: { tool: "pen" },
+      discardStalePen: vi.fn(),
       callbacks: {
         penStart: (job: PenStartJob) => {
           job.beginInk();
@@ -513,7 +516,8 @@ describe("plugin pen start", () => {
     const box = { index: 0 };
     const resumeLifted = vi.fn();
     const surface = surfaceWith({
-      doc: {},
+      doc: { pages: [blankPage("p1")] },
+      editRevision: 0,
       activePage: box,
       toolState: { tool: "highlighter" },
       callbacks: { penStart: startPen },
@@ -1890,6 +1894,8 @@ function ink(doc: InkDocument): Ink {
   strokeIds.restart(strokeIdsOf(doc));
   const surface = surfaceWith({
     doc,
+    editRevision: 0,
+    rejoinHidden: new Set(),
     strokeIndex,
     strokeIds,
     eraseIds: new Set(),
@@ -2817,12 +2823,11 @@ describe("resumeLifted", () => {
     return { w, builder, resume };
   }
 
-  it("takes the piece back off the page and hands on its points", () => {
+  it("keeps the committed piece available for saving and stages its continuation", () => {
     const { w, builder, resume } = lifted();
     expect(resume(41, 11)).toBe(builder);
-    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
-    expect(w.strokeAt(0, 25, 10)).toBeNull();
-    // As if the piece had never been a step of its own: undo reaches past it.
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2"]);
+    expect(w.strokeAt(0, 25, 10)?.id).toBe("s2");
     expect(w.history.canRedo()).toBe(false);
     // The whole stroke keeps the time its first piece went down.
     expect(w.surface.penDownAt).toBe(1234);
@@ -2845,12 +2850,12 @@ describe("resumeLifted", () => {
     });
     run(w.surface, "inkDown", box, { x: 41, y: 11 }, { pressure: 0, pointerType: "pen" });
     expect(w.surface.builder).toBe(builder);
-    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2"]);
     expect(w.history.canRedo()).toBe(false);
     expect(drawWet).toHaveBeenCalledOnce();
   });
 
-  it("commits rejoined ink safely when the pen plugin stops", () => {
+  function staged() {
     const { w } = lifted();
     const box = boxOf(w.doc, 0);
     Object.assign(w.surface, {
@@ -2884,7 +2889,12 @@ describe("resumeLifted", () => {
       gestureOf: () => ({ cancel: (pageBox: unknown) => run(w.surface, "inkCancel", pageBox) }),
     });
     run(w.surface, "inkDown", box, { x: 41, y: 11 }, { pressure: 0, pointerType: "pen" });
-    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2"]);
+    return { w, box };
+  }
+
+  it("commits rejoined ink safely when the pen plugin stops", () => {
+    const { w } = staged();
     run(w.surface, "finishPluginPen");
     expect(w.doc.pages[0].strokes).toHaveLength(2);
     expect(w.doc.pages[0].strokes[1].pts[0]).toBe(10);
@@ -2892,6 +2902,51 @@ describe("resumeLifted", () => {
     expect(ids(w.doc.pages[0])).toEqual(["s1"]);
     w.history.redo(w.doc);
     expect(w.doc.pages[0].strokes).toHaveLength(2);
+  });
+
+  it("does not apply a late pointer release after document replacement", () => {
+    const { w, box } = staged();
+    const replacement = documentOf(page("p1", [line("s2", 80, 100, 10)]));
+    const discardStroke = vi.fn();
+    Object.assign(w.surface, {
+      pointerInput: { discardStroke },
+      endExplore: vi.fn(),
+      textBoxIds: new IdSequence("t"),
+      dropSelection: vi.fn(),
+      eraseReset: vi.fn(),
+      layout: vi.fn(),
+      flashChrome: vi.fn(),
+    });
+    run(w.surface, "setDocument", replacement);
+    run(w.surface, "inkUp", box, {});
+    expect(discardStroke).toHaveBeenCalledOnce();
+    expect(w.surface.builder).toBeNull();
+    expect(w.history.canUndo()).toBe(false);
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2"]);
+    expect(replacement.pages[0].strokes).toEqual([line("s2", 80, 100, 10)]);
+  });
+
+  it("keeps concurrent edits and their undo order after a stale rejoin is cancelled", () => {
+    const { w, box } = staged();
+    w.commit(0, line("s3", 10, 110, 300));
+    run(w.surface, "inkCancel", box);
+    expect(w.surface.builder).toBeNull();
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
+    w.history.undo(w.doc);
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2"]);
+    w.history.undo(w.doc);
+    expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+    w.history.redo(w.doc);
+    w.history.redo(w.doc);
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("rejects a rejoin on shutdown if the host revision changed", () => {
+    const { w } = staged();
+    Object.assign(w.surface.callbacks as object, { editRevision: () => 1 });
+    expect(run(w.surface, "finishPluginPen")).toBe(false);
+    expect(w.surface.builder).toBeNull();
+    expect(ids(w.doc.pages[0])).toEqual(["s1", "s2"]);
   });
 
   it("leaves a stroke alone when the pen was off the glass for longer", () => {

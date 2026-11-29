@@ -12,6 +12,11 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StrokeBuilder } from "../../src/ink/stroke-builder";
+import type { InkDocument } from "../../src/model/document";
+import { History } from "../../src/model/history";
+import { AddStrokeToPage } from "../../src/model/page-commands";
+import { InkSurface } from "../../src/view/ink-surface";
 import type { LlmVendor } from "../../src/recognition/llm-request";
 import type { AskConversation, AskSessionPorts } from "../../src/sdk";
 import { TFile, WorkspaceLeaf, notices, resetFakes } from "./fake-obsidian";
@@ -62,9 +67,13 @@ function fakePlugin(settings: Record<string, unknown> = {}) {
 
 let plugin: ReturnType<typeof fakePlugin>;
 
-function openView(bytesOnDisk: number | null = 100, settings: Record<string, unknown> = {}): View {
+function openView(
+  bytesOnDisk: number | null = 100,
+  settings: Record<string, unknown> = {},
+  app: object = {},
+): View {
   plugin = fakePlugin(settings);
-  const view = new InkView(new WorkspaceLeaf({}) as never, plugin as never);
+  const view = new InkView(new WorkspaceLeaf(app) as never, plugin as never);
   if (bytesOnDisk !== null) {
     (view as unknown as { file: TFile }).file = new TFile("Physics.notebook.md", bytesOnDisk);
   }
@@ -248,17 +257,12 @@ describe("a load that cannot be trusted", () => {
   });
 
   it("never writes a held load, including on close", async () => {
-    const parent = Object.getPrototypeOf(InkView.prototype) as { save: () => Promise<void> };
-    const save = vi.spyOn(parent, "save").mockResolvedValue();
-    try {
-      const view = openView();
-      view.setViewData("Prose.\n\n%%goodobsidian\nv2:@@@@\n%%\n", true);
-      await view.save();
-      await view.save(true);
-      expect(save).not.toHaveBeenCalled();
-    } finally {
-      save.mockRestore();
-    }
+    const process = vi.fn();
+    const view = openView(100, {}, { vault: { process } });
+    view.setViewData("Prose.\n\n%%goodobsidian\nv2:@@@@\n%%\n", true);
+    await view.save();
+    await view.save(true);
+    expect(process).not.toHaveBeenCalled();
   });
 
   it("keeps a synced notebook out of Obsidian's plain-text merge", () => {
@@ -447,6 +451,180 @@ describe("clearing a page", () => {
   });
 });
 
+describe("revision-checked notebook writes", () => {
+  function fixture() {
+    let disk = notebookFile();
+    let beforeCompare = async () => {};
+    let failWrite = false;
+    const process = vi.fn(async (_file: TFile, compare: (text: string) => string) => {
+      await beforeCompare();
+      const next = compare(disk);
+      if (failWrite) throw new Error("disk full");
+      disk = next;
+      return disk;
+    });
+    const view = openView(disk.length, {}, { vault: { process } });
+    view.setViewData(disk, true);
+    return {
+      view,
+      process,
+      contents: () => disk,
+      externalEdit: (text: string) => {
+        disk = text;
+      },
+      delay: (before: () => Promise<void>) => {
+        beforeCompare = before;
+      },
+      fail: (fail: boolean) => {
+        failWrite = fail;
+      },
+      edit: (noteBody: string) => {
+        Object.assign(view, { noteBody });
+      },
+    };
+  }
+
+  it("rejects an external edit arriving inside a save during stroke rejoining", async () => {
+    const f = fixture();
+    const external = notebookFile("External text edit.\n");
+    const doc = inside(f.view).doc as InkDocument;
+    const page = doc.pages[0];
+    const stroke = page.strokes.pop()!;
+    const command = new AddStrokeToPage(page.id, stroke);
+    const history = new History();
+    history.push(doc, command);
+    const builder = new StrokeBuilder({ minDistance: 1, pressureEnabled: true });
+    builder.add({ x: 10, y: 20, pressure: 0.5 });
+    builder.addFinal({ x: 30, y: 40, pressure: 0.5 });
+    const box = { index: 0 };
+    const surface = Object.assign(
+      Object.create(InkSurface.prototype) as {
+        resumeLifted(box: unknown, point: { x: number; y: number }): StrokeBuilder | null;
+        builder: StrokeBuilder | null;
+      },
+      {
+        doc,
+        history,
+        builder,
+        activePage: box,
+        rejoinHidden: new Set<string>(),
+        inkDraft: { document: doc, page, revision: 0 },
+        lastLift: {
+          t: performance.now(),
+          boxIndex: 0,
+          pageId: page.id,
+          x: 30,
+          y: 40,
+          builder,
+          stroke,
+          command,
+        },
+        currentStyle: () => ({ color: stroke.color, size: stroke.size, tool: stroke.tool }),
+        atFitZoom: (value: number) => value,
+        renderDry: vi.fn(),
+        callbacks: {},
+        wetFrame: 0,
+        diagSums: { rejoins: 0 },
+      },
+    );
+    expect(surface.resumeLifted(box, { x: 31, y: 41 })).toBe(builder);
+    Object.assign(f.view, { surface });
+    f.edit("Local text edit.\n");
+    f.delay(async () => f.externalEdit(external));
+    await f.view.save();
+    await f.view.save(true);
+    expect(f.contents()).toBe(external);
+    expect(surface.builder).toBeNull();
+    expect(page.strokes).toEqual([stroke]);
+    expect(history.undo(doc)).toBe(command);
+    expect(history.redo(doc)).toBe(command);
+    expect(f.process).toHaveBeenCalledOnce();
+    expect(notices).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining("changed on disk") }),
+    );
+  });
+
+  it("rejects a second view's conflicting write against the same revision", async () => {
+    const f = fixture();
+    const other = openView(100, {}, { vault: { process: f.process } });
+    other.setViewData(f.contents(), true);
+    f.edit("First view.\n");
+    Object.assign(other, { noteBody: "Second view.\n" });
+    await Promise.all([f.view.save(), other.save()]);
+    expect(parseInkFile(f.contents(), 1024).body).toContain("First view");
+    expect(inside(other).isProtected()).toBe(true);
+  });
+
+  it("rejects a delayed write after the document has reloaded", async () => {
+    const f = fixture();
+    const external = notebookFile("Replacement text.\n");
+    f.edit("Local text edit.\n");
+    f.delay(async () => {
+      f.externalEdit(external);
+      f.view.setViewData(external, false);
+    });
+    await f.view.save();
+    expect(f.contents()).toBe(external);
+    expect(parseInkFile(f.view.getViewData(), 1024).body).toContain("Replacement text");
+    expect(notices).toEqual([]);
+  });
+
+  it("serializes competing saves and advances the baseline only after success", async () => {
+    const f = fixture();
+    const original = f.contents();
+    f.edit("First change.\n");
+    f.fail(true);
+    await f.view.save();
+    expect(f.contents()).toBe(original);
+    expect(notices).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining("disk full") }),
+    );
+    f.fail(false);
+    let resume!: () => void;
+    f.delay(
+      () =>
+        new Promise((resolve) => {
+          resume = resolve;
+        }),
+    );
+    const first = f.view.save();
+    await vi.waitFor(() => expect(resume).toBeTypeOf("function"));
+    f.edit("Second change.\n");
+    const second = f.view.save();
+    f.delay(async () => {});
+    resume();
+    await Promise.all([first, second]);
+    expect(f.process).toHaveBeenCalledTimes(3);
+    expect(parseInkFile(f.contents(), 1024).body).toContain("Second change");
+    expectSameNote(f.contents(), f.view.getViewData());
+  });
+
+  it("keeps the active document when Obsidian echoes this view's own write", async () => {
+    const f = fixture();
+    const document = inside(f.view).doc;
+    f.edit("Local edit.\n");
+    const process = f.process.getMockImplementation()!;
+    f.process.mockImplementation(async (file, compare) => {
+      const text = await process(file, compare);
+      f.view.setViewData(text, false);
+      return text;
+    });
+    await f.view.save();
+    expect(inside(f.view).doc).toBe(document);
+  });
+
+  it("saves the loaded revision before closing the view", async () => {
+    const f = fixture();
+    Object.assign(f.view.contentEl, { empty: vi.fn() });
+    f.edit("Last edit before closing.\n");
+    await f.view.onClose();
+    expect(f.process).toHaveBeenCalledOnce();
+    expect(parseInkFile(f.contents(), 1024).body).toContain("Last edit before closing");
+    await f.view.save();
+    expect(f.process).toHaveBeenCalledOnce();
+  });
+});
+
 describe("saving while the pen writes", () => {
   // FineNotes#1: a save mid-stroke stalls the main thread, and on iPadOS 17
   // the pen's movement during the stall is drawn as a straight line.
@@ -458,11 +636,6 @@ describe("saving while the pen writes", () => {
     clock = 0;
     saves = 0;
     vi.spyOn(performance, "now").mockImplementation(() => clock);
-    const proto = Object.getPrototypeOf(InkView.prototype) as { save: () => Promise<void> };
-    vi.spyOn(proto, "save").mockImplementation(() => {
-      saves++;
-      return Promise.resolve();
-    });
   });
 
   afterEach(() => {
@@ -474,14 +647,34 @@ describe("saving while the pen writes", () => {
     return (down) => (view as unknown as { penActivity(d: boolean): void }).penActivity(down);
   }
 
+  function viewWithPendingEdit(): View {
+    const loaded = notebookFile();
+    const view = openView(
+      100,
+      {},
+      {
+        vault: {
+          process: (_file: TFile, update: (text: string) => string) => {
+            const saved = update(loaded);
+            saves++;
+            return Promise.resolve(saved);
+          },
+        },
+      },
+    );
+    view.setViewData(loaded, true);
+    Object.assign(view, { noteBody: "Edited prose.\n" });
+    return view;
+  }
+
   it("saves at once when the pen is not writing", async () => {
-    const view = openView();
+    const view = viewWithPendingEdit();
     await view.save();
     expect(saves).toBe(1);
   });
 
   it("puts a save off until the pen has been up a second", async () => {
-    const view = openView();
+    const view = viewWithPendingEdit();
     const set = pen(view);
     set(true);
     await view.save();
@@ -496,7 +689,7 @@ describe("saving while the pen writes", () => {
   });
 
   it("does not make the waiting save if the pen comes back down in time", async () => {
-    const view = openView();
+    const view = viewWithPendingEdit();
     const set = pen(view);
     set(true);
     await view.save();
@@ -510,7 +703,7 @@ describe("saving while the pen writes", () => {
   });
 
   it("makes a long-waiting save at a lift, between strokes", async () => {
-    const view = openView();
+    const view = viewWithPendingEdit();
     const set = pen(view);
     set(true);
     await view.save();
@@ -522,7 +715,7 @@ describe("saving while the pen writes", () => {
   });
 
   it("lets go if the pen's lift never arrives", async () => {
-    const view = openView();
+    const view = viewWithPendingEdit();
     pen(view)(true);
     await view.save();
     expect(saves).toBe(0);
@@ -532,7 +725,7 @@ describe("saving while the pen writes", () => {
   });
 
   it("never holds a save that clears the view", async () => {
-    const view = openView();
+    const view = viewWithPendingEdit();
     pen(view)(true);
     await view.save(true);
     expect(saves).toBe(1);

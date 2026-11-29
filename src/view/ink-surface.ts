@@ -647,6 +647,8 @@ export interface InkSurfaceCallbacks {
    * anything may have changed, anywhere.
    */
   onChange: (pages?: readonly string[], cause?: "edit" | "undo" | "redo") => void;
+  /** Includes edits made by the host outside the surface. */
+  editRevision?: () => number;
   /** A settled lasso or image selection, without exposing selected elements. */
   onSelectionChange?: (pageId: string | null, selected: boolean) => void;
   /** Something the host may display changed (stroke count, zoom, current page). */
@@ -1505,6 +1507,14 @@ export class InkSurface {
 
   /** The pen stroke being drawn, from pen-down to lift. */
   private builder: StrokeBuilder | null = null;
+  private editRevision = 0;
+  private inkDraft: {
+    document: InkDocument;
+    page: Page;
+    tool: ActiveTool;
+    revision: number;
+    hostRevision: number | undefined;
+  } | null = null;
   /**
    * A practice file: only the pen and the eraser, no snapping, no pictures,
    * and every stroke keeps its raw samples. `device` is what it is written
@@ -1728,6 +1738,8 @@ export class InkSurface {
     command: Command;
     penDownAt: number | null;
   } | null = null;
+  private rejoinedLift: InkSurface["lastLift"] = null;
+  private readonly rejoinHidden = new Set<string>();
   /** Where the pen was last seen (layout space), for a cancel, which has no position. */
   private penAt: Pt | null = null;
   /**
@@ -2226,6 +2238,7 @@ export class InkSurface {
    * host's to remove.
    */
   destroy(): void {
+    this.discardStalePen();
     this.endCellEdit(true);
     this.cellEditor?.remove();
     this.cellEditor = null;
@@ -2279,6 +2292,7 @@ export class InkSurface {
    * history starts empty, and new ids count on from the ones `doc` holds.
    */
   setDocument(doc: InkDocument): void {
+    this.discardStalePen();
     this.endExplore(false);
     this.doc = doc;
     this.parkedText = null;
@@ -2623,6 +2637,7 @@ export class InkSurface {
    * host's save cache trusts it; see InkSurfaceCallbacks.onChange).
    */
   private changed(pages?: readonly string[], cause: "edit" | "undo" | "redo" = "edit"): void {
+    this.editRevision++;
     this.reportStatus();
     this.syncPageTabs();
     // Ink moved or went: the underlines and ribbons follow it.
@@ -2864,6 +2879,7 @@ export class InkSurface {
     }
     // The toolbar shares `toolState` and has already written the new tool
     // into it, so the one being replaced is read from `toolSeen`.
+    if (this.inkDraft && this.inkDraft.tool !== tool) this.discardStalePen();
     if (tool === "text" && this.toolSeen !== "text") this.toolBeforeText = this.toolSeen;
     if (tool !== "select") this.selectionToolUsed = false;
     this.drawingTool = drawingToolOf(this.drawingTool, tool);
@@ -4863,7 +4879,7 @@ export class InkSurface {
     return this.renderer.renderDocument(
       this.doc,
       this.inkPressure,
-      this.eraseIds,
+      this.rejoinedLift ? this.rejoinHidden : this.eraseIds,
       null,
       this.erasePieces,
       budgetMs,
@@ -6080,7 +6096,45 @@ export class InkSurface {
     const tool = this.gestureTool();
     if (!this.activePage || (tool !== "pen" && tool !== "highlighter")) return false;
     if (!this.builder && !this.textMark && !this.circleDrag) return false;
+    if (this.rejectStaleInk()) return false;
+    this.pointerInput?.discardStroke();
     this.cancelPointer();
+    return true;
+  }
+
+  /** Invalidation is different from a browser pointer cancel, which can mean a lift. */
+  discardStalePen(): void {
+    this.lastLift = null;
+    if (!this.inkDraft) return;
+    this.inkDraft = null;
+    this.pointerInput?.discardStroke();
+    this.cancelCircleHold();
+    if (this.circleDrag) {
+      this.circleDrag = false;
+      this.cancelGroupDrag();
+    }
+    this.dropTextMark();
+    this.endWetStroke();
+    this.activePage = null;
+    this.pressTool = null;
+    this.lastInkSample = null;
+    this.rulerGuide = null;
+    this.markDrawing(false);
+    this.callbacks.onPen?.(false);
+  }
+
+  private rejectStaleInk(): boolean {
+    const gesture = this.inkDraft;
+    if (!gesture) return false;
+    if (
+      this.doc === gesture.document &&
+      this.pageAt(this.activePage?.index ?? -1) === gesture.page &&
+      this.editRevision === gesture.revision &&
+      this.callbacks.editRevision?.() === gesture.hostRevision &&
+      !this.callbacks.isLocked?.()
+    )
+      return false;
+    this.discardStalePen();
     return true;
   }
 
@@ -6094,11 +6148,21 @@ export class InkSurface {
       return;
     }
     const document = this.doc;
+    const page = this.pageAt(box.index);
+    if (!page) return;
+    const gesture = {
+      document,
+      page,
+      tool: this.gestureTool(),
+      revision: this.editRevision,
+      hostRevision: this.callbacks.editRevision?.(),
+    };
+    this.inkDraft = gesture;
     let active = true;
     let checked = false;
     let marked = false;
     let begun = false;
-    const current = () => active && this.doc === document && this.activePage === box;
+    const current = () => active && this.inkDraft === gesture && !this.rejectStaleInk();
     const job: PenStartJob = {
       get current() {
         return current();
@@ -6129,6 +6193,7 @@ export class InkSurface {
       this.callbacks.penStart(job);
     } finally {
       active = false;
+      if (!this.builder && !this.textMark && this.inkDraft === gesture) this.inkDraft = null;
     }
   }
 
@@ -6151,8 +6216,9 @@ export class InkSurface {
     }
     const distance = Math.hypot(at.x - lift.x, at.y - lift.y);
     if (!rejoinsStroke(now() - lift.t, distance, this.atFitZoom(REJOIN_PX))) return null;
-    if (!this.history.withdraw(this.doc, lift.command)) return null;
-    this.strokeIndex.remove(stroke.id, page.id);
+    if (!this.history.isLatest(lift.command) || !page.strokes.includes(stroke)) return null;
+    this.rejoinedLift = lift;
+    this.rejoinHidden.add(stroke.id);
     const drawn = selectionBounds([stroke], [], []);
     if (drawn) this.renderer?.invalidateRegion(box.index, drawn);
     if (this.circleLoop?.command === lift.command) this.circleLoop = null;
@@ -6160,7 +6226,6 @@ export class InkSurface {
     // The stroke keeps the time its first piece went down.
     this.penDownAt = lift.penDownAt;
     this.renderDry();
-    this.changed();
     this.diagSums.rejoins++;
     if (this.debug) {
       this.hud.mark("rejoin");
@@ -6170,6 +6235,7 @@ export class InkSurface {
   }
 
   private inkMove(box: PageBox, samples: PointerSample[]): void {
+    if (this.rejectStaleInk()) return;
     const last = samples[samples.length - 1];
     if (this.textMark) {
       if (last) this.dragTextMark(box, this.toPage(box, last));
@@ -6220,6 +6286,7 @@ export class InkSurface {
   }
 
   private inkUp(box: PageBox, sample: PointerSample): void {
+    if (this.rejectStaleInk()) return;
     if (this.textMark) {
       this.finishTextMark(box);
       return;
@@ -6243,6 +6310,7 @@ export class InkSurface {
    * still counts as the hold it was.
    */
   private inkCancel(box: PageBox | null): void {
+    if (this.rejectStaleInk()) return;
     // As ink is, a highlight is kept when iOS cancels the lift.
     if (box && this.textMark) {
       this.finishTextMark(box);
@@ -6319,6 +6387,7 @@ export class InkSurface {
    * is worse than none — and the user can keep writing.
    */
   private snapHeldStroke(): void {
+    if (this.rejectStaleInk()) return;
     const builder = this.builder;
     const anchor = this.holdAnchor;
     if (!builder || !anchor || this.snap) return;
@@ -6675,6 +6744,14 @@ export class InkSurface {
     this.wetTracer = null;
     this.stopHold();
     this.renderer?.clearWet();
+    const resumed = this.rejoinedLift;
+    if (resumed) {
+      this.rejoinedLift = null;
+      this.rejoinHidden.clear();
+      const bounds = strokeBounds(resumed.stroke);
+      if (bounds) this.renderer?.invalidateRegion(resumed.boxIndex, bounds);
+      this.renderDry();
+    }
     return builder;
   }
 
@@ -6807,6 +6884,9 @@ export class InkSurface {
     final: PointerSample | null,
     cancelledWhileHeld = false,
   ): void {
+    if (this.rejectStaleInk()) return;
+    this.inkDraft = null;
+    const resumed = this.rejoinedLift;
     const snap = this.snap;
     // A lift that lands just as the timer is due still counts as a hold.
     const heldLongEnough =
@@ -6832,7 +6912,7 @@ export class InkSurface {
     if (!page) return;
 
     // Scribble to erase: a scribble over writing erases it and is not kept.
-    if (!snap && this.scribbleErase(box, page, sampledPoints)) {
+    if (!snap && this.scribbleErase(box, page, sampledPoints, resumed)) {
       this.recordDiagnostic(
         sampledPoints,
         "scribble-erase",
@@ -6896,7 +6976,8 @@ export class InkSurface {
     if (shape) this.styleShape(stroke);
     this.notePracticeInput();
     const nested = Boolean(stickyAt(page.images, { x: stroke.pts[0], y: stroke.pts[1] }));
-    const command = this.commitStroke(box, page, stroke);
+    const command = this.commitStroke(box, page, stroke, resumed);
+    if (!command) return;
     if (!nested && !shape && (tool === "pen" || tool === "highlighter")) {
       this.callbacks.onStrokeCommitted?.(box.index, stroke);
     }
@@ -6969,19 +7050,31 @@ export class InkSurface {
    * keeps the time its freehand original began), and a page's first one
    * starts the page's clock in the same undo step.
    */
-  private commitStroke(box: PageBox, page: Page, stroke: Stroke): Command {
+  private commitStroke(
+    box: PageBox,
+    page: Page,
+    stroke: Stroke,
+    resumed?: InkSurface["lastLift"],
+  ): Command | null {
     const sticky = stickyAt(page.images, { x: stroke.pts[0], y: stroke.pts[1] });
+    const make = () =>
+      sticky
+        ? new AddStrokeToSticky(page.id, sticky.id, strokeOnSticky(sticky, stroke))
+        : addStrokesTimed(page, [stroke], this.penDownAt);
+    if (resumed && !page.strokes.includes(resumed.stroke)) return null;
+    const command = resumed ? this.history.replaceLatest(this.doc, resumed.command, make) : make();
+    if (!command) return null;
+    if (resumed) this.strokeIndex.remove(resumed.stroke.id, page.id);
+    else this.history.push(this.doc, command);
     if (sticky) {
-      const command = new AddStrokeToSticky(page.id, sticky.id, strokeOnSticky(sticky, stroke));
-      this.history.push(this.doc, command);
       this.renderer?.invalidateRegion(box.index, imageBounds(sticky));
-      this.inkChanged([page.id]);
-      return command;
+    } else {
+      this.strokeIndex.add(page.id, stroke);
+      if (resumed) {
+        const bounds = strokeBounds(stroke);
+        if (bounds) this.renderer?.invalidateRegion(box.index, bounds);
+      } else this.renderer?.appendCommittedStroke(box.index, stroke, this.inkPressure);
     }
-    const command = addStrokesTimed(page, [stroke], this.penDownAt);
-    this.history.push(this.doc, command);
-    this.strokeIndex.add(page.id, stroke);
-    this.renderer?.appendCommittedStroke(box.index, stroke, this.inkPressure);
     // The wet layer was just cleared: blit the tiles now, or the stroke
     // would be missing for a frame.
     this.inkChanged([page.id]);
@@ -7248,6 +7341,8 @@ export class InkSurface {
 
   /** The pen lifted from a text highlight: add it, one stroke a line, as one undo step. */
   private finishTextMark(box: PageBox): void {
+    if (this.rejectStaleInk()) return;
+    this.inkDraft = null;
     const mark = this.textMark;
     this.textMark = null;
     this.activePage = null;
@@ -7619,7 +7714,12 @@ export class InkSurface {
    * page. False, having done nothing, when it is not a scribble or covers
    * nothing: then it is ink like any other.
    */
-  private scribbleErase(box: PageBox, page: Page, pts: number[]): boolean {
+  private scribbleErase(
+    box: PageBox,
+    page: Page,
+    pts: number[],
+    resumed?: InkSurface["lastLift"],
+  ): boolean {
     const gestures = penGesturesOf(this.toolState.penGestures);
     if (this.toolState.tool !== "pen" || !this.allowPenGesture("scribble", gestures.scribbleErase))
       return false;
@@ -7646,6 +7746,7 @@ export class InkSurface {
     });
     const ids = new Set<string>();
     for (const id of near) {
+      if (id === resumed?.stroke.id) continue;
       const stroke = this.strokeIndex.get(id);
       if (!stroke || stroke.locked || !scribbleMayErase(stroke, gestures.scribbleErasesAll))
         continue;
@@ -7662,7 +7763,15 @@ export class InkSurface {
     for (const id of withLinkedStrokes(page, ids)) {
       if (!page.strokes.find((stroke) => stroke.id === id)?.locked) ids.add(id);
     }
-    this.history.push(this.doc, new RemoveStrokesFromPage(page.id, ids, "Scribble to erase"));
+    const make = () => new RemoveStrokesFromPage(page.id, ids, "Scribble to erase");
+    if (resumed) {
+      if (
+        !page.strokes.includes(resumed.stroke) ||
+        !this.history.replaceLatest(this.doc, resumed.command, make)
+      )
+        return false;
+      this.strokeIndex.remove(resumed.stroke.id, page.id);
+    } else this.history.push(this.doc, make());
     for (const id of ids) this.strokeIndex.remove(id, page.id);
     if (erased) this.renderer?.invalidateRegion(box.index, erased);
     if (this.debug) this.hud.mark("scribble");
@@ -7750,6 +7859,7 @@ export class InkSurface {
    * is still down (`drag`) — the selection follows the pen.
    */
   private circleHeld(drag: boolean): void {
+    if (this.rejectStaleInk()) return;
     const press = this.circlePress;
     const candidate = this.circleLoop;
     this.circlePress = null;
@@ -7771,9 +7881,16 @@ export class InkSurface {
       this.scheduleHud();
     }
     this.changed();
+    if (this.inkDraft) {
+      this.inkDraft.revision = this.editRevision;
+      this.inkDraft.hostRevision = this.callbacks.editRevision?.();
+    }
     const sel = this.liveSelection();
     const bounds = sel ? this.groupBounds(sel) : null;
-    if (!drag || !sel || !bounds) return;
+    if (!drag || !sel || !bounds) {
+      this.inkDraft = null;
+      return;
+    }
     this.groupDrag = {
       pointerId: -1,
       selection: sel,
@@ -7801,6 +7918,7 @@ export class InkSurface {
 
   /** That pen lifted: the move is one step, as a drag of the frame is. */
   private endCircleDrag(): void {
+    this.inkDraft = null;
     this.circleDrag = false;
     this.activePage = null;
     this.endGroupDrag(true);

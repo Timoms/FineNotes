@@ -71,6 +71,24 @@ export class History {
     return this.done.length > 0 && this.done[this.done.length - 1] === command;
   }
 
+  /** Replace the newest edit as one history step, notifying only after the swap. */
+  replaceLatest(doc: InkDocument, previous: Command, make: () => Command): Command | null {
+    if (!this.isLatest(previous)) return null;
+    previous.invert(doc);
+    let replacement: Command;
+    try {
+      replacement = make();
+      replacement.apply(doc);
+    } catch (error) {
+      previous.apply(doc);
+      throw error;
+    }
+    this.done[this.done.length - 1] = replacement;
+    this.undone.length = 0;
+    this.onChange?.();
+    return replacement;
+  }
+
   canUndo(): boolean {
     return this.done.length > 0;
   }

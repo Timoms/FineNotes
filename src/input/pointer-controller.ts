@@ -193,6 +193,16 @@ export class PointerController {
     for (const phase of PHASES) this.element.removeEventListener(phase, this.handlers[phase]);
   }
 
+  /** Drop the drawing pointer without interpreting its release as a gesture. */
+  discardStroke(): void {
+    const id = this.stroke;
+    this.stroke = null;
+    if (id !== null) {
+      this.acceptedTouches.delete(id);
+      this.releaseCapture(id);
+    }
+  }
+
   /** A navigation lock drops existing fingers as well as refusing new touches. */
   cancelTouches(): void {
     this.acceptedTouches.clear();

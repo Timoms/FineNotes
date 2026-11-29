@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: M9 pen start
+## Current batch: pen rejoin and notebook save integrity
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1007,6 +1007,38 @@ were deployed to the canonically verified Development plugin directory; the
 deployed `main.js` SHA-256 matched the isolated build. Obsidian's CLI reported
 that Obsidian was not running, so this build was not reloaded or tested in UI.
 
+The integrity batch stages a rejoin in the existing wet stroke builder. The
+original stroke stays in the document, index and undo stack while drawing. The
+dry renderer hides it temporarily. On a valid lift, the host replaces the
+original command as one history step. The draft checks its originating document,
+page and edit revisions. Replacement, conflict and stale shutdown release the
+pointer and discard the draft. Normal browser cancellation and unloading can
+still finish valid ink. The view attempts the guarded unload save on close.
+
+Notebook saves now compare the full last loaded or successfully saved text
+inside `Vault.process`. A stale file, document or baseline aborts before any
+write. Each view serializes its writes, and a conflict blocks subsequent writes
+until a fresh load. A matching notification for this view's own save does not
+reset history. The notebook format and encoding are unchanged.
+
+The conflict boundary is Obsidian's vault adapter queue. On the installed
+desktop build, the adapter reads, runs the callback, and writes while holding
+that queue. Independent filesystem clients can bypass it, and the adapter
+does not guarantee rollback if a device or process fails after writing starts.
+FineNotes does not attempt an automatic rollback that could overwrite external
+data. Regression fixtures cover cancellation before the write, a rejected
+commit that leaves bytes intact, and retries with the previous baseline. They
+do not simulate a partial physical write.
+
+Verification used disposable in-memory notebook fixtures. The six focused
+suites passed 337 tests, and the six compatibility suites passed 122 tests.
+The full coverage run passed 6,268 tests with nine skipped using two workers.
+Coverage passed at 93.74% statements, 87.80% branches, 93.93% functions and
+95.57% lines. Typecheck, lint, review lint and the isolated production build
+passed. Two earlier full runs hit time limits in unchanged large-file,
+declaration or geometry tests under higher concurrency. Desktop Obsidian and
+physical Pencil behavior were not exercised in this batch.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -1025,15 +1057,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: investigate `InkView.loadViewData` and `InkSurface.setDocument` with
-in-memory documents and an in-progress rejoined stroke. Ensure replacement cannot
-commit the old gesture into the new document or lose the old committed stroke;
-preserve guarded saving and do not test against a production notebook. The
-current `resumeLifted` withdraws an already committed command, and `saveNow`
-ultimately calls Obsidian's `super.save` without comparing file contents. Design
-the stroke transaction and an atomic conflict-checked save together; a plain
-mtime check or restoring into a replacement document would not be sufficient.
-Then continue the
+Next: verify concurrent vault writes and reload/close behavior in a disposable
+Development notebook, then check physical pen feel and rejoin timing where a
+device is available. Keep further drawing-engine migration paused until this
+integrity fix has been reviewed against the documented storage boundary. The
+remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared

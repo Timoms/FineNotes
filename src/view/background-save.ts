@@ -127,11 +127,12 @@ export class BackgroundSaver {
   /** A save is about to be made another way: whatever runs now is older, and is dropped. */
   supersede(): void {
     this.epoch++;
+    this.again = false;
   }
 
   /** The view closed: drop what runs, and let the worker go. A later save starts another. */
   stop(): void {
-    this.epoch++;
+    this.supersede();
     this.port?.dispose();
     this.port = null;
     this.sent.clear();

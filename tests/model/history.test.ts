@@ -239,6 +239,21 @@ describe("History: clear and change notifications", () => {
 });
 
 describe("History: taking back the latest steps", () => {
+  it("restores the previous command without notifying on a failed replacement", () => {
+    const { doc, log, history, changes, step } = setup();
+    const original = step("original");
+    history.push(doc, original);
+    expect(() =>
+      history.replaceLatest(doc, original, () => {
+        throw new Error("Cannot build replacement");
+      }),
+    ).toThrow("Cannot build replacement");
+    expect(changes()).toBe(1);
+    expect(history.undo(doc)).toBe(original);
+    expect(history.redo(doc)).toBe(original);
+    expect(log).toEqual(["+original", "-original", "+original", "-original", "+original"]);
+  });
+
   it("withdraw inverts only the newest command and leaves no redo step for it", () => {
     const { doc, log, history, changes, step } = setup();
     const a = step("a");
