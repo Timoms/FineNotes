@@ -1622,7 +1622,9 @@ branches, 93.98% functions and 95.61% lines). Notebook compatibility and SDK
 boundary checks passed 146 tests. Typecheck, lint, review lint, formatting,
 diff checks, isolated production build and private SDK rehearsal passed.
 The installed SDK 0.2.2 catalogue reported 36 active built-ins and zero
-blocked or failed entries.
+blocked or failed entries. The last implementation commit is `cc8ca9a`.
+A fresh isolated build from that checkpoint matched all three installed
+Development artifacts byte-for-byte.
 
 ## Release acceptance
 
