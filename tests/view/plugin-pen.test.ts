@@ -71,6 +71,37 @@ describe("SDK pen start lifetime", () => {
     expect(saveNow).not.toHaveBeenCalled();
   });
 
+  it.each(["document", "file"])(
+    "does not save after the %s changes during audio shutdown",
+    async (change) => {
+      const document = {};
+      const file = {};
+      let finishAudio!: (finished: boolean) => void;
+      const saveNow = vi.fn(async () => {});
+      const touchAll = vi.fn();
+      const view = Object.assign(Object.create(InkView.prototype), {
+        doc: document,
+        file,
+        surface: { document, finishPluginPen: () => true },
+        audio: {
+          finishForUnload: () =>
+            new Promise<boolean>((resolve) => {
+              finishAudio = resolve;
+            }),
+        },
+        encoder: { touchAll },
+        saveNow,
+      });
+      const unloading = view.onUnloadFile(file);
+      if (change === "document") view.doc = {};
+      else view.file = {};
+      finishAudio(true);
+      await unloading;
+      expect(touchAll).not.toHaveBeenCalled();
+      expect(saveNow).not.toHaveBeenCalled();
+    },
+  );
+
   it("does not finish a replacement binding when an older handle is disposed", () => {
     const document = {};
     const finishPluginPen = vi.fn();

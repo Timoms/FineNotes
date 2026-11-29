@@ -2051,6 +2051,7 @@ export class InkView extends TextFileView {
    * running recording so it joins *this* note, and save that.
    */
   override async onUnloadFile(file: TFile): Promise<void> {
+    const document = this.doc;
     // The conversation was about this notebook's pages.
     this.chatPanel?.close();
     this.askModal?.close();
@@ -2059,7 +2060,7 @@ export class InkView extends TextFileView {
     const penFinished =
       this.file === file && this.surface?.document === this.doc && this.surface.finishPluginPen();
     const audioFinished = await this.audio?.finishForUnload();
-    if (penFinished || audioFinished) {
+    if ((penFinished || audioFinished) && this.file === file && this.doc === document) {
       this.encoder.touchAll();
       await this.saveNow(false, true);
     }

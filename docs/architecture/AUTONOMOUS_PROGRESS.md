@@ -996,6 +996,13 @@ its job is cancelled. The host still reports notebooks saved before stopping.
 Three focused suites passed 55 tests, including a late rejection; typecheck,
 changed-file lint, formatting and diff checks passed. No vault files were used.
 
+The unload path now checks the original file and document again after awaiting
+audio shutdown before its explicit forced save. In-memory tests cover a file or
+document changing during that await; three focused suites passed 243 tests and
+typecheck, changed-file lint, formatting and diff checks passed. This is only an
+unload race fix: the pen transaction and external-edit conflict protection remain
+open, including Obsidian's own save behavior.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
