@@ -148,6 +148,10 @@ interface FakeApp {
     trigger(name: string, ...args: unknown[]): void;
     fireLayoutReady(): void;
   };
+  vault: {
+    created: { path: string; content: string }[];
+    create(path: string, content: string): Promise<TFile>;
+  };
   addFile(path: string, frontmatter?: Record<string, unknown>): TFile;
   secrets: Map<string, string>;
 }
@@ -189,28 +193,29 @@ function fakeApp(
     getLeaf: () => new WorkspaceLeaf(),
     revealLeaf: () => Promise.resolve(),
   };
+  const vault = {
+    on: (name: string) => ({ name }),
+    getAbstractFileByPath: (path: string) => files.get(path) ?? null,
+    getFileByPath: (path: string) => files.get(path) ?? null,
+    getMarkdownFiles: () => [...files.values()].filter((file) => file.extension === "md"),
+    getFiles: () => [...files.values()],
+    getRoot: () => ({
+      path: "/",
+      children: [...files.values()].filter((f) => !f.path.includes("/")),
+    }),
+    getFolderByPath: () => null,
+    createFolder: () => Promise.resolve(),
+    created,
+    create(path: string, content: string) {
+      created.push({ path, content });
+      const file = new TFile(path);
+      files.set(path, file);
+      return Promise.resolve(file);
+    },
+  };
   return {
     workspace,
-    vault: {
-      on: (name: string) => ({ name }),
-      getAbstractFileByPath: (path: string) => files.get(path) ?? null,
-      getFileByPath: (path: string) => files.get(path) ?? null,
-      getMarkdownFiles: () => [...files.values()].filter((file) => file.extension === "md"),
-      getFiles: () => [...files.values()],
-      getRoot: () => ({
-        path: "/",
-        children: [...files.values()].filter((f) => !f.path.includes("/")),
-      }),
-      getFolderByPath: () => null,
-      createFolder: () => Promise.resolve(),
-      created,
-      create(path: string, content: string) {
-        created.push({ path, content });
-        const file = new TFile(path);
-        files.set(path, file);
-        return Promise.resolve(file);
-      },
-    },
+    vault,
     metadataCache: {
       getFileCache: (file: TFile) => {
         const fm = frontmatter.get(file.path);
@@ -686,6 +691,115 @@ describe("notebook commands", () => {
     expect(spy).not.toHaveBeenCalled();
     run(id);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Copy shape diagnostics", () => {
+    const report = '{"fixture":"shape diagnostics"}';
+    const pathFor = (byte: string) => `FineNotes shape diagnostics ${byte.repeat(16)}.md`;
+
+    function candidateNames(...bytes: number[]): void {
+      vi.stubGlobal("crypto", {
+        getRandomValues: (array: Uint8Array) => {
+          const next = bytes.shift();
+          if (next === undefined) throw new Error("Unexpected extra filename attempt");
+          return array.fill(next);
+        },
+      });
+    }
+
+    beforeEach(async () => {
+      await load();
+      app.workspace.active = inkView({ exportDiagnostics: () => report });
+    });
+
+    it("preserves the original note and retries indexed and vault-reported collisions", async () => {
+      candidateNames(1, 2, 3);
+      const existing = new Map([
+        ["FineNotes shape diagnostics.md", "Unrelated note\r\nwith existing content ✓"],
+        [pathFor("01"), "Indexed collision"],
+        [pathFor("02"), "Not indexed yet"],
+      ]);
+      app.addFile("FineNotes shape diagnostics.md");
+      app.addFile(pathFor("01"));
+      const create = vi.fn(async (path: string, body: string) => {
+        if (existing.has(path)) throw new Error("File already exists.");
+        existing.set(path, body);
+        return new TFile(path);
+      });
+      const modify = vi.fn((file: TFile, body: string) => existing.set(file.path, body));
+      Object.assign(app.vault, { create, modify });
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+      run("copy-shape-diagnostics");
+
+      await vi.waitFor(() =>
+        expect(notices.at(-1)?.message).toContain(`copied, and saved to "${pathFor("03")}"`),
+      );
+      expect(create.mock.calls.map(([path]) => path)).toEqual([pathFor("02"), pathFor("03")]);
+      expect(modify).not.toHaveBeenCalled();
+      expect([...existing.values()]).toEqual([
+        "Unrelated note\r\nwith existing content ✓",
+        "Indexed collision",
+        "Not indexed yet",
+        expect.stringContaining(report),
+      ]);
+      expect(writeText).toHaveBeenCalledWith(report);
+    });
+
+    it("reserves distinct filenames while concurrent vault writes are pending", async () => {
+      candidateNames(1, 1, 2);
+      const create = vi.fn(app.vault.create.bind(app.vault));
+      let releaseWrites!: () => void;
+      const pending = new Promise<void>((resolve) => (releaseWrites = resolve));
+      Object.assign(app.vault, {
+        create: async (path: string, content: string) => {
+          await pending;
+          return create(path, content);
+        },
+      });
+      vi.stubGlobal("navigator", {});
+
+      run("copy-shape-diagnostics");
+      run("copy-shape-diagnostics");
+      expect(app.vault.created).toHaveLength(0);
+      releaseWrites();
+
+      await vi.waitFor(() => expect(notices).toHaveLength(2));
+      expect(create.mock.calls.map(([path]) => path)).toEqual([pathFor("01"), pathFor("02")]);
+      expect(notices.map(({ message }) => message)).toEqual([
+        `Shape diagnostics saved to "${pathFor("01")}".`,
+        `Shape diagnostics saved to "${pathFor("02")}".`,
+      ]);
+    });
+
+    it("reports write failures and can retry the same unused candidate", async () => {
+      candidateNames(1, 1);
+      const create = vi.fn(app.vault.create.bind(app.vault));
+      create.mockRejectedValueOnce(new Error("Disk full"));
+      Object.assign(app.vault, { create });
+      vi.stubGlobal("navigator", {});
+
+      run("copy-shape-diagnostics");
+
+      await vi.waitFor(() => expect(notices.at(-1)?.message).toMatch(/^Could not save/));
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(app.vault.created).toHaveLength(0);
+      run("copy-shape-diagnostics");
+      await vi.waitFor(() =>
+        expect(notices.at(-1)?.message).toBe(`Shape diagnostics saved to "${pathFor("01")}".`),
+      );
+      expect(app.vault.created).toHaveLength(1);
+    });
+
+    it("reports bounded collision exhaustion without writing to the occupied path", async () => {
+      candidateNames(1, 1, 1, 1, 1);
+      app.addFile(pathFor("01"));
+      run("copy-shape-diagnostics");
+
+      await vi.waitFor(() => expect(notices.at(-1)?.message).toMatch(/^Could not save/));
+      expect(app.vault.created).toHaveLength(0);
+    });
   });
 
   it("keeps the scan command and opens a plugin-owned scanner for the active notebook", async () => {

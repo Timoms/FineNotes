@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current status: paused for a diagnostics overwrite risk
+## Current status: M8–M11 implementation resumed
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1218,18 +1218,22 @@ the prior setting and active status. The disposable notebook bytes were
 unchanged. This exercised the native settings controller directly.
 Automated navigation to the nested settings page did not complete.
 
-### Diagnostics overwrite blocker
+### Shape diagnostics create-only output
 
-The user requested a stop for newly discovered silent data loss. The
-`Copy shape diagnostics` command at `src/main.ts:2045` uses the fixed path
-`FineNotes shape diagnostics.md` and calls `vault.modify` for any file found
-there. It neither verifies that the file belongs to FineNotes nor warns
-before replacing it. A disposable fake-vault test added unrelated Markdown
-at that path, supplied a synthetic report through `exportDiagnostics`, and
-ran the registered command. The preservation assertion failed because
-`vault.modify` received the existing file and the replacement report.
-The temporary assertion was removed after recording the reproduction.
-This command was not run in a live vault.
+The `Copy shape diagnostics` command previously called `vault.modify` on
+any file named `FineNotes shape diagnostics.md`. It now uses `Vault.create`
+with a new random 128-bit filename suffix per report. A reservation covers
+pending commands on this host, and known filename collisions are retried up
+to five attempts. The command reports the actual saved path or a write
+failure. Clipboard fallback still saves the report when copying is unavailable.
+The disposable fake-vault tests cover exact preservation of the old path,
+indexed and unindexed collisions, concurrent commands, I/O failure and
+retry, collision exhaustion, and user feedback. All 105 command tests passed.
+Obsidian's public create API performs its own check before the underlying
+write. Random names avoid a predictable race with an independent writer,
+but the API gives no atomic exclusivity against an independent filesystem
+writer that targets the same newly generated pathname. The regression used
+disposable fake-vault data; no overwrite was attempted in a live vault.
 
 ## Pending acceptance
 
@@ -1249,14 +1253,9 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify concurrent vault writes, reload, close and recovery in a
-disposable Development notebook. Check physical pen feel where a device is
-available. Before further migration, replace the diagnostics overwrite with
-create-only output at an unused path. Reinstall the regression for an
-unrelated Markdown file at the preferred path. Exercise name collisions,
-write failure, the clipboard fallback and unchanged command identity. Then
-continue M10 compatibility cleanup and M11 developer diagnostics. The
-remaining roadmap includes the
+Next: add a copyable M11 bundled-plugin diagnostics snapshot using safe
+status fields and typed error codes, then exercise it in Development with
+the latest verified build. Continue M10 compatibility cleanup and the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior.

@@ -265,6 +265,7 @@ type OpenRouterOutcome = { key: string } | { problem: string };
 
 export default class GoodObsidianPlugin extends Plugin {
   private smartClipStatusButton: HTMLElement | null = null;
+  private readonly pendingShapeDiagnostics = new Set<string>();
   private readonly explorerNotebookButton = new FileExplorerNotebookButton(() =>
     this.openNewNotebookDialog(),
   );
@@ -2049,11 +2050,14 @@ export default class GoodObsidianPlugin extends Plugin {
       new Notice("Open a handwriting note and draw a few shapes first.");
       return;
     }
-    const path = normalizePath("FineNotes shape diagnostics.md");
     const body = `Paste this file's contents into the bug report.\n\n\`\`\`json\n${report}\n\`\`\`\n`;
-    const existing = this.app.vault.getFileByPath(path);
-    if (existing) await this.app.vault.modify(existing, body);
-    else await this.app.vault.create(path, body);
+    let path: string;
+    try {
+      path = await this.createShapeDiagnostics(body);
+    } catch {
+      new Notice("Could not save shape diagnostics. Try the command again.");
+      return;
+    }
     let copied = false;
     try {
       await writeSystemText(report);
@@ -2062,6 +2066,26 @@ export default class GoodObsidianPlugin extends Plugin {
       // iOS refuses clipboard writes outside a direct user gesture; the note is the fallback.
     }
     new Notice(`Shape diagnostics ${copied ? "copied, and " : ""}saved to "${path}".`);
+  }
+
+  private async createShapeDiagnostics(body: string): Promise<string> {
+    const vault = this.app.vault;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      // Vault.create checks existence before writing. An unpredictable name avoids predictable races with other writers.
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const path = `FineNotes shape diagnostics ${suffix}.md`;
+      if (this.pendingShapeDiagnostics.has(path) || vault.getAbstractFileByPath(path)) continue;
+      this.pendingShapeDiagnostics.add(path);
+      try {
+        return (await vault.create(path, body)).path;
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "File already exists.") throw error;
+      } finally {
+        this.pendingShapeDiagnostics.delete(path);
+      }
+    }
+    throw new Error("Could not allocate a diagnostics filename.");
   }
 
   // --- Which view a note opens in ---------------------------------------------------
