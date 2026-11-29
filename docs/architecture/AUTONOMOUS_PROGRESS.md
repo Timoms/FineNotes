@@ -1259,7 +1259,7 @@ command saved a synthetic report under a unique name; the source notebook was
 unchanged. The desktop CLI did not provide a reliable clipboard interceptor,
 so bundled and shape clipboard output remain verified by automated tests only.
 
-### M8.4 Audio sidebar transcription
+### M8.4 Audio sidebar transcription and output storage
 
 The audio plugin now chooses the transcription destination through the
 view-scoped SDK. With no cloud transcription provider available, a tap starts
@@ -1268,9 +1268,23 @@ destinations. The host checks the originating file, document, recording,
 panel and binding before starting a choice, and prevents repeat use of a
 menu callback. Provider configuration and consent still belong to the host.
 Panel replacement and disposal release the menu and observer. Eight focused
-audio and SDK suites passed 52 tests, including stale menu and disabled plugin
-cases. Typecheck, changed-file lint, review lint, formatting and diff checks
-passed. No device recording, model run or cloud request was made.
+audio and SDK suites passed 52 tests at `b81b709`, including stale menu and
+disabled plugin cases.
+
+Two disposable tests reproduced same-path collisions when two transcripts
+saved at once or two recorders flushed their first chunks at once. The shared
+host audio output writer reserves pending paths across views, keeps the existing
+numbered filename convention, and retries vault-reported collisions. Regressions
+check separate files, ordered binary chunks, exact preservation of colliding
+content and recovery after a failed write. The reservation covers FineNotes
+audio writers sharing an Obsidian vault, and the public vault API provides no
+atomic create guarantee against independent filesystem writers.
+Twelve focused suites passed 135 tests. The full suite passed 6,305 tests with
+nine skipped and coverage of 93.74% statements, 87.81% branches, 93.93%
+functions and 95.56% lines. Ninety focused format and recording regression tests
+passed. Typecheck, lint, review lint, formatting, diff checks and an isolated
+production build passed. No device recording, speech model run or cloud
+request was made.
 
 ## Pending acceptance
 
@@ -1290,11 +1304,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: reproduce simultaneous cloud and device transcript creation at the same
-preferred path with a disposable vault fixture. Reserve each in-flight output
-path across views so independent transcripts cannot replace one another, and
-retry confirmed filename collisions. Then close out the M8.4 software gates
-and continue the import, export, drawing and SDK parity work.
+Next: verify the Development Audio sidebar with a disposable recording file.
+Then eliminate the duplicate M8.5 archive classification in
+`src/import/import-notebook.ts`: let the existing SDK selector decide which
+archive reader to use before full inflation, keeping backup ordering,
+content-based format detection and cancellation. Continue export, drawing
+and SDK parity work after focused importer and compatibility tests.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

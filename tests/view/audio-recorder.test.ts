@@ -164,6 +164,38 @@ afterEach(() => {
 const expectedPath = (ext: string, folder = "Notes/attachments"): string =>
   `${folder}/${recordingBaseName(new Date(START))}.${ext}`;
 
+it("creates different files when two recordings flush their first chunks concurrently", async () => {
+  const { app, recorder, vault, files } = setup();
+  const other = new AudioRecorder(
+    app,
+    new RecordingClock(
+      () => START,
+      () => 1000,
+    ),
+  );
+  await recorder.start("Notes/first.notebook.md");
+  await other.start("Notes/second.notebook.md");
+  let releaseFirst!: () => void;
+  const firstWrite = new Promise<void>((resolve) => (releaseFirst = resolve));
+  vault.createBinary.mockImplementationOnce(async (path, data) => {
+    await firstWrite;
+    files.set(path, new Uint8Array(data));
+    return { path };
+  });
+
+  const [firstRecorder, secondRecorder] = FakeRecorder.instances;
+  firstRecorder.emit([1]);
+  await vi.waitFor(() => expect(vault.createBinary).toHaveBeenCalledTimes(1));
+  secondRecorder.emit([2]);
+  await vi.waitFor(() => expect(vault.createBinary).toHaveBeenCalledTimes(2));
+  releaseFirst();
+  const [first, second] = await Promise.all([recorder.stop(), other.stop()]);
+
+  expect(first.saved?.path).not.toBe(second.saved?.path);
+  expect(bytesOf(files, first.saved?.path ?? "")).toEqual([1, 9]);
+  expect(bytesOf(files, second.saved?.path ?? "")).toEqual([2, 9]);
+});
+
 // --- Tests --------------------------------------------------------------------------
 
 describe("starting", () => {

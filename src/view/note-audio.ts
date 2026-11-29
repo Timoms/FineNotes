@@ -32,7 +32,6 @@ import { type App, Notice, Platform, type TFile, normalizePath } from "obsidian"
 import {
   RecordingClock,
   audioMimeForExtension,
-  baseNameOf,
   buildTranscriptNote,
   findRecordingAt,
   formatClock,
@@ -43,7 +42,6 @@ import {
   uploadSizeProblem,
 } from "../audio/recording";
 import { replayTimeline } from "../audio/replay";
-import { availablePath, parentFolder } from "../canvas/image-raster";
 import { resolveAttachmentFolder } from "../model/attachment-folders";
 import { attachmentDefaults } from "../settings-data";
 import type { InkDocument, Page, Recording, Stroke } from "../model/document";
@@ -76,6 +74,7 @@ import type {
   Resources,
 } from "../sdk";
 import { AudioRecorder, type RecorderInterruption, type RecorderResult } from "./audio-recorder";
+import { createAudioOutput } from "./audio-output";
 import {
   AudioPlayerBar,
   type RecordingEntry,
@@ -1411,26 +1410,22 @@ export class NoteAudio {
     via?: string,
   ): Promise<string> {
     const { app } = this.host;
-    const exists = (path: string): boolean => app.vault.getAbstractFileByPath(path) !== null;
-    let path = normalizePath(transcriptPathFor(audio.path, transcriptFolder));
-    const folder = parentFolder(path);
-    if (folder && !app.vault.getFolderByPath(folder)) await app.vault.createFolder(folder);
-    if (exists(path)) {
-      path = normalizePath(availablePath(parentFolder(path), baseNameOf(path), "md", exists));
-    }
-    const notebookLink = note
-      ? app.fileManager.generateMarkdownLink(note, path, undefined, stripInkSuffix(note.basename))
-      : "its notebook";
-    const content = buildTranscriptNote({
-      title: audio.basename,
-      start: recording.start,
-      duration: recording.duration,
-      notebookLink,
-      audioEmbed: `!${app.fileManager.generateMarkdownLink(audio, path)}`,
-      text,
-      via,
+    const preferred = normalizePath(transcriptPathFor(audio.path, transcriptFolder));
+    const created = await createAudioOutput(app.vault, preferred, "md", (path) => {
+      const notebookLink = note
+        ? app.fileManager.generateMarkdownLink(note, path, undefined, stripInkSuffix(note.basename))
+        : "its notebook";
+      const content = buildTranscriptNote({
+        title: audio.basename,
+        start: recording.start,
+        duration: recording.duration,
+        notebookLink,
+        audioEmbed: `!${app.fileManager.generateMarkdownLink(audio, path)}`,
+        text,
+        via,
+      });
+      return app.vault.create(path, content);
     });
-    const created = await app.vault.create(path, content);
     return created.path;
   }
 }

@@ -15,6 +15,75 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function transcriptStorage() {
+  const files = new Map<string, string>();
+  const beforeWrite = vi.fn(async (_path: string) => {});
+  const create = vi.fn(async (path: string, content: string) => {
+    if (files.has(path)) throw new Error("File already exists.");
+    await beforeWrite(path);
+    files.set(path, content);
+    return { path };
+  });
+  const host = {
+    app: {
+      vault: {
+        getAbstractFileByPath: (path: string) => (files.has(path) ? { path } : null),
+        getFolderByPath: (path: string) => ({ path }),
+        create,
+      },
+      fileManager: { generateMarkdownLink: ({ path }: { path: string }) => `[[${path}]]` },
+    },
+    plugin: { speech: { subscribe: () => () => {} } },
+  };
+  const views = [new NoteAudio(host as never), new NoteAudio(host as never)];
+  const source = { path: "Audio/synthetic.m4a", basename: "synthetic" };
+  const recording: Recording = { id: "r1", path: source.path, start: 1, duration: 2000 };
+  const save = (index: number, text: string) =>
+    views[index]["writeTranscript"](recording, source as never, text, null, undefined);
+  return { files, create, beforeWrite, save };
+}
+
+it("keeps both transcript results when different views save the same recording concurrently", async () => {
+  const { files, create, beforeWrite, save } = transcriptStorage();
+  const pending = deferred<void>();
+  beforeWrite.mockReturnValueOnce(pending.promise);
+  const first = save(0, "First transcript");
+  const second = await save(1, "Second transcript");
+  pending.resolve();
+  const firstPath = await first;
+
+  expect(firstPath).not.toBe(second);
+  expect(files.get(firstPath)).toContain("First transcript");
+  expect(files.get(second)).toContain("Second transcript");
+  expect(create).toHaveBeenCalledTimes(2);
+});
+
+it("preserves a colliding unindexed transcript and retries at a fresh path", async () => {
+  const { files, create, save } = transcriptStorage();
+  create.mockImplementationOnce(async (path) => {
+    files.set(path, "Existing transcript bytes");
+    throw new Error("File already exists.");
+  });
+  const path = await save(0, "New transcript");
+  const original = create.mock.calls[0][0];
+
+  expect(path).not.toBe(original);
+  expect(files.get(original)).toBe("Existing transcript bytes");
+  expect(files.get(path)).toContain("New transcript");
+});
+
+it("releases a transcript path after I/O failure and leaves existing content intact", async () => {
+  const { files, create, beforeWrite, save } = transcriptStorage();
+  const first = await save(0, "Existing transcript");
+  beforeWrite.mockRejectedValueOnce(new Error("Disk full"));
+  await expect(save(0, "Failed transcript")).rejects.toThrow("Disk full");
+  const next = await save(1, "Resumed transcript");
+
+  expect(next).toBe(create.mock.calls[1][0]);
+  expect(files.get(first)).toContain("Existing transcript");
+  expect(files.get(next)).toContain("Resumed transcript");
+});
+
 function setup() {
   const recording: Recording = { id: "r1", path: "audio.m4a", start: 1, duration: 2000 };
   const firstNote = { path: "first.notebook.md" };

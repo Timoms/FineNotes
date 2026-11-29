@@ -30,13 +30,13 @@ import {
   RECORDING_BITRATE,
   RECORDING_TIMESLICE_MS,
   type RecordingClock,
-  baseNameOf,
   concatChunks,
   recordedFormat,
   recorderMimeCandidates,
   recordingBaseName,
 } from "../audio/recording";
 import { availablePath, isHiddenPath, parentFolder } from "../canvas/image-raster";
+import { createAudioOutput } from "./audio-output";
 
 /**
  * Longest to wait for the recorder's last chunk after `stop()`. The chunk
@@ -248,21 +248,9 @@ export class AudioRecorder {
   /** Create the file with its first bytes, in a visible folder. */
   private async create(bytes: ArrayBuffer): Promise<TFile> {
     if (!this.path) throw new Error("no place was found for the recording");
-    const folder = parentFolder(this.path);
-    if (folder && !this.app.vault.getFolderByPath(folder)) {
-      try {
-        await this.app.vault.createFolder(folder);
-      } catch {
-        // Created meanwhile.
-      }
-    }
-    if (this.exists(this.path)) {
-      // Taken since it was chosen: the next free name beside it.
-      this.path = normalizePath(
-        availablePath(folder, baseNameOf(this.path), this.format.extension, this.exists),
-      );
-    }
-    return this.app.vault.createBinary(this.path, bytes);
+    return createAudioOutput(this.app.vault, this.path, this.format.extension, (path) =>
+      this.app.vault.createBinary(path, bytes),
+    );
   }
 
   private fail(error: unknown): void {
