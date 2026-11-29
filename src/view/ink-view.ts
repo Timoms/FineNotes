@@ -244,7 +244,14 @@ import {
   nextCommentId,
 } from "../model/comments";
 import { type AskAiHost, AskAiModal, AskChatPanel } from "./ask-ai-modal";
-import { listChats, readAttachment, readChat, trashChat, writeChat } from "./ask-chats-io";
+import {
+  listChats,
+  readAttachment,
+  readChat,
+  trashChat,
+  writeChat,
+  type ChatRevision,
+} from "./ask-chats-io";
 import {
   type FileKind,
   type FileRow,
@@ -634,7 +641,7 @@ export class InkView extends TextFileView {
   private askSession: AskConversation | null = null;
   private askFactory: AskConversationFactory | null = null;
   private askModal: AskAiModal | null = null;
-  private readonly askChats = new Set<string>();
+  private readonly askChats = new Map<string, ChatRevision>();
   private readonly askFiles = new Set<string>();
   /** Ask in its sidebar, beside the page (the other layout is a window). */
   private chatPanel: AskChatPanel | null = null;
@@ -3195,13 +3202,14 @@ export class InkView extends TextFileView {
           ? listChats(this.app, this.file.path, this.chatsFolder())
           : Promise.resolve([]),
       openSaved: async (path) => {
-        const chat = await readChat(this.app, path);
+        const saved = await readChat(this.app, path);
         if (!current()) return;
-        if (!chat) {
+        if (!saved) {
           new Notice("FineNotes: that chat could not be read.");
           return;
         }
-        this.askChats.add(path);
+        const { chat, revision } = saved;
+        this.askChats.set(path, revision);
         for (const turn of chat.turns)
           for (const attachment of turn.files ?? [])
             if (attachment.path) this.askFiles.add(attachment.path);
@@ -3265,21 +3273,30 @@ export class InkView extends TextFileView {
             return this.askWithTools(turns, onStatus, live);
           },
           save: async (chat, path) => {
-            if (!live() || (path !== null && !this.askChats.has(path)))
-              throw new Error("The chat is unavailable.");
-            const saved = await writeChat(
+            const previous = path === null ? null : this.askChats.get(path);
+            if (!live() || previous === undefined) throw new Error("The chat is unavailable.");
+            const { revision, conflicted } = await writeChat(
               this.app,
               { ...chat, notebook: file?.path ?? "" },
-              path,
+              previous,
               this.chatsFolder(),
+              live,
             );
-            if (live()) this.askChats.add(saved);
-            return saved;
+            if (live()) {
+              if (path && path !== revision.path) this.askChats.delete(path);
+              this.askChats.set(revision.path, revision);
+              if (conflicted)
+                new Notice(
+                  `FineNotes: the saved chat changed. Your conversation was saved to ${revision.path}.`,
+                );
+            }
+            return revision.path;
           },
           unsave: async (path) => {
-            if (!live() || !this.askChats.has(path)) throw new Error("The chat is unavailable.");
-            await trashChat(this.app, path);
-            this.askChats.delete(path);
+            const revision = this.askChats.get(path);
+            if (!live() || !revision) throw new Error("The chat is unavailable.");
+            await trashChat(this.app, revision, live);
+            if (live()) this.askChats.delete(path);
           },
           readFile: (path) =>
             live() && this.askFiles.has(path)

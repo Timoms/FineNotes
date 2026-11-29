@@ -1394,10 +1394,43 @@ including notebook compatibility. The full suite passed 6,324 tests with nine
 skipped, and coverage passed at 93.76% statements, 87.81% branches, 93.96%
 functions and 95.59% lines. Typecheck, lint, review lint, formatting, diff checks
 and an isolated production build passed.
+The storage changes are committed as `7c5bdd1`.
 
 The local Grape model was ready in Development. An exclusively created
 synthetic fixture with 28 strokes was read as `hello world`, `helo world` and
 `[[hel20]]`. This verified real model execution with no cloud request.
+
+### M8.2 Development handwriting acceptance
+
+The real word checker flagged `helo` and the correction popover offered
+`hello` as its closest word. Semantic selection read the selected stroke IDs
+as `helo`. The real correction action saved the corrected label to an isolated
+store. A fresh store reloaded the training example and suppressed the same
+flag; the notebook was unchanged by correction. The desktop automation did
+not operate the separate text-entry modal. The handwritten link suggestion
+prefilled the real link picker. Selecting another disposable notebook as the
+target created a link, which passed keyboard undo, redo, saving and reload with
+all 28 strokes preserved. A separate isolated learner took 12 synthetic
+examples, loaded the local model, completed one training step and cancelled
+without committing a learned model or settings. No physical input or cloud
+service was used.
+
+### M8.3 Saved Ask chat consistency
+
+Open and newly saved chats now retain their exact file bytes and identity as
+the revision that the next save must match. The comparison runs inside
+`Vault.process`, including a check that the originating view remains active.
+On conflict the original stays unchanged and the current conversation is
+saved to a new path with user feedback. Turning saving off checks the saved
+identity and bytes before trashing. Revision checks apply to Obsidian-coordinated
+writes and do not make direct filesystem writes or trash operations atomic.
+Six new tests exercise ordinary updates, overlapping saves, concurrent external
+changes, stale views, failed writes and protected replacements. Focused Ask,
+SDK and format suites passed 206 tests. The full suite passed 6,330 tests with
+nine skipped, and coverage passed at 93.76% statements, 87.81% branches, 93.96%
+functions and 95.59% lines. Typecheck, lint, review lint, formatting, diff
+checks and an isolated production build passed. No external AI request was
+made.
 
 ## Pending acceptance
 
@@ -1417,13 +1450,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: use the disposable Development handwriting fixture to check `helo`,
-apply a correction with an isolated correction store, and verify semantic
-selection and handwritten link results. Audit saved Ask chat writes in
-`src/view/ask-chats-io.ts` and the chat lifetime in `InkView`; a same-path
-overwrite currently has no revision check. Use `Vault.process` and a fresh
-conflict copy for an externally changed chat. Continue SDK stabilization and
-remaining software acceptance afterward.
+Next: version the new audio, ruler and import contracts together as SDK 0.2.0,
+update bundled and example manifests, and verify the private package and old
+range rejection. Finish the isolated Development training run, and verify
+saved Ask chats using synthetic content via the installed host after deploying
+the latest verified build. Then audit remaining safe legacy cleanup and keep
+SDK 1.0 contingent on the roadmap's required acceptance gates.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

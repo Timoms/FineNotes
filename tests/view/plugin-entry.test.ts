@@ -299,7 +299,7 @@ function inkView(members: Record<string, unknown> = {}): InstanceType<typeof Ink
   Object.defineProperty(view, "wordCheckListeners", { value: new Set(), configurable: true });
   Object.defineProperty(view, "wordCorrectionListeners", { value: new Set(), configurable: true });
   Object.defineProperty(view, "checkedWords", { value: new Map(), configurable: true });
-  Object.defineProperty(view, "askChats", { value: new Set(), configurable: true });
+  Object.defineProperty(view, "askChats", { value: new Map(), configurable: true });
   Object.defineProperty(view, "askFiles", { value: new Set(), configurable: true });
   for (const [key, value] of Object.entries(members)) {
     Object.defineProperty(view, key, { value, writable: true, configurable: true });

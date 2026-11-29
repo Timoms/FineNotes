@@ -5,7 +5,6 @@
  */
 
 import { type App, TFile, normalizePath } from "obsidian";
-import { availablePath } from "../canvas/image-raster";
 import type { ChatFile } from "../recognition/ai-chat";
 import { attachKind, attachmentFromBytes } from "../recognition/ask-attachments";
 import {
@@ -15,6 +14,7 @@ import {
   chatTitle,
   parseChatFile,
 } from "../recognition/ask-chat-file";
+import { withNewVaultOutput } from "./vault-output";
 
 export interface SavedChatEntry {
   path: string;
@@ -23,49 +23,85 @@ export interface SavedChatEntry {
   created: string;
 }
 
-/**
- * Write `chat`, over the note at `path` when it is still there, else as a new
- * note in `folder` (made when missing). Resolves to where it now is.
- */
+export interface ChatRevision {
+  readonly path: string;
+  readonly file: TFile;
+  readonly content: string;
+}
+
+class ChatSaveConflict extends Error {}
+
+/** Update an unchanged saved chat or preserve the local conversation in a new note. */
 export async function writeChat(
   app: App,
   chat: SavedChat,
-  path: string | null,
+  previous: ChatRevision | null,
   folder: string,
-): Promise<string> {
-  const text = buildChatFile(chat);
-  const existing = path ? app.vault.getFileByPath(path) : null;
-  if (existing) {
-    await app.vault.modify(existing, text);
-    return existing.path;
-  }
-  const dir = normalizePath(folder);
-  if (!app.vault.getFolderByPath(dir)) {
+  current: () => boolean,
+): Promise<{ revision: ChatRevision; conflicted: boolean }> {
+  const requireCurrent = (): void => {
+    if (!current()) throw new Error("The chat is unavailable.");
+  };
+  requireCurrent();
+  const vault = app.vault;
+  const content = buildChatFile(chat);
+  if (previous && vault.getFileByPath(previous.path) === previous.file) {
     try {
-      await app.vault.createFolder(dir);
-    } catch {
-      // Created meanwhile.
+      await vault.process(previous.file, (latest) => {
+        requireCurrent();
+        if (
+          previous.file.path !== previous.path ||
+          vault.getFileByPath(previous.path) !== previous.file ||
+          latest !== previous.content
+        )
+          throw new ChatSaveConflict("The saved chat changed.");
+        return content;
+      });
+      return { revision: { ...previous, content }, conflicted: false };
+    } catch (error) {
+      if (!(error instanceof ChatSaveConflict)) throw error;
     }
   }
-  const base = chatFileName(chat).replace(/\.md$/, "");
-  const free = normalizePath(
-    availablePath(dir, base, "md", (p) => app.vault.getAbstractFileByPath(p) !== null),
-  );
-  const file = await app.vault.create(free, text);
-  return file.path;
+  requireCurrent();
+  const preferred = normalizePath(`${folder}/${chatFileName(chat)}`);
+  const file = await withNewVaultOutput(vault, preferred, "md", (path) => {
+    requireCurrent();
+    return vault.create(path, content);
+  });
+  return { revision: { file, path: file.path, content }, conflicted: previous !== null };
 }
 
 /** Move a saved chat to the trash the user chose in Obsidian's settings. */
-export async function trashChat(app: App, path: string): Promise<void> {
-  const file = app.vault.getFileByPath(path);
-  if (file) await app.fileManager.trashFile(file);
+export async function trashChat(
+  app: App,
+  revision: ChatRevision,
+  current: () => boolean,
+): Promise<void> {
+  const { file, path, content } = revision;
+  const vault = app.vault;
+  if (!current()) throw new Error("The chat is unavailable.");
+  if (
+    file.path !== path ||
+    vault.getFileByPath(path) !== file ||
+    (await vault.read(file)) !== content
+  )
+    throw new Error("The saved chat changed. Open it again before removing it.");
+  if (!current()) throw new Error("The chat is unavailable.");
+  if (file.path !== path || vault.getFileByPath(path) !== file)
+    throw new Error("The saved chat moved or was replaced.");
+  await app.fileManager.trashFile(file);
 }
 
 /** A saved chat, or null when the note is gone or is not one. */
-export async function readChat(app: App, path: string): Promise<SavedChat | null> {
+export async function readChat(
+  app: App,
+  path: string,
+): Promise<{ chat: SavedChat; revision: ChatRevision } | null> {
   const file = app.vault.getFileByPath(path);
   if (!file) return null;
-  return parseChatFile(await app.vault.cachedRead(file));
+  const content = await app.vault.read(file);
+  const chat = parseChatFile(content);
+  return chat ? { chat, revision: { file, path, content } } : null;
 }
 
 /** The saved chats in `folder` of the notebook at `notebookPath`, newest first. */
