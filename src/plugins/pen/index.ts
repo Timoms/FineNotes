@@ -340,7 +340,9 @@ export function penPlugin(): PluginDefinition {
             (state) =>
               state.enabled &&
               state.kind !== "recognized-line" &&
-              (state.kind === "auto-shape" || state.kind === "circle" ? !state.practice : true),
+              (state.kind === "auto-shape" || state.kind === "hold-shape" || state.kind === "circle"
+                ? !state.practice
+                : true),
           );
         });
         context.service("ui").toolbar({

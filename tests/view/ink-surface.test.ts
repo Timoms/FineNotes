@@ -27,6 +27,7 @@ import { type SelectionAction, menuLayout } from "../../src/view/selection-bar-m
 import { clearStoredSmartClip, storeSmartClip } from "../../src/view/app-smart-clip";
 import * as pasteChoice from "../../src/view/paste-choice";
 import * as systemClipboard from "../../src/view/system-clipboard";
+import { inkFrom, rectangle } from "../ink/ink-synth";
 import { eraseDab, eraseGesture } from "../../src/plugins/eraser";
 import { shapePresetGesture } from "../../src/plugins/shape";
 import { startPen } from "../../src/plugins/pen";
@@ -3829,6 +3830,58 @@ describe("fit current page", () => {
 });
 
 describe("pen gesture policy", () => {
+  it("re-arms a moving hold without calling the plugin until recognition", () => {
+    const policy = vi.fn(() => true);
+    let timeout!: () => void;
+    vi.stubGlobal("window", {
+      setTimeout: (run: () => void) => {
+        timeout = run;
+        return 1;
+      },
+      clearTimeout: vi.fn(),
+    });
+    const points = vi.fn(() => inkFrom(rectangle(100, 100, 400, 260), 52));
+    const scheduleWet = vi.fn();
+    const surface = surfaceWith({
+      toolState: { tool: "pen", shapeSnapEnabled: true },
+      callbacks: { penGesturePolicy: policy },
+      holdAnchor: null,
+      holdTimer: 0,
+      userZoom: 1,
+      atFitZoom: (px: number) => px,
+      builder: { points },
+      scheduleWet,
+    });
+    run(surface, "restartHold", { x: 100, y: 100 });
+    for (let x = 120; x < 220; x += 20) run(surface, "trackHold", { x, y: 100 });
+    expect(policy).toHaveBeenCalledExactlyOnceWith({
+      kind: "hold-shape",
+      enabled: true,
+      practice: false,
+    });
+    timeout();
+    expect(points).toHaveBeenCalledOnce();
+    expect(surface.snap).toMatchObject({ kind: "rect", from: { x: 200, y: 100 } });
+    expect(scheduleWet).toHaveBeenCalledOnce();
+    expect(policy).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not run the recognizer after the pen plugin declines a pending hold", () => {
+    const policy = vi.fn(() => false);
+    const points = vi.fn();
+    const scheduleWet = vi.fn();
+    const surface = surfaceWith({
+      toolState: { tool: "highlighter", shapeSnapEnabled: true },
+      holdAnchor: { x: 100, y: 100 },
+      callbacks: { penGesturePolicy: policy },
+      builder: { points },
+      scheduleWet,
+    });
+    run(surface, "snapHeldStroke");
+    expect(points).not.toHaveBeenCalled();
+    expect(scheduleWet).not.toHaveBeenCalled();
+  });
+
   it("asks the pen plugin on lift and keeps the shape tool independent", () => {
     const decide = vi.fn(() => false);
     const state = { tool: "pen", penAutoShape: true };

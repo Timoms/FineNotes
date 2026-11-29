@@ -1235,6 +1235,7 @@ export type PenChange =
 
 export type PenGestureKind =
   | "auto-shape"
+  | "hold-shape"
   | "scribble"
   | "circle"
   | "straighten"

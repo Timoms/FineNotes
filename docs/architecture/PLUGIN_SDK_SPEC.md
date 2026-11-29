@@ -1032,6 +1032,10 @@ Native clipboard, Smart Clip and attachment routing stay in the host.
 
 The draft `shape` capability binds preset pointer-event jobs to a view; the
 plugin sequences them while the host owns geometry, preview and undo.
+The pen's `hold-shape` gesture policy controls draw-and-hold recognition,
+including practice mode and plugin shutdown. The host owns the timer,
+calibrated samples, recognizer and preview, and rechecks the decision at
+recognition and lift. Moving an existing hold re-arms the host timer locally.
 
 The draft `eraser` capability binds a view-scoped dab handler: the plugin
 chooses standard, whole-stroke or ruled routing and sequences pointer-event

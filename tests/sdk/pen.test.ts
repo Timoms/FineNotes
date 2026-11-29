@@ -8,6 +8,7 @@ import { penPlugin } from "../../src/plugins/pen";
 import type {
   Control,
   PenChange,
+  PenGestureContext,
   PenService,
   PenSnapshot,
   PenStartJob,
@@ -67,17 +68,7 @@ describe("production pen plugin", () => {
     let active = false;
     let start!: (job: PenStartJob) => void;
     let controls: readonly Control[] = [];
-    let gesturePolicy!: (context: {
-      kind:
-        | "auto-shape"
-        | "scribble"
-        | "circle"
-        | "straighten"
-        | "highlighter-straighten"
-        | "recognized-line";
-      enabled: boolean;
-      practice: boolean;
-    }) => boolean;
+    let gesturePolicy!: (context: PenGestureContext) => boolean;
     const toolbar = new ToolbarRegistry();
     const host = new PluginHost({
       definitions: [penPlugin()],
@@ -154,6 +145,9 @@ describe("production pen plugin", () => {
     expect(gesturePolicy({ kind: "auto-shape", enabled: true, practice: false })).toBe(true);
     expect(gesturePolicy({ kind: "auto-shape", enabled: false, practice: false })).toBe(false);
     expect(gesturePolicy({ kind: "auto-shape", enabled: true, practice: true })).toBe(false);
+    expect(gesturePolicy({ kind: "hold-shape", enabled: true, practice: false })).toBe(true);
+    expect(gesturePolicy({ kind: "hold-shape", enabled: false, practice: false })).toBe(false);
+    expect(gesturePolicy({ kind: "hold-shape", enabled: true, practice: true })).toBe(false);
     expect(gesturePolicy({ kind: "circle", enabled: true, practice: true })).toBe(false);
     expect(gesturePolicy({ kind: "scribble", enabled: true, practice: true })).toBe(true);
     expect(gesturePolicy({ kind: "straighten", enabled: true, practice: false })).toBe(true);
@@ -263,6 +257,7 @@ describe("production pen plugin", () => {
     expect(textMark).not.toHaveBeenCalled();
     expect(beginInk).not.toHaveBeenCalled();
     expect(gesturePolicy({ kind: "auto-shape", enabled: true, practice: false })).toBe(false);
+    expect(gesturePolicy({ kind: "hold-shape", enabled: true, practice: false })).toBe(false);
     expect(active).toBe(false);
     expect(toolbar.items()).toEqual([]);
     await host.dispose();

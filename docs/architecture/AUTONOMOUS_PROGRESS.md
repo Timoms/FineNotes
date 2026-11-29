@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: selection clipboard placement
+## Current batch: pen shape-hold policy
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1097,7 +1097,7 @@ used disposable fixtures. No live vault or device was used.
 
 ### Selection clipboard placement
 
-The selection plugin now chooses internal clipboard placement through
+Commit `3252cf2` makes the selection plugin choose internal clipboard placement through
 `SelectionPasteJob`. The SDK helper preserves original-position, viewport,
 press-point, cascade and page-edge behavior. The host validates the current page
 and clipboard entry, clamps the proposed offset, mints IDs and inserts one
@@ -1112,6 +1112,22 @@ took 2.79 ms for 200,000 placements with one occupied probe and 32.72 ms for
 200,000 with 40 occupied probes. This measures placement arithmetic with
 synthetic predicates and excludes host hit testing, rendering and physical input.
 Obsidian was not running, so desktop and device parity remain open.
+
+### Pen shape-hold policy
+
+The built-in pen plugin now controls draw-and-hold eligibility through
+`hold-shape`. The surface keeps the hold timer, calibrated samples, geometry
+recognition and preview. It checks eligibility when arming, when the timer
+fires and when lift or cancel completes a hold. A moving hold re-arms without
+another plugin call. The separate Shapes preset tool, recognition settings,
+practice behavior and non-destructive rejoin paths stay intact. The hold
+preview uses one copy of the input points for recognition and diagnostics.
+
+Five focused suites passed 511 tests, including a real recognized rectangle,
+a pending hold declined by the plugin, plugin disable, the time-critical
+movement call count, and existing notebook save protections. Typecheck,
+lint, review lint, formatting, diff checks and an isolated production build
+passed. Physical hold timing and stylus behavior remain unverified.
 
 ## Pending acceptance
 
@@ -1133,10 +1149,10 @@ active window still belongs to Development.
 
 Next: verify concurrent vault writes, reload, close and recovery in a
 disposable Development notebook. Check physical pen feel where a device is
-available. The next independent M9 batch is recognized-shape routing at pen
-hold and lift. Keep calibrated samples, recognition and rendering in the host.
-Preserve hold, cancel-as-hold, auto-shape and disabled-plugin behavior. The
-remaining roadmap includes the
+available. The next independent batch is the M8.5 import parity audit. Compare
+each supported source with its fixture, then check result warnings and
+cancellation when the importer has already staged attachments. Keep parser,
+attachment and vault operations in the host. The remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior.

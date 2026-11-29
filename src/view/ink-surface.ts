@@ -6360,8 +6360,10 @@ export class InkSurface {
   }
 
   private restartHold(local: Pt): void {
+    // Moving the same held stroke re-arms its timer without another policy call.
+    const enabled = this.holdAnchor !== null || this.holdToSnapEnabled();
     this.stopHold();
-    if (!this.holdToSnapEnabled()) return;
+    if (!enabled) return;
     this.holdAnchor = { x: local.x, y: local.y, t: now() };
     this.holdTimer = window.setTimeout(() => {
       this.holdTimer = 0;
@@ -6377,11 +6379,12 @@ export class InkSurface {
 
   /** The Shape tool always snaps on a hold; the pens only with the setting on. */
   private holdToSnapEnabled(): boolean {
-    // A practice file is handwriting only.
-    if (this.practice) return false;
     const tool = this.toolState.tool;
-    if (tool === "shape") return true;
-    return (tool === "pen" || tool === "highlighter") && this.toolState.shapeSnapEnabled !== false;
+    if (tool === "shape") return !this.practice;
+    return (
+      (tool === "pen" || tool === "highlighter") &&
+      this.allowPenGesture("hold-shape", this.toolState.shapeSnapEnabled !== false)
+    );
   }
 
   /**
@@ -6394,10 +6397,11 @@ export class InkSurface {
     if (this.rejectStaleInk()) return;
     const builder = this.builder;
     const anchor = this.holdAnchor;
-    if (!builder || !anchor || this.snap) return;
-    const result = recognizeAtZoom(builder.points(), this.userZoom, { held: true });
-    this.diagHold = { fired: true, verdict: verdictOf(builder.points(), true) };
-    this.hudVerdict("hold", builder.points(), result, true);
+    if (!builder || !anchor || this.snap || !this.holdToSnapEnabled()) return;
+    const points = builder.points();
+    const result = recognizeAtZoom(points, this.userZoom, { held: true });
+    this.diagHold = { fired: true, verdict: verdictOf(points, true) };
+    this.hudVerdict("hold", points, result, true);
     if (!result || !this.acceptRecognizedShape(result.kind)) return;
     const pivot = shapePivot(result.kind, result.pts);
     if (!pivot) return;
@@ -6857,7 +6861,7 @@ export class InkSurface {
       this.callbacks.penGesturePolicy?.({ kind, enabled, practice }) ??
       (enabled &&
         kind !== "recognized-line" &&
-        (kind === "auto-shape" || kind === "circle" ? !practice : true))
+        (kind === "auto-shape" || kind === "hold-shape" || kind === "circle" ? !practice : true))
     );
   }
 
