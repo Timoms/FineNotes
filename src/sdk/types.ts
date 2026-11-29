@@ -1,5 +1,5 @@
 /**
- * Public contracts of the FineNotes plugin SDK (draft 0.1.0).
+ * Public contracts of the FineNotes plugin SDK.
  *
  * Plugins import from `src/sdk` only — never from the view, toolbar, renderer
  * or Obsidian. A service is added here together with its first real consumer;
@@ -94,7 +94,7 @@ export interface PluginManifest {
   name: string;
   /** The plugin's own version, `major.minor.patch`. */
   version: string;
-  /** Accepted SDK versions, e.g. `^0.1.0`. */
+  /** Accepted SDK versions, e.g. `^0.2.0`. */
   api: string;
   /** The services the plugin may ask for. */
   capabilities: readonly Capability[];

@@ -1414,6 +1414,9 @@ all 28 strokes preserved. A separate isolated learner took 12 synthetic
 examples, loaded the local model, completed one training step and cancelled
 without committing a learned model or settings. No physical input or cloud
 service was used.
+A second isolated run reached all 100 training steps and returned without
+publishing a learned model or writing settings. The desktop automation did
+not capture its final accuracy-gate notice.
 
 ### M8.3 Saved Ask chat consistency
 
@@ -1431,6 +1434,20 @@ nine skipped, and coverage passed at 93.76% statements, 87.81% branches, 93.96%
 functions and 95.59% lines. Typecheck, lint, review lint, formatting, diff
 checks and an isolated production build passed. No external AI request was
 made.
+The batch is committed as `e673446`.
+
+### M10 SDK 0.2.0 compatibility version
+
+SDK 0.2.0 versions the required Audio sidebar and Ruler companion handlers
+and the archive selector's synchronous probe contract. Bundled plugins and
+examples now declare `^0.2.0`; the catalogue rejects the previous draft range.
+An independent, private package rehearsal compiled consumer declarations for
+the three changed contracts and loaded the public SDK from JavaScript.
+Focused SDK and integration suites passed 581 tests with four skipped. The
+full suite passed 6,331 tests with nine skipped and coverage of 93.76%
+statements, 87.81% branches, 93.96% functions and 95.59% lines. Typecheck,
+lint, review lint, formatting, diff checks and an isolated production build
+passed. The 1.0 freeze and release remain gated on remaining acceptance.
 
 ## Pending acceptance
 
@@ -1450,12 +1467,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: version the new audio, ruler and import contracts together as SDK 0.2.0,
-update bundled and example manifests, and verify the private package and old
-range rejection. Finish the isolated Development training run, and verify
-saved Ask chats using synthetic content via the installed host after deploying
-the latest verified build. Then audit remaining safe legacy cleanup and keep
-SDK 1.0 contingent on the roadmap's required acceptance gates.
+Next: verify the saved Ask chat conflict path with synthetic local data in
+Development. Then remove the duplicated `legacyImageActions`,
+`legacyTaskActions` and `legacyLinkActions` in `InkSurface`. Keep the exact
+image menu parity fixture, require active contributions, and preserve
+existing notebook rendering and linked-ink taps. Continue the release-readiness
+review afterward.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

@@ -30,7 +30,7 @@ describe("ruler service", () => {
         id: "demo",
         name: "Demo",
         version: "1.0.0",
-        api: "^0.1.0",
+        api: "^0.2.0",
         capabilities: ["ruler"],
       },
       create: () => ({
@@ -95,7 +95,7 @@ describe("ruler service", () => {
             id: "demo",
             name: "Demo",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["ruler"],
           },
           create: () => ({

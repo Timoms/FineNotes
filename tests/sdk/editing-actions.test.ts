@@ -117,7 +117,7 @@ describe("content menu and scanner contracts", () => {
 
   it("rejects operations not offered by the target and copies state", async () => {
     const h = setup({
-      manifest: { id: "demo", name: "Demo", version: "1.0.0", api: "^0.1.0", capabilities: ["ui"] },
+      manifest: { id: "demo", name: "Demo", version: "1.0.0", api: "^0.2.0", capabilities: ["ui"] },
       create: () => ({
         activate(context) {
           context.service("ui").editingActions({

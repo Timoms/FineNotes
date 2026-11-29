@@ -81,7 +81,7 @@ export function notebookExportPlugin(): PluginDefinition {
       id: "notebook-export",
       name: "Notebook export",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["notebookExport"],
     },
     create: () => ({

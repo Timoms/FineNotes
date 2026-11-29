@@ -6,7 +6,7 @@ export function assistancePlugin(): PluginDefinition {
       id: "assistance",
       name: "Assistance",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["ui", "assistance"],
     },
     create: () => ({

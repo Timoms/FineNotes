@@ -103,7 +103,7 @@ export function annotationsPlugin(): PluginDefinition {
       id: "annotations",
       name: "Comments, tasks and links",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["ui"],
     },
     create: () => ({

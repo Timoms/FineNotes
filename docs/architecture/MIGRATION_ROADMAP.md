@@ -1255,6 +1255,14 @@ storage, later UI changes and real sharing remain unverified.
 
 M9 remains in progress. Pen, eraser, shape, selection and ruler policies now
 have additional scoped plugin jobs. The host retains calibrated input,
-geometry, rendering and history. Physical pointer, touch and performance
-acceptance remain open. M10 and the approved non-distributive M11 foundation
-also remain incomplete; the progress journal records the precise next action.
+geometry, rendering and history. Shape and table drafts check the source
+document and revision. The Ruler companion entry uses the same plugin-owned
+visibility as the toolbar. Recorded headless scale results are within the
+baseline for erasing and PDF-backed export. Physical pointer and touch
+acceptance remain open.
+
+The approved non-distributive M11 foundation has validated manifests, local
+management, example and template source, and redacted clipboard diagnostics.
+M10 versions the current private package as SDK 0.2.0. The package rehearsal
+verifies its public declarations and runtime entry point. Remaining acceptance
+and the 1.0 freeze are tracked in `AUTONOMOUS_PROGRESS.md`.

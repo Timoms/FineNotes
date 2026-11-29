@@ -57,12 +57,21 @@ execFileSync(process.execPath, [tsc, "-p", "tsconfig.sdk.json", "--outDir", sdk]
 await writeFile(
   join(workspace, "consumer.ts"),
   `
-import { SDK_VERSION, type PluginDefinition } from "${name}";
+import { SDK_VERSION, type AudioRecordingHandler, type PluginDefinition,
+  type RulerPointerHandler, type SelectArchiveNotebookFormat } from "${name}";
 const plugin: PluginDefinition = {
   manifest: { id: "example", name: "Example", version: "0.1.0", api: SDK_VERSION, capabilities: [] },
   create: () => ({ activate() {} }),
 };
+const sidebar: AudioRecordingHandler["transcribeFromSidebar"] = (job) => {
+  if (job.current) job.start("device");
+};
+const toggle: RulerPointerHandler["toggle"] = () => {};
+const archive: SelectArchiveNotebookFormat = (matches) => matches("notability") ? "notability" : null;
 void plugin;
+void sidebar;
+void toggle;
+void archive;
 `,
 );
 execFileSync(

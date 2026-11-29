@@ -52,7 +52,7 @@ export function rulerPlugin(): PluginDefinition {
       id: "ruler",
       name: "Ruler",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["ruler", "ui"],
     },
     create: () => ({

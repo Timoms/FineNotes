@@ -48,8 +48,8 @@ drops what it cannot draw (non-finite values, over 2000 primitives, text over
 exported or part of undo. Reference plugins: `src/plugins/reference-pen`,
 `reference-ruler`, `reference-watermark`; contract tests in
 `tests/sdk/reference-services.test.ts`, paint layer in
-`tests/view/plugin-layer.test.ts`. `SDK_VERSION` stays `0.1.0` (draft;
-additions only). Still missing, found by the reference plugins: decorations
+`tests/view/plugin-layer.test.ts`. Those checks used draft SDK `0.1.0`.
+Gaps recorded at that point included decorations
 in print/PDF export and thumbnails (the watermark saves its choice but cannot
 honour it yet — M6); stroke snapping to an overlay edge and multi-touch
 gestures (the ruler — M9); per-document storage (M6); an activation timeout.
@@ -227,7 +227,7 @@ M5 Group 1 removed the never-stable sticker members (`stickers`,
 `insertSticker`, `saveStickerFavorites`, `insertStickyNote`, the
 `StickerSelection` type and the `sticker-picker`/`sticky-note-picker` control
 kinds); the stickers plugin now uses the `content`, `preferences` and `ui`
-APIs below. `SDK_VERSION` stays `0.1.0` because the SDK is still a draft.
+APIs below. That migration used draft SDK `0.1.0`.
 
 The `content` capability (`src/sdk/content.ts`) is the plugin side of
 host-controlled asset backends. `library(name)` lists a reserved vault library
@@ -414,7 +414,7 @@ last-page tile without duplicating that entry in its action list.
 The current declarations and runtime helpers are exported by
 [`src/sdk/index.ts`](../../src/sdk/index.ts). The interface sketches below
 record the original SDK design. Use the entry point for current signatures
-and `npm run sdk:rehearse` to verify the private SDK `0.1.0` package with
+and `npm run sdk:rehearse` to verify the private SDK `0.2.0` package with
 independent TypeScript and JavaScript consumers.
 
 Bundled features live in `src/plugins/<feature>/`. Built-ins and examples
@@ -422,6 +422,11 @@ import the single SDK entry point and their own source files. The package
 exports the same public entry point and has no Obsidian implementation
 dependency or runtime singleton. Lifecycle activation and capability services
 are supplied by FineNotes.
+
+SDK `0.2.0` requires the Audio sidebar transcription handler and the Ruler
+companion toggle handler. The notebook import archive selector now inspects
+format matches synchronously before inflation, and `null` leaves the host to
+check for a backup. Bundled manifests and examples declare `^0.2.0`.
 
 SDK version, FineNotes app version, plugin version, settings schema and ink
 schema are independent. At draft stage require a matching tested SDK range;

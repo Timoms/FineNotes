@@ -1751,7 +1751,7 @@ describe("bundled plugin settings", () => {
             name: "Audio",
             state: "active",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["audio"],
           },
           {
@@ -1759,7 +1759,7 @@ describe("bundled plugin settings", () => {
             name: "Reference pen",
             state: "disabled",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: [],
           },
         ],

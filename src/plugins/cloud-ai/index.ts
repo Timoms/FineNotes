@@ -8,7 +8,7 @@ export function cloudAiPlugin(): PluginDefinition {
       id: "cloud-ai",
       name: "Cloud AI",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["cloudAi", "commands", "document"],
     },
     create: () => ({

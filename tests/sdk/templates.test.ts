@@ -543,7 +543,7 @@ describe("templates capability", () => {
             id: "probe",
             name: "Probe",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["templates", "preferences"],
           },
           create: () => ({
@@ -721,7 +721,7 @@ describe("template preferences", () => {
     const write = vi.fn(async () => {});
     const services: PreferenceService[] = [];
     const reader = (id: string): PluginDefinition => ({
-      manifest: { id, name: id, version: "1.0.0", api: "^0.1.0", capabilities: ["preferences"] },
+      manifest: { id, name: id, version: "1.0.0", api: "^0.2.0", capabilities: ["preferences"] },
       create: () => ({
         activate: (context) => {
           services.push(context.service("preferences"));

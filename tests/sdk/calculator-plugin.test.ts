@@ -299,7 +299,7 @@ describe("calculator preference", () => {
         id: "probe",
         name: "Probe",
         version: "1.0.0",
-        api: "^0.1.0",
+        api: "^0.2.0",
         capabilities: ["preferences"],
       },
       create: () => ({
@@ -329,7 +329,7 @@ describe("calculator capability", () => {
         id: "probe",
         name: "Probe",
         version: "1.0.0",
-        api: "^0.1.0",
+        api: "^0.2.0",
         capabilities: ["calculator"],
       },
       create: () => ({

@@ -325,7 +325,7 @@ function plugin(
   activate: (context: PluginContext) => void | Promise<void>,
 ): PluginDefinition {
   return {
-    manifest: { id, name: id, version: "1.0.0", api: "^0.1.0", capabilities },
+    manifest: { id, name: id, version: "1.0.0", api: "^0.2.0", capabilities },
     create: () => ({ activate }),
   };
 }

@@ -220,7 +220,7 @@ describe("production text plugin", () => {
             id: "client",
             name: "Client",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["text"],
           },
           create: () => ({

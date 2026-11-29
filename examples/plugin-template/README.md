@@ -16,7 +16,7 @@ loaded automatically and does not install or distribute code.
    contributions and rejects callbacks from stopped plugins; the plugin must
    also stop its own timers or asynchronous work when its resources end.
 
-The SDK is currently draft version 0.1.0. See
+The SDK is currently draft version 0.2.0. See
 [the SDK specification](../../docs/architecture/PLUGIN_SDK_SPEC.md) and the
 [ecosystem scope](../../docs/architecture/PLUGIN_ECOSYSTEM.md). This template
 does not provide third-party code loading, installation or publication.
@@ -31,7 +31,7 @@ npx tsc -p tsconfig.sdk.json --outDir "$sdk_types_dir"
 ```
 
 The output contains declarations for the public SDK only. It does not contain
-JavaScript, a standalone runtime or an installable package. SDK 0.1.0 remains a
+JavaScript, a standalone runtime or an installable package. SDK 0.2.0 remains a
 draft while the migration and compatibility review continue.
 
 ## Rehearse package consumption locally

@@ -45,7 +45,7 @@ function definition(
     manifest: {
       name: manifest.id,
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["commands"],
       ...manifest,
     },
@@ -102,14 +102,14 @@ describe("diagnostics", () => {
     ]);
     await host.start();
     const snapshot = host.diagnostics();
-    expect(snapshot.sdkVersion).toBe("0.1.0");
+    expect(snapshot.sdkVersion).toBe("0.2.0");
     expect(snapshot.liveResourceCount).toBeGreaterThan(0);
     expect(snapshot.plugins).toMatchObject([
       {
         id: "working",
         state: "active",
         version: "1.0.0",
-        api: "^0.1.0",
+        api: "^0.2.0",
         capabilities: ["commands"],
       },
       { id: "incompatible", state: "blocked", errorCode: "IncompatibleApi" },

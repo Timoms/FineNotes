@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CleanupError, Scope } from "../../src/plugin-host/scope";
 import { blockedPlugins, type CatalogueRules } from "../../src/plugin-host/manifest";
-import { isPluginHostError, satisfiesRange, type PluginManifest } from "../../src/sdk";
+import { isPluginHostError, satisfiesRange, SDK_VERSION, type PluginManifest } from "../../src/sdk";
 
 function recorder() {
   const log: string[] = [];
@@ -109,14 +109,14 @@ describe("version ranges", () => {
 
 describe("catalogue checks", () => {
   const rules: CatalogueRules = {
-    sdkVersion: "0.1.0",
+    sdkVersion: SDK_VERSION,
     knownCapabilities: new Set(["commands"]),
     grant: () => true,
   };
   const manifest = (overrides: Partial<PluginManifest> & { id: string }): PluginManifest => ({
     name: overrides.id,
     version: "1.0.0",
-    api: "^0.1.0",
+    api: "^0.2.0",
     capabilities: [],
     ...overrides,
   });
@@ -125,6 +125,12 @@ describe("catalogue checks", () => {
 
   it("accepts a well-formed catalogue", () => {
     expect(codes([manifest({ id: "pen" }), manifest({ id: "ruler-tool" })])).toEqual({});
+  });
+
+  it("rejects a plugin targeting the previous draft before activation", () => {
+    expect(codes([manifest({ id: "previous-sdk", api: "^0.1.0" })])).toEqual({
+      "previous-sdk": "IncompatibleApi",
+    });
   });
 
   it("blocks malformed manifests", () => {
@@ -177,7 +183,7 @@ describe("catalogue checks", () => {
     expect(
       codes(
         [
-          manifest({ id: "future", api: "^0.2.0" }),
+          manifest({ id: "future", api: "^0.3.0" }),
           unknown,
           manifest({ id: "commands-user", capabilities: ["commands"] }),
         ],

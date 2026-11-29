@@ -7,7 +7,7 @@ export function pageLinksPlugin(): PluginDefinition {
       id: "page-links",
       name: "Page links",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["document", "ui", "commands"],
     },
     create: () => ({

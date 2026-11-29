@@ -46,7 +46,7 @@ export function handwritingPlugin(): PluginDefinition {
       id: "handwriting",
       name: "Handwriting",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["commands", "handwriting", "ui", "document"],
     },
     create: () => ({

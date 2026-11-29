@@ -155,7 +155,7 @@ describe("eraser service", () => {
             id: "demo",
             name: "Demo",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["eraser"],
           },
           create: () => ({

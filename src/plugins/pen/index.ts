@@ -325,7 +325,7 @@ export function penPlugin(): PluginDefinition {
       id: "pen",
       name: "Pen",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["nativeTools", "pen", "ui"],
     },
     create: () => ({

@@ -7,7 +7,7 @@ export function examplePlugin(): PluginDefinition {
       id: "example",
       name: "Example feature",
       version: "1.0.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["commands", "ui"],
     },
     create: () => ({

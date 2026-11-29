@@ -142,7 +142,7 @@ export function referenceRulerPlugin(): PluginDefinition {
       id: RULER_PLUGIN_ID,
       name: "Reference ruler",
       version: "0.1.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["commands", "ui", "overlays"],
     },
     create: () => ({

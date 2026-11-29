@@ -27,7 +27,7 @@ describe("image editing host integration", () => {
             id: "demo",
             name: "Demo",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["ui"],
           },
           create: () => ({
@@ -88,7 +88,7 @@ describe("image editing host integration", () => {
             id: "demo",
             name: "Demo",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["ui"],
           },
           create: () => ({

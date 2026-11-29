@@ -210,7 +210,7 @@ export function referenceWatermarkPlugin(): PluginDefinition {
       id: WATERMARK_PLUGIN_ID,
       name: "Reference watermark",
       version: "0.1.0",
-      api: "^0.1.0",
+      api: "^0.2.0",
       capabilities: ["commands", "ui", "decorations", "storage", "documentStorage"],
     },
     create: () => ({

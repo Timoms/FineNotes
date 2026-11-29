@@ -44,7 +44,7 @@ describe("M7 document contract", () => {
             id: "reader",
             name: "Reader",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["document"],
           },
           create: () => ({
@@ -128,7 +128,7 @@ describe("M7 document contract", () => {
             id: "editor",
             name: "Editor",
             version: "1.0.0",
-            api: "^0.1.0",
+            api: "^0.2.0",
             capabilities: ["document"],
           },
           create: () => ({

@@ -581,7 +581,7 @@ describe("production selection plugin", () => {
         id: "demo",
         name: "Demo",
         version: "1.0.0",
-        api: "^0.1.0",
+        api: "^0.2.0",
         capabilities: ["selection"],
       },
       create: () => ({
@@ -623,7 +623,7 @@ describe("production selection plugin", () => {
     const services: NativeToolService[] = [];
     const views: ViewContext[] = [];
     const definitions: PluginDefinition[] = ["first", "second"].map((id) => ({
-      manifest: { id, name: id, version: "1.0.0", api: "^0.1.0", capabilities: ["nativeTools"] },
+      manifest: { id, name: id, version: "1.0.0", api: "^0.2.0", capabilities: ["nativeTools"] },
       create: () => ({
         activate: (context) => {
           services.push(context.service("nativeTools"));

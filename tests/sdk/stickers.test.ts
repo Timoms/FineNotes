@@ -444,7 +444,7 @@ function probe(
   activate: (context: PluginContext, view: () => ViewContext) => void,
 ): PluginDefinition {
   return {
-    manifest: { id, name: "Probe", version: "1.0.0", api: "^0.1.0", capabilities },
+    manifest: { id, name: "Probe", version: "1.0.0", api: "^0.2.0", capabilities },
     create: () => ({
       activate: (context) => {
         let current!: ViewContext;
