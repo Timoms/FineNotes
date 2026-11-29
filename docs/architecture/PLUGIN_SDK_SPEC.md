@@ -411,15 +411,17 @@ Page action contributions accept exactly one of `run` and `menu`. Menu actions
 use their actual invoking control; the `add-page` slot serves the sidebar's
 last-page tile without duplicating that entry in its action list.
 
-Proposed TypeScript contracts, not implemented declarations. Draft SDK version
-`0.1.0`; do not advertise API stability until reference contract tests pass.
-The examples below are interface sketches, not compiled prototypes.
+The current declarations and runtime helpers are exported by
+[`src/sdk/index.ts`](../../src/sdk/index.ts). The interface sketches below
+record the original SDK design. Use the entry point for current signatures
+and `npm run sdk:rehearse` to verify the private SDK `0.1.0` package with
+independent TypeScript and JavaScript consumers.
 
-Initially use `src/sdk/` as the sole public import boundary and
-`src/plugins/<feature>/` for bundled features. A later independently buildable
-SDK package exports declarations, pure helpers and test utilities, without
-Obsidian/DOM implementation dependencies or a runtime singleton. Do not require
-a monorepo conversion to start migration.
+Bundled features live in `src/plugins/<feature>/`. Built-ins and examples
+import the single SDK entry point and their own source files. The package
+exports the same public entry point and has no Obsidian implementation
+dependency or runtime singleton. Lifecycle activation and capability services
+are supplied by FineNotes.
 
 SDK version, FineNotes app version, plugin version, settings schema and ink
 schema are independent. At draft stage require a matching tested SDK range;

@@ -6382,10 +6382,9 @@ export class InkSurface {
     this.holdAnchor = null;
   }
 
-  /** The Shape tool always snaps on a hold; the pens only with the setting on. */
+  /** The pen and highlighter can recognize a shape after a hold. */
   private holdToSnapEnabled(): boolean {
     const tool = this.toolState.tool;
-    if (tool === "shape") return !this.practice;
     return (
       (tool === "pen" || tool === "highlighter") &&
       this.allowPenGesture("hold-shape", this.toolState.shapeSnapEnabled !== false)
@@ -6867,16 +6866,11 @@ export class InkSurface {
   }
 
   private acceptRecognizedShape(kind: ShapeKind): boolean {
-    return (
-      kind !== "line" ||
-      this.toolState.tool === "shape" ||
-      this.allowPenGesture("recognized-line", true)
-    );
+    return kind !== "line" || this.allowPenGesture("recognized-line", true);
   }
 
   private snapOnLift(): boolean {
     const tool = this.toolState.tool;
-    if (tool === "shape") return true;
     return (
       (tool === "pen" || tool === "highlighter") &&
       this.allowPenGesture("auto-shape", this.toolState.penAutoShape === true)
@@ -6931,8 +6925,7 @@ export class InkSurface {
       return;
     }
 
-    // The Shape tool's auto mode snaps every stroke on lift, no hold needed,
-    // and so does the pen with its auto-shape toggle on.
+    // The pen's Auto shape setting can recognize a shape on lift without a hold.
     const snapOnLift = this.snapOnLift();
     let shape: { kind: ShapeKind; pts: number[] } | null = snap;
     if (!shape && (heldLongEnough || snapOnLift)) {
@@ -6982,7 +6975,6 @@ export class InkSurface {
       // A snapped shape is clean geometry, drawn at one width: no nib.
       ...(nib !== undefined && !shape ? { nib } : {}),
     };
-    if (shape) this.styleShape(stroke);
     this.notePracticeInput();
     const nested = Boolean(stickyAt(page.images, { x: stroke.pts[0], y: stroke.pts[1] }));
     const command = this.commitStroke(box, page, stroke, resumed);

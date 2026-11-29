@@ -6,6 +6,7 @@ import ts from "typescript";
 const ROOT = resolve(__dirname, "../..");
 const SDK = join(ROOT, "src/sdk");
 const PLUGINS = join(ROOT, "src/plugins");
+const EXAMPLES = join(ROOT, "examples");
 
 function sourceFiles(folder: string): string[] {
   return readdirSync(folder).flatMap((name) => {
@@ -57,6 +58,15 @@ function resolvedOutside(file: string, specifier: string, allowed: string[]): st
     : relative(ROOT, target);
 }
 
+function pluginImportLeak(file: string, specifier: string, ownFolder: string): string | null {
+  if (specifier.startsWith(".")) {
+    const target = resolve(dirname(file), specifier);
+    if (target === SDK || target === join(SDK, "index") || target === join(SDK, "index.ts"))
+      return null;
+  }
+  return resolvedOutside(file, specifier, [ownFolder]);
+}
+
 describe("SDK import boundary", () => {
   it("detects import forms and rejects nonliteral module loading", () => {
     expect(
@@ -88,17 +98,26 @@ describe("SDK import boundary", () => {
     expect(leaks).toEqual([]);
   });
 
-  it("lets bundled plugins import only the SDK and their own folder", () => {
-    const leaks = sourceFiles(PLUGINS).flatMap((file) => {
-      // The catalogue at the folder root lists every plugin; a plugin sees only its own folder.
-      const ownFolder = relative(PLUGINS, file).includes("/")
-        ? join(PLUGINS, relative(PLUGINS, file).split("/")[0]!)
-        : PLUGINS;
-      return importsOf(file)
-        .map((specifier) => resolvedOutside(file, specifier, [SDK, ownFolder]))
-        .filter((leak) => leak !== null)
-        .map((leak) => `${relative(ROOT, file)} -> ${leak}`);
-    });
+  it("keeps plugins and examples on the public SDK entry point and their own source", () => {
+    const leaks = [PLUGINS, EXAMPLES].flatMap((root) =>
+      sourceFiles(root).flatMap((file) => {
+        // The catalogue at the plugins root lists every plugin.
+        const folders = relative(root, file).split("/");
+        const ownFolder = folders.length > 1 ? join(root, folders[0]) : root;
+        return importsOf(file)
+          .map((specifier) => pluginImportLeak(file, specifier, ownFolder))
+          .filter((leak) => leak !== null)
+          .map((leak) => `${relative(ROOT, file)} -> ${leak}`);
+      }),
+    );
     expect(leaks).toEqual([]);
+  });
+
+  it("treats SDK subpaths as private to the SDK", () => {
+    const ownFolder = join(PLUGINS, "example");
+    const file = join(ownFolder, "index.ts");
+    expect(pluginImportLeak(file, "../../sdk", ownFolder)).toBeNull();
+    expect(pluginImportLeak(file, "../../sdk/version", ownFolder)).toBe("src/sdk/version");
+    expect(pluginImportLeak(file, "../../model/document", ownFolder)).toBe("src/model/document");
   });
 });

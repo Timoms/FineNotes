@@ -1360,6 +1360,24 @@ tests. The full suite passed 6,319 tests with nine skipped and coverage of
 93.76% statements, 87.81% branches, 93.96% functions and 95.59% lines. Full
 lint, review lint, formatting, diff checks and an isolated production build
 passed. The full suite includes notebook compatibility.
+Commit `7098904` records the fix. Its build was deployed to Development. A
+ruler shown from the companion was hidden on disable and the original active
+state was restored. The desktop automation returned no visible page geometry
+for the synthetic pointer check; shape pointer and keyboard behavior in the
+installed view remain unverified.
+
+### M10 Legacy shape routing and SDK entry point
+
+Removed the obsolete freehand Shape-tool recognition branches. Production
+Shape presses use the scoped preset handler for shapes and tables, and the pen
+and highlighter still use plugin policy for hold and lift recognition. The
+legacy `auto` preference still normalizes to rectangle. The boundary regression
+now requires both bundled plugins and examples to use the SDK entry point and
+verifies that SDK subpaths and Core imports are rejected. Updated the SDK
+specification to point to the current declarations and private package
+rehearsal. Six focused suites passed 251 tests, 66 compatibility tests passed,
+and the private package rehearsal, typecheck, lint, review lint, formatting and
+diff checks passed. SDK 1.0 remains open.
 
 ## Pending acceptance
 
@@ -1379,13 +1397,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify ruler toggle and preset drawing in the installed Development build
-using the disposable archive notebook. Then remove the obsolete freehand
-Shape-tool branches in `holdToSnapEnabled`, `snapOnLift` and
-`acceptRecognizedShape`. The Shape tool enters the preset handler on down,
-and a tool switch now invalidates every ink and preset draft. Preserve the
-legacy `auto` preference's rectangle normalization and pen/highlighter
-recognition. Continue SDK boundary and lifecycle checks afterward.
+Next: cover overlapping M8.5 notebook saves and attachment rollback in
+`ImportNotebookModal.save`. Two dialogs can still choose the same target
+before either writes. Verify with disposable fixtures and serialize allocation
+and staging per vault. The on-device handwriting model is ready in Development,
+so exercise real recognition with a generated disposable ink fixture. Then
+finish the SDK lifecycle audit and remaining software acceptance.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

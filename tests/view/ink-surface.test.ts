@@ -662,8 +662,13 @@ describe("plugin shape preset routing", () => {
     (finish) => {
       const w = ink(twoPages());
       const box = boxOf(w.doc, 0);
+      const penGesturePolicy = vi.fn(() => false);
       Object.assign(w.surface, {
-        callbacks: { ...(w.surface.callbacks as object), shapePreset: shapePresetGesture },
+        callbacks: {
+          ...(w.surface.callbacks as object),
+          shapePreset: shapePresetGesture,
+          penGesturePolicy,
+        },
         toolState: { tool: "shape", shapeMode: "rect" },
         shapeDrag: null,
         textMark: null,
@@ -683,6 +688,7 @@ describe("plugin shape preset routing", () => {
       expect(w.doc.pages[0].strokes).toHaveLength(3);
       w.history.redo(w.doc);
       expect(w.doc.pages[0].strokes.at(-1)?.shape).toBe("rect");
+      expect(penGesturePolicy).not.toHaveBeenCalled();
     },
   );
 
@@ -3942,7 +3948,7 @@ describe("pen gesture policy", () => {
     expect(scheduleWet).not.toHaveBeenCalled();
   });
 
-  it("asks the pen plugin on lift and keeps the shape tool independent", () => {
+  it("asks the pen plugin about shape recognition on lift and recognized lines", () => {
     const decide = vi.fn(() => false);
     const state = { tool: "pen", penAutoShape: true };
     const surface = surfaceWith({
@@ -3954,10 +3960,10 @@ describe("pen gesture policy", () => {
     expect(decide).toHaveBeenCalledWith({ kind: "auto-shape", enabled: true, practice: false });
     expect(run(surface, "acceptRecognizedShape", "line")).toBe(false);
     expect(run(surface, "acceptRecognizedShape", "circle")).toBe(true);
-    state.tool = "shape";
-    expect(run(surface, "acceptRecognizedShape", "line")).toBe(true);
-    expect(run(surface, "snapOnLift")).toBe(true);
     expect(decide).toHaveBeenCalledTimes(2);
+    state.tool = "shape";
+    expect(run(surface, "holdToSnapEnabled")).toBe(false);
+    expect(run(surface, "snapOnLift")).toBe(false);
     expect(run(surface, "allowPenGesture", "scribble", false)).toBe(false);
     expect(decide).toHaveBeenCalledTimes(2);
     expect(run(surface, "allowPenGesture", "circle", true)).toBe(false);
