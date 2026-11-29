@@ -98,7 +98,12 @@ export interface TemplatePorts {
     choice: HostTemplateChoice,
   ): Promise<void>;
   cover(view: ViewHandle, epoch: number, page: PageHandle): CoverChoices;
-  savePage(view: ViewHandle, epoch: number, page: PageHandle): Promise<void>;
+  savePage(
+    view: ViewHandle,
+    epoch: number,
+    page: PageHandle,
+    current: () => boolean,
+  ): Promise<void>;
   saveNotebook(view: ViewHandle): Promise<void>;
   openGallery(): Promise<void>;
   share(): Promise<void>;
@@ -328,7 +333,7 @@ export function templateProvider(
       },
       savePage: async (view, page) => {
         check(view);
-        await ports.savePage(view.id, view.documentEpoch, page);
+        await ports.savePage(view.id, view.documentEpoch, page, () => session.isCurrent(view));
       },
       saveNotebook: async (view) => {
         check(view);

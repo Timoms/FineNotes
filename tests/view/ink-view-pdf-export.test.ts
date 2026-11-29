@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { TFile, WorkspaceLeaf } from "./fake-obsidian";
+import { TFile, WorkspaceLeaf, notices, resetFakes } from "./fake-obsidian";
 import type { PdfExportJob } from "../../src/sdk";
 
 interface ExportHost {
@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   failAfterFirstChunk: false,
   afterFirstChunk: null as (() => void) | null,
   closed: 0,
+  measuring: null as Promise<unknown[]> | null,
 }));
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
@@ -50,10 +51,15 @@ vi.mock("../../src/view/pdf-export", () => ({
     await write(new Uint8Array([3]));
   },
 }));
+vi.mock("../../src/view/pdf-reading", () => ({
+  measurePdfPages: () => state.measuring ?? Promise.resolve([{}]),
+}));
 
 const { InkView } = await import("../../src/view/ink-view");
 const { DEFAULT_SETTINGS } = await import("../../src/settings");
 const { pdfExportHandler } = await import("../../src/plugins/notebook-export");
+const { exportPagesToPdf } = await import("../../src/view/pdf-export");
+const { VaultPaperLibrary } = await import("../../src/view/paper-library-host");
 
 function setup(run: (job: PdfExportJob) => Promise<void> = pdfExportHandler.run) {
   const stored = new Map<string, number[]>();
@@ -123,6 +129,82 @@ beforeEach(() => {
   state.failAfterFirstChunk = false;
   state.afterFirstChunk = null;
   state.closed = 0;
+  state.measuring = null;
+  resetFakes();
+});
+
+describe("page as template PDF", () => {
+  it.each(["plugin", "document", "page"] as const)(
+    "does not save a rendered template after the %s changes",
+    async (change) => {
+      const { view } = setup();
+      let live = true;
+      let finish!: (pdf: Uint8Array) => void;
+      vi.mocked(exportPagesToPdf).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+      const addPdf = vi.fn(async () => true);
+      Object.assign(view, {
+        surface: { document: view.document },
+        paperLibrary: () => ({ addPdf }),
+        pluginTemplatePage: () => 0,
+        previewSources: () => ({}),
+      });
+      const exporting = view.savePluginPageTemplate("v", 0, "page", () => live);
+      if (change === "plugin") live = false;
+      if (change === "document") Object.assign(view, { doc: { pages: [] } });
+      if (change === "page") view.document.pages.length = 0;
+      finish(new Uint8Array([37, 80, 68, 70]));
+      await exporting;
+      expect(addPdf).not.toHaveBeenCalled();
+      expect(notices).toHaveLength(1);
+    },
+  );
+
+  it("saves the current source page using its title and the PDF bytes", async () => {
+    const { view } = setup();
+    view.document.pages[0].title = "Disposable lecture page";
+    const addPdf = vi.fn(async () => true);
+    Object.assign(view, {
+      surface: { document: view.document },
+      paperLibrary: () => ({ addPdf }),
+      pluginTemplatePage: () => 0,
+      previewSources: () => ({}),
+    });
+    await view.savePluginPageTemplate("v", 0, "page", () => true);
+    expect(addPdf).toHaveBeenCalledExactlyOnceWith(
+      new Uint8Array([37, 80, 68, 70]),
+      "Disposable lecture page",
+      expect.any(Function),
+    );
+  });
+
+  it("rechecks the source after measuring the PDF and before creating the library file", async () => {
+    let live = true;
+    let finish!: (pages: unknown[]) => void;
+    state.measuring = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const createBinary = vi.fn();
+    const library = new VaultPaperLibrary(
+      { vault: { createBinary } } as never,
+      () => "Templates",
+      () => {},
+    );
+    const sending = library.addPdf(
+      new TextEncoder().encode("%PDF-1.7"),
+      "Disposable lesson",
+      () => live,
+    );
+    live = false;
+    finish([{}]);
+    await expect(sending).resolves.toBe(false);
+    expect(createBinary).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
+  });
 });
 
 describe("ordinary-page PDF export", () => {

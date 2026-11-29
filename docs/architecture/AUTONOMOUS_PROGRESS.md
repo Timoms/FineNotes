@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: PDF import save lifecycle
+## Current batch: page template PDF export lifecycle
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1134,7 +1134,7 @@ lines. Notebook compatibility passed within the suite.
 
 ### PDF import save lifecycle
 
-The import modal waits for a PDF save that has already started, even if the
+Commit `d671498` makes the import modal wait for a PDF save that has already started, even if the
 handler returns without awaiting it. It blocks another file or PDF result
 from starting while that save is pending and publishes the stopped count
 after the write settles. A disposable fixture cancels the dialog while an
@@ -1144,6 +1144,43 @@ and its attachment kept. The existing staged-write rollback remains host-owned.
 All 16 import format, workflow and SDK suites passed 268 tests. Typecheck,
 changed-file lint, review lint, formatting, diff checks and an isolated
 production build passed. No live vault was used in these tests.
+
+### Development verification
+
+The build at `d671498` was copied only to the canonical Development plugin
+directory, byte compared against the isolated build and reloaded. The
+Development-scoped desktop CLI confirmed the vault path and checked that
+open FineNotes tabs were empty or disposable before reload.
+
+In a fresh disposable notebook, the text layer persisted an initial edit.
+A subsequent `Vault.process` modification preserved the external text
+in the original file and kept the unsaved local text visible. Closing the
+tab produced `FineNotes Disposable Save Lifecycle 20261129 (recovered).notebook.md`
+with the local edit. The original still held the external text.
+
+The import dialog opened a one-page, one-stroke Xournal fixture under
+`FineNotes Disposable Migration 20261129/`. Internal paste produced a distinct
+stroke ID; undo returned the count to one and redo restored two. The saved
+notebook matched the view's serialized text. Export through the real dialog
+created one PDF in the fixture's Exports folder. Reopening the 42,782-byte file
+with PDF-lib confirmed one 612.13 × 791.76 point page and a content stream.
+The checks used desktop commands and DOM controls scoped to Development.
+No external service or physical stylus was exercised.
+
+### Page template PDF export lifecycle
+
+The templates SDK carries its view lifetime into page PDF rendering and
+storage. Replacing the notebook, removing the page or stopping the plugin
+before the write cancels the operation. Template storage rechecks the source
+after measuring the PDF and before creating its file. The source notebook,
+export settings, PDF renderer and library naming remain host-owned.
+
+Four focused suites passed 88 tests. The full suite passed 6,287 tests with
+nine skipped, including notebook compatibility. Coverage passed at 93.74%
+statements, 87.80% branches, 93.94% functions and 95.57% lines. Typecheck,
+lint, review lint, formatting, diff checks and an isolated production build
+passed. The initial build found an untyped test spy; the typed spy passed the
+rerun and made no runtime change.
 
 ## Pending acceptance
 
@@ -1165,10 +1202,10 @@ active window still belongs to Development.
 
 Next: verify concurrent vault writes, reload, close and recovery in a
 disposable Development notebook. Check physical pen feel where a device is
-available. Next, verify the current import and export paths against the
-Development vault with disposable fixtures and continue the M8.6 export
-lifecycle audit. Start with page-as-template PDF composition in
-`InkView.savePageAsTemplate`; retain host rendering and file storage. The
+available. Next, verify the page-as-template PDF in Development if the
+configured library can be scoped to disposable fixtures. Then check M10's
+local SDK packaging, preserving draft compatibility and proving independent
+declaration and runtime consumption without publication. The
 remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including

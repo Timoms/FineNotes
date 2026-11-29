@@ -155,7 +155,7 @@ async function setup(options: { extra?: PluginDefinition[] } = {}) {
       }),
       change: coverChange,
     })),
-    savePage: vi.fn(async () => {}),
+    savePage: vi.fn<TemplatePorts["savePage"]>(async () => {}),
     saveNotebook: vi.fn(async () => {}),
     openGallery: vi.fn(async () => {}),
     share: vi.fn(async () => {}),
@@ -492,7 +492,9 @@ describe("page templates plugin", () => {
     s.commands.execute("page-templates/share", null);
     await Promise.resolve();
     expect(s.ports.saveNotebook).toHaveBeenCalledWith("v");
-    expect(s.ports.savePage).toHaveBeenCalledWith("v", 0, "page");
+    expect(s.ports.savePage).toHaveBeenCalledWith("v", 0, "page", expect.any(Function));
+    const current = s.ports.savePage.mock.calls[0][3];
+    expect(current()).toBe(true);
     expect(s.ports.newNotebookFromTemplate).toHaveBeenCalled();
     expect(s.ports.openGallery).toHaveBeenCalled();
     expect(s.ports.share).toHaveBeenCalled();
@@ -500,6 +502,7 @@ describe("page templates plugin", () => {
     expect(s.commands.isAvailable("page-templates/save-page", null)).toBe(false);
     expect(s.commands.isAvailable("page-templates/gallery", null)).toBe(true);
     await s.host.disable("page-templates");
+    expect(current()).toBe(false);
     expect(s.commandPort.remove.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining(ids));
     await s.host.dispose();
   });
@@ -511,7 +514,7 @@ describe("page templates plugin", () => {
     expect(item.hideInPractice).toBe(true);
     item.run("v");
     await Promise.resolve();
-    expect(s.ports.savePage).toHaveBeenCalledWith("v", 0, "page");
+    expect(s.ports.savePage).toHaveBeenCalledWith("v", 0, "page", expect.any(Function));
     await s.host.dispose();
   });
 

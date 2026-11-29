@@ -6766,27 +6766,41 @@ export class InkView extends TextFileView {
   }
 
   /** "Save page as template" for page `id`. */
-  async savePluginPageTemplate(view: string, epoch: number, id: string): Promise<void> {
-    await this.savePageAsTemplate(this.pluginTemplatePage(view, epoch, id));
-  }
-
-  /**
-   * "Save page as template": the page as it looks (paper, ink, text and
-   * pictures) made into a PDF by the export, kept in My templates, named
-   * after its title in the contents or the notebook and page number.
-   */
-  async savePageAsTemplate(index: number): Promise<void> {
+  async savePluginPageTemplate(
+    view: string,
+    epoch: number,
+    id: string,
+    current: () => boolean,
+  ): Promise<void> {
+    if (!current()) return;
+    const index = this.pluginTemplatePage(view, epoch, id);
     const note = this.file;
-    const page = this.surface?.document.pages[index];
+    const surface = this.surface;
+    const document = this.doc;
+    const page = document.pages[index];
     const library = this.paperLibrary();
-    if (!note || !page || !library) return;
+    if (!note || !surface || surface.document !== document || !page || !library) return;
+    const live = () =>
+      current() &&
+      this.file === note &&
+      this.doc === document &&
+      this.surface === surface &&
+      surface.document === document &&
+      document.pages.includes(page);
     const name = page.title?.trim() || `${stripInkSuffix(note.basename)} page ${index + 1}`;
     const progress = new Notice("FineNotes: saving the page as a template…", 0);
     try {
-      const bytes = await exportPagesToPdf([page], this.previewSources(), { title: name });
-      await library.addPdf(bytes, name);
+      const bytes = await exportPagesToPdf([page], this.previewSources(), {
+        title: name,
+        cancelled: () => !live(),
+      });
+      if (live()) await library.addPdf(bytes, name, live);
     } catch (error) {
-      new Notice(`FineNotes: couldn't save the page as a template — ${errorMessage(error)}`, 8000);
+      if (live())
+        new Notice(
+          `FineNotes: couldn't save the page as a template — ${errorMessage(error)}`,
+          8000,
+        );
     } finally {
       progress.hide();
     }

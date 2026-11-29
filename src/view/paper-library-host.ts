@@ -255,9 +255,9 @@ export class VaultPaperLibrary implements PaperLibraryHost {
   }
 
   /** Keep a PDF made here (a page saved as a template) in the library, as `name`. */
-  addPdf(bytes: Uint8Array, name: string): Promise<boolean> {
+  addPdf(bytes: Uint8Array, name: string, current?: () => boolean): Promise<boolean> {
     const copy = bytes.slice();
-    return this.add(copy.buffer, `${name}.pdf`, "application/pdf");
+    return this.add(copy.buffer, `${name}.pdf`, "application/pdf", current);
   }
 
   /** Keep a downloaded file (a gallery template) in the library, if it is a PDF or picture. */
@@ -270,18 +270,26 @@ export class VaultPaperLibrary implements PaperLibraryHost {
    * the bytes are decides, never the name: anything but a PDF, PNG, JPEG or
    * WebP is refused (`paperFileKind`), and so is anything too large.
    */
-  private async add(bytes: ArrayBuffer, name: string, label: string): Promise<boolean> {
+  private async add(
+    bytes: ArrayBuffer,
+    name: string,
+    label: string,
+    current?: () => boolean,
+  ): Promise<boolean> {
     try {
+      if (current?.() === false) return false;
       if (bytes.byteLength > MAX_PAPER_BYTES) throw new Error("the file is larger than 40 MB");
       const kind = paperFileKind(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 16)));
       if (!kind) throw new Error("only PDF, PNG, JPEG and WebP files can be templates");
       const pdf = kind === "pdf" ? new Uint8Array(bytes) : await pictureAsPdf(bytes, label);
       const pages = await measurePdfPages(pdf.slice().buffer);
+      if (current?.() === false) return false;
       if (pages.length === 0) throw new Error("it has no pages");
       const folder = this.folder;
       if (!this.app.vault.getFolderByPath(folder)) {
         await this.app.vault.createFolder(folder).catch(() => undefined);
       }
+      if (current?.() === false) return false;
       const path = this.freePath(folder, paperName(name), "pdf");
       await this.app.vault.createBinary(path, pdf.slice().buffer);
       new Notice(
@@ -291,6 +299,7 @@ export class VaultPaperLibrary implements PaperLibraryHost {
       );
       return true;
     } catch (error) {
+      if (current?.() === false) return false;
       new Notice(
         `FineNotes: couldn't add that as a template — ${String((error as Error).message ?? error)}`,
       );

@@ -1066,8 +1066,8 @@ export default class GoodObsidianPlugin extends Plugin {
           apply: (view, epoch, page, target, choice) =>
             requireView(view).applyPluginTemplate(view, epoch, page, target, choice),
           cover: (view, epoch, page) => requireView(view).pluginCoverChoices(view, epoch, page),
-          savePage: (view, epoch, page) =>
-            requireView(view).savePluginPageTemplate(view, epoch, page),
+          savePage: (view, epoch, page, current) =>
+            requireView(view).savePluginPageTemplate(view, epoch, page, current),
           saveNotebook: async (view) => requireView(view).saveAsTemplate(),
           openGallery: async () => {
             await this.openTemplateGallery();
