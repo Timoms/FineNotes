@@ -69,6 +69,7 @@ import type { PdfRenderArea } from "../canvas/pdf-raster";
  */
 
 import { Notice, Platform, setIcon } from "obsidian";
+import { errorMessage } from "../util/errors";
 import {
   DEFAULT_HIGHLIGHTER_ALPHA,
   FALLBACK_PRESSURE,
@@ -633,6 +634,12 @@ export interface InkSurfaceOptions {
   palette?: readonly string[];
 }
 
+/** A PNG destination bound to its original selection and plugin activation. */
+export interface StickerSaveTarget {
+  current(): boolean;
+  save(png: ArrayBuffer, width: number, height: number): Promise<void>;
+}
+
 /** What the surface tells its host, and asks it. Only `onChange` is required. */
 export interface InkSurfaceCallbacks {
   editingActions?: (
@@ -669,10 +676,8 @@ export interface InkSurfaceCallbacks {
   isLocked?: () => boolean;
   /** A custom colour was picked (the lasso's recolour): the new recent list. */
   onRecentColors?: (colors: string[]) => void;
-  /** "Save as sticker": the selection drawn as a transparent PNG, its size in page px. */
-  onSaveSticker?: (png: ArrayBuffer, width: number, height: number) => void;
-  /** Whether "Save as sticker" is offered now (the stickers plugin runs). Default: yes. */
-  canSaveSticker?: () => boolean;
+  /** Bind the active sticker contribution before rendering the transparent PNG. */
+  prepareStickerSave?: (selected: () => boolean) => StickerSaveTarget | null;
   /**
    * "Edit graph" on a selected graph: the host opens the calculator with its
    * expressions, and commits what comes back (`EditGraph`). Without it the
@@ -9331,14 +9336,19 @@ export class InkSurface {
       });
     }
     actions.push(...this.linkActions(sel, index));
-    if (this.callbacks.onSaveSticker && this.callbacks.canSaveSticker?.() !== false) {
+    const sticker = page
+      ? this.callbacks.prepareStickerSave?.(
+          () => this.doc === document && document.pages.includes(page) && this.sameSelection(sel),
+        )
+      : null;
+    if (sticker) {
       actions.push({
         id: "save-sticker",
         icon: "sticker",
         label: "Sticker",
         group: "turn",
         submenu: TURN_INTO,
-        run: () => void this.saveSelectionAsSticker(),
+        run: () => void this.saveSelectionAsSticker(sel, sticker),
       });
     }
     const comment = this.callbacks.onAddComment;
@@ -10043,11 +10053,13 @@ export class InkSurface {
    * canvas cut to its bounds (the painter the thumbnails use), and hand the
    * PNG to the host, which files it in the stickers folder.
    */
-  private async saveSelectionAsSticker(): Promise<void> {
-    const sel = this.liveSelection();
-    const bounds = sel ? this.groupBounds(sel) : null;
-    const save = this.callbacks.onSaveSticker;
-    if (!sel || !bounds || !save) return;
+  private async saveSelectionAsSticker(
+    sel: GroupSelection,
+    target: StickerSaveTarget,
+  ): Promise<void> {
+    if (!target.current()) return;
+    const bounds = this.groupBounds(sel);
+    if (!bounds) return;
     const pad = STICKER_PAD;
     const width = Math.max(1, bounds.maxX - bounds.minX + 2 * pad);
     const height = Math.max(1, bounds.maxY - bounds.minY + 2 * pad);
@@ -10063,16 +10075,25 @@ export class InkSurface {
     const canvas = createEl("canvas");
     // Sharp at three times its size, but no side past 2048 px.
     const dpr = Math.min(3, 2048 / Math.max(width, height));
-    renderPageThumbnail(canvas, page, { paint: () => undefined }, width, dpr, {
-      transparent: true,
-      usePressure: this.inkPressure,
-      ...(this.imagePainter ? { images: this.imagePainter } : {}),
-    });
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    canvas.width = 0;
-    canvas.height = 0;
-    if (!blob) return;
-    save(await blob.arrayBuffer(), width, height);
+    try {
+      renderPageThumbnail(canvas, page, { paint: () => undefined }, width, dpr, {
+        transparent: true,
+        usePressure: this.inkPressure,
+        ...(this.imagePainter ? { images: this.imagePainter } : {}),
+      });
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!target.current()) return;
+      if (!blob) throw new Error("Image encoder returned no PNG");
+      const bytes = await blob.arrayBuffer();
+      if (target.current()) await target.save(bytes, width, height);
+    } catch (error) {
+      if (target.current()) {
+        new Notice(`FineNotes: couldn't save the sticker — ${errorMessage(error)}`, 8000);
+      }
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 
   /** Put the selected picture in front of the ink, or back under it, as one undo step. */

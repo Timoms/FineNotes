@@ -160,7 +160,7 @@ import {
   generateImage,
   targetLabel,
 } from "../recognition/ai-client";
-import { InkSurface } from "./ink-surface";
+import { InkSurface, type StickerSaveTarget } from "./ink-surface";
 import { PdfBackdropCache } from "./pdf-backdrop";
 import { PdfTextCache } from "./pdf-text-source";
 import { acquirePdfWorker, releasePdfWorker } from "./pdf-worker";
@@ -4654,8 +4654,7 @@ export class InkView extends TextFileView {
           if (binding?.current()) binding.handler.touch(job);
         },
         onRecentColors: (colors) => this.plugin.saveRecentColors(colors),
-        canSaveSticker: () => this.plugin.pluginSelectionSaves.has("stickers"),
-        onSaveSticker: (png, width, height) => void this.saveSticker(png, width, height),
+        prepareStickerSave: (selected) => this.prepareStickerSave(selected),
         editingActions: (state, operations, current) => {
           const surface = this.surface;
           const revision = this.pluginRevision;
@@ -7338,19 +7337,37 @@ export class InkView extends TextFileView {
    * plugin offers ("My stickers" of the stickers folder), under a free name,
    * and say where it went.
    */
-  private async saveSticker(png: ArrayBuffer, width: number, height: number): Promise<void> {
+  private prepareStickerSave(selected: () => boolean): StickerSaveTarget | null {
     const note = this.file;
-    if (!note) return;
-    const offer = this.plugin.pluginSelectionSaves.get("stickers");
-    if (!offer) return;
+    const surface = this.surface;
+    const document = surface?.document;
+    const revision = this.pluginRevision;
+    const offers = this.plugin.pluginSelectionSaves;
+    const offer = offers.get("stickers");
+    if (!note || !surface || !offer) return null;
     const folder = `${libraryFolderOf(offer.library, this.settings)}/${offer.collection}`;
-    try {
-      const prepared = { bytes: png, mime: "image/png", ext: "png", width, height };
-      const file = await saveImageAttachment(this.app, prepared, "Sticker", note.path, folder);
-      new Notice(`FineNotes: saved as a sticker in ${folder} (${file.basename}).`);
-    } catch (error) {
-      new Notice(`FineNotes: couldn't save the sticker — ${errorMessage(error)}`, 8000);
-    }
+    const current = (): boolean =>
+      this.file === note &&
+      this.surface === surface &&
+      surface.document === document &&
+      this.pluginRevision === revision &&
+      offers.get("stickers") === offer &&
+      selected();
+    return {
+      current,
+      save: async (png, width, height) => {
+        const prepared = { bytes: png, mime: "image/png", ext: "png", width, height };
+        const file = await saveImageAttachment(
+          this.app,
+          prepared,
+          "Sticker",
+          note.path,
+          folder,
+          current,
+        );
+        new Notice(`FineNotes: saved as a sticker in ${folder} (${file.basename}).`);
+      },
+    };
   }
 
   registerPdfImporter(current: () => boolean, handler: PdfImportHandler): Disposable {

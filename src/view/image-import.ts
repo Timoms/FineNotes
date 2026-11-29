@@ -43,6 +43,8 @@ export interface PreparedImage {
   height: number;
 }
 
+const pendingImages = new WeakMap<App["vault"], Set<string>>();
+
 /** Size assumed for a picture that reports none (an SVG with only a viewBox). */
 const FALLBACK_SIZE = 1024;
 
@@ -280,9 +282,18 @@ export async function saveImageAttachment(
   suggestedName: string,
   notePath: string,
   folder?: string,
+  current: () => boolean = () => true,
 ): Promise<TFile> {
+  if (!current()) throw new DOMException("Image save cancelled", "AbortError");
   const base = attachmentBaseName(suggestedName, new Date());
+  let pending = pendingImages.get(app.vault);
+  if (!pending) {
+    pending = new Set();
+    pendingImages.set(app.vault, pending);
+  }
+  const reserved = pending;
   const exists = (candidate: string): boolean =>
+    reserved.has(normalizePath(candidate)) ||
     app.vault.getAbstractFileByPath(normalizePath(candidate)) !== null;
   let path = normalizePath(
     folder
@@ -292,6 +303,7 @@ export async function saveImageAttachment(
   if (isHiddenPath(path)) {
     path = normalizePath(availablePath(parentFolder(notePath), base, prepared.ext, exists));
   }
+  if (!current()) throw new DOMException("Image save cancelled", "AbortError");
   const parent = parentFolder(path);
   if (parent && !app.vault.getFolderByPath(parent)) {
     try {
@@ -300,7 +312,15 @@ export async function saveImageAttachment(
       // Created meanwhile (or by getAvailablePathForAttachment itself).
     }
   }
-  return app.vault.createBinary(path, prepared.bytes);
+  if (!current()) throw new DOMException("Image save cancelled", "AbortError");
+  // Creating the parent can give another attachment writer time to choose this name.
+  if (exists(path)) path = normalizePath(availablePath(parent, base, prepared.ext, exists));
+  reserved.add(path);
+  try {
+    return await app.vault.createBinary(path, prepared.bytes);
+  } finally {
+    reserved.delete(path);
+  }
 }
 
 /**

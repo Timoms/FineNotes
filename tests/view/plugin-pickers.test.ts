@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { blankPage, emptyDocument, type InkDocument } from "../../src/model/document";
 import { History } from "../../src/model/history";
 import type { Command } from "../../src/model/commands";
+import { SelectionSaveRegistry } from "../../src/plugin-host/content";
 
 vi.mock("obsidian", () => import("./fake-obsidian"));
 const { InkView } = await import("../../src/view/ink-view");
@@ -39,6 +40,30 @@ function setup(doc: InkDocument) {
 }
 
 describe("production picker host editing", () => {
+  it("binds a sticker destination to the selection, document and original contribution", () => {
+    const doc = emptyDocument();
+    const { view, surface } = setup(doc);
+    const offers = new SelectionSaveRegistry();
+    const offer = { pluginId: "stickers", library: "stickers", collection: "Mine" } as const;
+    const remove = offers.add(offer);
+    Object.assign((view as unknown as { plugin: object }).plugin, { pluginSelectionSaves: offers });
+    const prepare = (selected: () => boolean) => view["prepareStickerSave"](selected);
+    let selected = true;
+    const target = prepare(() => selected)!;
+    expect(target.current()).toBe(true);
+    selected = false;
+    expect(target.current()).toBe(false);
+    selected = true;
+    surface.document = emptyDocument();
+    expect(target.current()).toBe(false);
+    surface.document = doc;
+    remove();
+    expect(prepare(() => true)).toBeNull();
+    offers.add({ ...offer });
+    expect(target.current()).toBe(false);
+    expect(prepare(() => true)?.current()).toBe(true);
+  });
+
   it("preserves complete recent templates, the target page identity and exact undo/redo after reordering", () => {
     const doc = emptyDocument();
     doc.pages.push(blankPage(doc.pages[0]!.id, { width: 900, height: 1100 }));

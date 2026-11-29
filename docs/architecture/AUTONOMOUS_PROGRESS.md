@@ -1,10 +1,14 @@
 # Autonomous migration progress
 
-## Current status: M8–M11 implementation resumed
+## Current status: M8–M11 software checkpoint
+
+The final entries record the software gates, Development evidence and
+remaining device and service acceptance. SDK 0.2.2 is the locally verified
+draft. Release acceptance and the stable SDK freeze remain open.
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
-The user has now authorized M9, M10 and the non-distributive M11 foundation;
+The user authorized M9, M10 and the non-distributive M11 foundation;
 older statements in the roadmap requiring separate approval predate that grant.
 
 Commit `3d26dd9` adds a regression for the real `WordCheck` storage path: a saved
@@ -1410,16 +1414,18 @@ flag; the notebook was unchanged by correction. A later check used the actual
 text-entry dialog. It prefilled and focused `helo`, accepted `hello` on Enter,
 closed, saved exactly one isolated training example and suppressed the flag
 after a fresh store load. The notebook bytes were unchanged. The handwritten
-link suggestion
-prefilled the real link picker. Selecting another disposable notebook as the
+link suggestion prefilled the real link picker. Selecting another disposable notebook as the
 target created a link, which passed keyboard undo, redo, saving and reload with
 all 28 strokes preserved. A separate isolated learner took 12 synthetic
 examples, loaded the local model, completed one training step and cancelled
 without committing a learned model or settings. No physical input or cloud
 service was used.
 A second isolated run reached all 100 training steps and returned without
-publishing a learned model or writing settings. The desktop automation did
-not capture its final accuracy-gate notice.
+publishing a learned model or writing settings. A later instrumented run
+captured the actual evaluation. It trained on ten synthetic examples, held
+out two and read all ten held-out characters correctly with both models.
+The accuracy gate kept the built-in model. The test recorded no model or
+settings writes and preserved the synthetic training data.
 
 ### M8.3 Saved Ask chat consistency
 
@@ -1590,23 +1596,48 @@ tests with nine skipped. Coverage passed (93.76% statements, 87.82% branches,
 checks passed 146 tests. Typecheck, lint, review lint, formatting, diff checks,
 isolated production build and private SDK rehearsal passed. Development's
 installed files matched the isolated build byte-for-byte.
+The batch is committed as `f75a15e`.
 
-## Pending acceptance
+### M8.6 Selected sticker PNG export
 
-- The real handwriting recognizer, native correction dialog and persisted
-  correction store, semantic selection, handwritten link with undo and redo,
-  and isolated learner were exercised. The final learner accuracy notice
-  remains unverified.
-- Development has verified disposable import outputs, plain and watermarked
-  vector exports, and WAV playback. Real OS sharing, on-device audio
-  transcription, and microphone permission and recording are unverified.
-  No speech model was cached at the menu batch checkpoint.
-- Configured cloud provider behavior remains open. Use synthetic notebook data
-  and existing user-authorized configuration. No external request was made in
-  the recent migration checks.
-- Physical touch, stylus pressure, tilt, mobile ergonomics and performance on
-  target devices remain open. The private SDK has a versioned package and
-  declarations. The 1.0 freeze awaits required acceptance.
+The PNG destination is bound to the originating selection, notebook revision
+and active sticker contribution. Encoding checks the scope before passing
+bytes to storage. The attachment writer rechecks it after preparing the
+folder and reserves each path until its create-only write finishes. It
+preserves existing files, releases a failed reservation, and prevents two
+FineNotes attachment writes in the same vault from selecting the same name.
+An already started successful write is reported and retained. These
+reservations govern FineNotes writers in this app process.
+
+The installed Development build saved two simultaneous exports as separate
+files in a fresh disposable folder. Both decoded to the same 252 × 189 PNG,
+with 5,874 blue pixels and 41,754 fully transparent pixels. A retained
+action attempted after disabling the stickers plugin created no third file.
+The plugin and folder settings were restored, and undo restored the source
+notebook byte-for-byte.
+
+Focused image, surface and SDK checks passed 240 tests. The full run passed
+6,344 tests with nine skipped. Coverage passed (93.77% statements, 87.83%
+branches, 93.98% functions and 95.61% lines). Notebook compatibility and SDK
+boundary checks passed 146 tests. Typecheck, lint, review lint, formatting,
+diff checks, isolated production build and private SDK rehearsal passed.
+The installed SDK 0.2.2 catalogue reported 36 active built-ins and zero
+blocked or failed entries.
+
+## Release acceptance
+
+| Scope            | Verified software and Development evidence                                                                                                                                                                                        | Acceptance still open                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M8.1–M8.2        | Scoped search and handwriting workflows. Real Grape output, correction and its saved training example, semantic selection, handwritten link with history and reload, training cancellation and accuracy gate.                     | Physical handwriting and touch journeys on target devices.                                                                                                                  |
+| M8.3–M8.4        | Cloud and audio plugins sequence jobs, cancellation and presentation through SDK contracts. The host retains provider connections and consent. Scoped Ask chat conflict recovery and desktop WAV playback verified.               | Configured cloud providers, real microphone permission/recording and on-device audio transcription. The Development speech model was absent.                                |
+| M8.5–M8.6        | Scoped archive, import and PDF/export workflows. Disposable Xournal, Goodnotes and PDF imports, plain and watermarked vector PDFs and decoded PNGs. Compatibility and fault-injection fixtures cover stored formats and rollback. | Native share delivery and physical/mobile capture and picker journeys.                                                                                                      |
+| M9               | Production drawing policies and controls are supplied through scoped contributions. Desktop synthetic pointer and keyboard journeys, local history, SDK lifecycle and headless scale tests passed.                                | Pressure, tilt, hover, barrel input, palm rejection, touch, ruler pinch and latency/frame/memory checks on target devices.                                                  |
+| M10–approved M11 | SDK 0.2.2 declarations and runtime compile for an independent consumer. Entry-point import boundary, built-in manifest validation, local enable/disable, templates, examples and redacted diagnostics are implemented.            | The SDK 1.0 freeze awaits the required acceptance. Diagnostics clipboard output was verified in tests; the native clipboard sink was unavailable to the desktop automation. |
+
+The host retains calibrated input, geometry and rendering, codecs, provider
+credentials, persistence and history. Existing notebook recovery behavior
+remains covered. Revision-checked writes rely on Obsidian's `Vault.process`
+queue. Independent filesystem writers remain outside that guarantee.
 
 ## Environment and next action
 
@@ -1614,11 +1645,8 @@ The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
 Verify its canonical plugin destination before each deployment and confirm
 the active view belongs to the disposable fixture before any UI action.
 
-Next: scope the remaining selected-ink PNG save through the existing sticker
-contribution. Bind the render to the document, selection and contribution
-that initiated it in `InkSurface.saveSelectionAsSticker` and
-`InkView.saveSticker`. Reject completion after view replacement or plugin
-deactivation, preserve the selection rendering, storage and user feedback,
-and verify the resulting PNG. Then reconcile milestone acceptance against the
-automated and desktop evidence, including the remaining hardware and service
-checks.
+Next: resume with the open release acceptance checks above. Use disposable
+notebooks on the authorized devices, and use synthetic data for provider
+checks with existing user-authorized configuration. Record the device, OS,
+stylus and exact results in this journal before closing the matching gate.
+Review the stable SDK freeze after those gates pass.

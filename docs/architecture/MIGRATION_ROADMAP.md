@@ -1254,8 +1254,8 @@ The Development PDF dialog produced plain and watermarked A4 vector files in
 the disposable test folder. Both reopened with their original vector text.
 Actual OS share destinations remain unverified.
 
-M9 remains in progress. Pen, eraser, shape, selection and ruler policies now
-have additional scoped plugin jobs. The host retains calibrated input,
+M9 software implementation includes scoped pen, eraser, shape, selection and
+ruler policies and controls. The host retains calibrated input,
 geometry, rendering and history. Shape and table drafts check the source
 document and revision. The Ruler companion entry uses the same plugin-owned
 visibility as the toolbar. Desktop synthetic mouse and keyboard checks passed

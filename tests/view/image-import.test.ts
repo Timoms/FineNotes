@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { App } from "obsidian";
 vi.mock("obsidian", () => import("./fake-obsidian"));
-const { prepareImageBytes, loadImage } = await import("../../src/view/image-import");
+const { prepareImageBytes, loadImage, saveImageAttachment } =
+  await import("../../src/view/image-import");
 let fail: boolean;
 let tags: string[];
 const revoke = vi.fn();
@@ -52,5 +54,52 @@ describe("original SVG import and decoding", () => {
     fail = true;
     await expect(loadImage(new ArrayBuffer(0), "image/svg+xml")).rejects.toThrow("decoded");
     expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:svg");
+  });
+});
+
+describe("image attachment writes", () => {
+  const png = { bytes: new ArrayBuffer(1), ext: "png", mime: "image/png", width: 1, height: 1 };
+
+  it("does not write after the originating selection stops during directory creation", async () => {
+    let current = true;
+    const createBinary = vi.fn();
+    const app = {
+      vault: {
+        getAbstractFileByPath: () => null,
+        getFolderByPath: () => null,
+        createFolder: async () => {
+          current = false;
+        },
+        createBinary,
+      },
+    } as unknown as App;
+    await expect(
+      saveImageAttachment(app, png, "Sticker", "note.md", "Stickers/Mine", () => current),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(createBinary).not.toHaveBeenCalled();
+  });
+
+  it("reserves simultaneous paths and releases a failed write", async () => {
+    let failFirst!: (error: Error) => void;
+    const firstWrite = new Promise<never>((_, reject) => {
+      failFirst = reject;
+    });
+    const createBinary = vi
+      .fn(async (path: string) => ({ path }))
+      .mockImplementationOnce(() => firstWrite);
+    const app = {
+      vault: {
+        getAbstractFileByPath: (path: string) => (path.endsWith("/Sticker.png") ? {} : null),
+        getFolderByPath: () => ({}),
+        createBinary,
+      },
+    } as unknown as App;
+    const save = () => saveImageAttachment(app, png, "Sticker", "note.md", "Stickers/Mine");
+    const first = save();
+    const failed = expect(first).rejects.toThrow("write failed");
+    await expect(save()).resolves.toMatchObject({ path: "Stickers/Mine/Sticker 2.png" });
+    failFirst(new Error("write failed"));
+    await failed;
+    await expect(save()).resolves.toMatchObject({ path: "Stickers/Mine/Sticker 1.png" });
   });
 });
