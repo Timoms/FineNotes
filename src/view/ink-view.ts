@@ -402,6 +402,7 @@ import {
 } from "../model/last-page";
 import { NoteAudio } from "./note-audio";
 import { LoadGuard } from "./load-guard";
+import { keepNotebookRecovery } from "./notebook-recovery";
 import { TextPanel } from "./text-panel";
 import type GoodObsidianPlugin from "../main";
 import type { GoodObsidianSettings } from "../settings";
@@ -448,6 +449,7 @@ const LAST_PAGE_DEBOUNCE_MS = 500;
 
 /** Shown when an edit is refused because the note's load was held. */
 const READ_ONLY_NOTICE = "FineNotes: this notebook is read-only until its ink loads cleanly.";
+const CLOSE_SAVE_ATTEMPTS = 3;
 /** How long the page in view must stay before it is checked for misread words, ms. */
 /** Pause after the last stroke before Calculation Notes reads its line. */
 const CALCULATION_NOTE_WAIT_MS = 700;
@@ -615,8 +617,11 @@ export class InkView extends TextFileView {
     contents: string;
     writing: string | null;
     conflict: boolean;
+    saved: number;
+    recovery: { generation: number; writing: Promise<void> } | null;
   } | null = null;
-  private fileWrites = Promise.resolve();
+  private bodyEdits = 0;
+  private fileWrites: Promise<unknown> = Promise.resolve();
   private unloadingDocument: InkDocument | null = null;
   /** The save cache was found to have missed a change (reported once). */
   private missedReported = false;
@@ -742,8 +747,11 @@ export class InkView extends TextFileView {
       {
         target: () => (this.file && !this.guard.locked ? { doc: this.doc, file: this.file } : null),
         body: () => this.syncedBody(),
-        write: (contents, behind) => this.writePrepared(contents, behind),
-        writeNow: () => this.writeFile(),
+        revision: () => this.contentRevision,
+        write: (contents, revision) => this.writePrepared(contents, revision),
+        writeNow: async () => {
+          await this.writeFile();
+        },
         penBusy: () => this.writeHold.writing(performance.now()),
       },
       // Loaded when first needed, as the recogniser's client is.
@@ -822,73 +830,125 @@ export class InkView extends TextFileView {
 
   /** Only the note's text around the ink changed: save it, with every page as cached. */
   private requestBodySave(): void {
+    this.bodyEdits++;
     this.saveRequest();
   }
 
+  private get contentRevision(): number {
+    return this.encoder.edits + this.bodyEdits;
+  }
+
+  private preserveUnsaved(): Promise<void> | undefined {
+    const revision = this.fileRevision;
+    const generation = this.contentRevision;
+    if (!revision || this.guard.locked || revision.saved === generation) return;
+    if (revision.recovery?.generation === generation) return revision.recovery.writing;
+    const writing = keepNotebookRecovery(
+      this.app,
+      revision,
+      revision.file.path,
+      this.getViewData(),
+    );
+    revision.recovery = { generation, writing };
+    return writing;
+  }
+
+  private flagSaveConflict(): void {
+    const revision = this.fileRevision;
+    if (!revision || revision.conflict) return;
+    revision.conflict = true;
+    this.surface?.discardStalePen();
+    new Notice(
+      "FineNotes: the notebook changed on disk. Local edits are kept in this view.",
+      10000,
+    );
+  }
+
   /** Serialize writes in this view and compare contents inside the vault transaction. */
-  private writeFile(clear = false, prepared?: string): Promise<void> {
+  private writeFile(prepared?: {
+    contents: string;
+    generation: number;
+  }): Promise<"saved" | "stale" | "failed"> {
     const revision = this.fileRevision;
     const doc = this.doc;
     if (!revision || revision.file !== this.file || this.guard.locked || revision.conflict)
-      return Promise.resolve();
-    const contents = prepared ?? this.getViewData();
-    const edits = this.encoder.edits;
+      return Promise.resolve("failed");
+    const { contents, generation } = prepared ?? {
+      contents: this.getViewData(),
+      generation: this.contentRevision,
+    };
     const current = () =>
       this.fileRevision === revision && this.file === revision.file && this.doc === doc;
-    const save = async () => {
-      if (!current() || revision.conflict) return;
+    const save = async (): Promise<"saved" | "stale" | "failed"> => {
+      if (!current() || revision.conflict) return "failed";
+      if (generation !== this.contentRevision) return "stale";
       const cancelled = new Error("Stale notebook save");
+      let unchanged = false;
       try {
         await this.app.vault.process(revision.file, (onDisk) => {
-          if (!current()) throw cancelled;
+          if (!current() || revision.conflict) throw cancelled;
           if (onDisk !== revision.contents) {
-            revision.conflict = true;
+            this.flagSaveConflict();
             throw cancelled;
           }
+          if (generation !== this.contentRevision) throw cancelled;
           // Throwing also avoids touching the file on an unchanged save.
-          if (contents === onDisk) throw cancelled;
+          if (contents === onDisk) {
+            unchanged = true;
+            throw cancelled;
+          }
           revision.writing = contents;
           return contents;
         });
-        revision.contents = contents;
       } catch (error) {
         if (error !== cancelled) {
           new Notice(`FineNotes: could not save the notebook (${errorMessage(error)}).`, 10000);
-          return;
+          return "failed";
         }
-        if (revision.conflict) {
-          if (current()) this.surface?.discardStalePen();
-          new Notice(
-            "FineNotes: the notebook changed on disk. Your changes were not saved.",
-            10000,
-          );
-          return;
-        }
+        if (!current() || revision.conflict) return "failed";
+        if (!unchanged) return "stale";
       } finally {
         revision.writing = null;
       }
-      if (clear && current() && this.encoder.edits === edits) this.clear();
+      revision.contents = contents;
+      revision.saved = generation;
+      return "saved";
     };
-    this.fileWrites = this.fileWrites.then(save, save);
-    return this.fileWrites;
+    const result = this.fileWrites.then(save, save);
+    this.fileWrites = result;
+    return result;
   }
 
-  private writePrepared(contents: string, behind: boolean): Promise<void> {
-    if (behind) this.saveRequest();
-    return this.writeFile(false, contents);
+  private async writePrepared(contents: string, generation: number): Promise<void> {
+    const revision = this.fileRevision;
+    const result = await this.writeFile({ contents, generation });
+    if (
+      result !== "failed" &&
+      this.fileRevision === revision &&
+      revision?.saved !== this.contentRevision &&
+      this.unloadingDocument !== this.doc
+    )
+      this.saveRequest();
   }
 
   /** Obsidian read the file (on open, or because it changed on disk). */
   setViewData(data: string, clear: boolean): void {
     const revision = this.fileRevision;
-    if (
-      !clear &&
-      revision &&
-      revision.file === this.file &&
-      !revision.conflict &&
-      (data === revision.writing || data === revision.contents)
-    )
-      return;
+    if (!clear && revision && revision.file === this.file) {
+      if (data === revision.contents) {
+        if (revision.conflict) {
+          revision.conflict = false;
+          if (revision.saved !== this.contentRevision) this.saveRequest();
+        }
+        return;
+      }
+      if (data === revision.writing) return;
+      if (revision.saved !== this.contentRevision) {
+        this.flagSaveConflict();
+        return;
+      }
+    }
+    void this.preserveUnsaved();
     const began = performance.now();
     this.loadViewData(data);
     const kb = Math.round(data.length / 1024);
@@ -901,7 +961,14 @@ export class InkView extends TextFileView {
     this.surface?.discardStalePen();
     this.unloadingDocument = null;
     this.fileRevision = this.file
-      ? { file: this.file, contents: data, writing: null, conflict: false }
+      ? {
+          file: this.file,
+          contents: data,
+          writing: null,
+          conflict: false,
+          saved: this.contentRevision,
+          recovery: null,
+        }
       : null;
     this.askModal?.close();
     this.chatPanel?.close();
@@ -926,6 +993,7 @@ export class InkView extends TextFileView {
     if (doc && !held) this.adoptTicks(body);
     this.loadedPath = this.file?.path ?? null;
     this.textPanel?.load(body);
+    if (this.textPanel) this.textPanel.field.readOnly = this.guard.locked;
     if (!this.mounted) return;
     this.showDocument();
     this.matchPdfResolution();
@@ -1010,6 +1078,7 @@ export class InkView extends TextFileView {
    * file's data arrives: `setViewData` is the only thing that judges a read.
    */
   clear(): void {
+    void this.preserveUnsaved();
     // The page this file was left on, before its document goes.
     this.recordLastPage();
     this.restoredPath = null;
@@ -2121,6 +2190,10 @@ export class InkView extends TextFileView {
     if (this.file !== file || this.doc !== document) return;
     if (penFinished || audioFinished) this.encoder.touchAll();
     await this.save(true);
+    if (this.file === file && this.doc === document) {
+      await this.preserveUnsaved();
+      if (this.file === file && this.doc === document) void this.preserveUnsaved();
+    }
   }
 
   /**
@@ -2144,9 +2217,32 @@ export class InkView extends TextFileView {
    */
   private async saveNow(clear?: boolean, now = false): Promise<void> {
     this.writeHold.saved();
-    if (clear || now) {
+    if (clear) {
+      const revision = this.fileRevision;
       this.saver.supersede();
-      await this.writeFile(clear);
+      for (let attempt = 0; attempt < CLOSE_SAVE_ATTEMPTS; attempt++) {
+        const result = await this.writeFile();
+        if (
+          result === "failed" ||
+          !revision ||
+          this.fileRevision !== revision ||
+          this.file !== revision.file
+        )
+          return;
+        if (revision.saved === this.contentRevision && !revision.conflict) {
+          this.clear();
+          return;
+        }
+      }
+      new Notice(
+        "FineNotes: the notebook kept changing during the final save. The latest edits are still unsaved.",
+        10000,
+      );
+      return;
+    }
+    if (now) {
+      this.saver.supersede();
+      await this.writeFile();
       return;
     }
     await this.saver.save();
@@ -2193,6 +2289,8 @@ export class InkView extends TextFileView {
         );
       }
     }
+    await this.preserveUnsaved();
+    void this.preserveUnsaved();
     this.fileRevision = null;
     this.writeHold.saved();
     this.surface?.discardStalePen();
@@ -4783,6 +4881,7 @@ export class InkView extends TextFileView {
     // note's body, behind the frontmatter it was loaded with.
     const panel = new TextPanel(root);
     panel.load(this.noteBody);
+    panel.field.readOnly = this.guard.locked;
     panel.setOpen(this.textPanelOpen);
     this.registerDomEvent(panel.field, "input", () => {
       this.noteBody = panel.edited();

@@ -99,6 +99,7 @@ import { WhatsNewModal } from "./ui/whats-new-modal";
 import { UpdateNotice } from "./view/update-notice";
 import { changelogSince, releasedChangelog } from "./changelog";
 import { InkView } from "./view/ink-view";
+import { hasNotebookRecoveries, saveNotebookRecoveries } from "./view/notebook-recovery";
 import { MARKDOWN_VIEW_TYPE, ViewRouter, isInkNote, showAs } from "./view/view-routing";
 import { PageEmbeds } from "./view/page-embed";
 import type { EraserMode } from "./view/toolbar";
@@ -1181,6 +1182,15 @@ export default class GoodObsidianPlugin extends Plugin {
    * so an id never changes once shipped, even where its name has.
    */
   private addCommands(): void {
+    this.addCommand({
+      id: "save-pending-notebook-recoveries",
+      name: "Save pending notebook recovery copies",
+      checkCallback: (checking) => {
+        if (!hasNotebookRecoveries(this.app)) return false;
+        if (!checking) void saveNotebookRecoveries(this.app);
+        return true;
+      },
+    });
     // The id predates the dialog; kept so existing hotkeys still work.
     this.addCommand({
       id: "create-handwriting-note",

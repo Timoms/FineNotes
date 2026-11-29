@@ -17,6 +17,7 @@ import type { InkDocument } from "../../src/model/document";
 import { History } from "../../src/model/history";
 import { AddStrokeToPage } from "../../src/model/page-commands";
 import { InkSurface } from "../../src/view/ink-surface";
+import { hasNotebookRecoveries, saveNotebookRecoveries } from "../../src/view/notebook-recovery";
 import type { LlmVendor } from "../../src/recognition/llm-request";
 import type { AskConversation, AskSessionPorts } from "../../src/sdk";
 import { TFile, WorkspaceLeaf, notices, resetFakes } from "./fake-obsidian";
@@ -42,6 +43,8 @@ interface Inside {
   surface: unknown;
   clearPage(): void;
   isProtected(): boolean;
+  requestBodySave(): void;
+  requestSaveOf(pages: readonly string[]): void;
 }
 
 function fakePlugin(settings: Record<string, unknown> = {}) {
@@ -455,19 +458,40 @@ describe("revision-checked notebook writes", () => {
   function fixture() {
     let disk = notebookFile();
     let beforeCompare = async () => {};
+    let afterCompare = async () => {};
     let failWrite = false;
-    const process = vi.fn(async (_file: TFile, compare: (text: string) => string) => {
-      await beforeCompare();
-      const next = compare(disk);
-      if (failWrite) throw new Error("disk full");
-      disk = next;
-      return disk;
+    let failRecovery = false;
+    const copies = new Map<string, string>();
+    let vaultWrites: Promise<unknown> = Promise.resolve();
+    const process = vi.fn((_file: TFile, compare: (text: string) => string) => {
+      const transaction = async () => {
+        await beforeCompare();
+        const next = compare(disk);
+        await afterCompare();
+        if (failWrite) throw new Error("disk full");
+        disk = next;
+        return disk;
+      };
+      const result = vaultWrites.then(transaction, transaction);
+      vaultWrites = result;
+      return result;
     });
-    const view = openView(disk.length, {}, { vault: { process } });
+    const create = vi.fn(async (path: string, text: string) => {
+      if (failRecovery || copies.has(path)) throw new Error("cannot create");
+      copies.set(path, text);
+      return new TFile(path, text.length);
+    });
+    const app = {
+      vault: { process, create, getAbstractFileByPath: (path: string) => copies.get(path) ?? null },
+    };
+    const view = openView(disk.length, {}, app);
     view.setViewData(disk, true);
+    Object.assign(view.contentEl, { empty: vi.fn() });
     return {
       view,
       process,
+      copies,
+      create,
       contents: () => disk,
       externalEdit: (text: string) => {
         disk = text;
@@ -475,11 +499,18 @@ describe("revision-checked notebook writes", () => {
       delay: (before: () => Promise<void>) => {
         beforeCompare = before;
       },
+      afterCompare: (after: () => Promise<void>) => {
+        afterCompare = after;
+      },
       fail: (fail: boolean) => {
         failWrite = fail;
       },
+      failRecovery: (fail: boolean) => {
+        failRecovery = fail;
+      },
       edit: (noteBody: string) => {
         Object.assign(view, { noteBody });
+        inside(view).requestBodySave();
       },
     };
   }
@@ -550,6 +581,7 @@ describe("revision-checked notebook writes", () => {
     other.setViewData(f.contents(), true);
     f.edit("First view.\n");
     Object.assign(other, { noteBody: "Second view.\n" });
+    inside(other).requestBodySave();
     await Promise.all([f.view.save(), other.save()]);
     expect(parseInkFile(f.contents(), 1024).body).toContain("First view");
     expect(inside(other).isProtected()).toBe(true);
@@ -561,12 +593,30 @@ describe("revision-checked notebook writes", () => {
     f.edit("Local text edit.\n");
     f.delay(async () => {
       f.externalEdit(external);
-      f.view.setViewData(external, false);
+      f.view.setViewData(external, true);
     });
     await f.view.save();
     expect(f.contents()).toBe(external);
     expect(parseInkFile(f.view.getViewData(), 1024).body).toContain("Replacement text");
-    expect(notices).toEqual([]);
+    expect(parseInkFile([...f.copies.values()][0], 1024).body).toContain("Local text edit");
+  });
+
+  it("keeps dirty text on a same-file external reload and can save after the conflict resolves", async () => {
+    const f = fixture();
+    const baseline = f.contents();
+    const external = notebookFile("External text.\n");
+    f.edit("Local text.\n");
+    f.externalEdit(external);
+    f.view.setViewData(external, false);
+    expect(inside(f.view).isProtected()).toBe(true);
+    await f.view.save(true);
+    expect(f.contents()).toBe(external);
+    expect(parseInkFile(f.view.getViewData(), 1024).body).toContain("Local text");
+    f.externalEdit(baseline);
+    f.view.setViewData(baseline, false);
+    expect(inside(f.view).isProtected()).toBe(false);
+    await f.view.save();
+    expect(parseInkFile(f.contents(), 1024).body).toContain("Local text");
   });
 
   it("serializes competing saves and advances the baseline only after success", async () => {
@@ -622,6 +672,109 @@ describe("revision-checked notebook writes", () => {
     expect(parseInkFile(f.contents(), 1024).body).toContain("Last edit before closing");
     await f.view.save();
     expect(f.process).toHaveBeenCalledOnce();
+  });
+
+  it("keeps prose entered while the final save is in flight", async () => {
+    const f = fixture();
+    f.edit("First edit before closing.\n");
+    f.delay(async () => {
+      f.delay(async () => {});
+      f.edit("Last edit during closing save.\n");
+    });
+    await f.view.onClose();
+    expect(f.process).toHaveBeenCalledTimes(2);
+    expect(f.copies.size).toBe(0);
+    expect(notices).toEqual([]);
+    expect(parseInkFile(f.contents(), 1024).body).toContain("Last edit during closing save");
+  });
+
+  it("flushes mixed prose, ink and undo/redo revisions after older writes complete", async () => {
+    const f = fixture();
+    const doc = inside(f.view).doc as InkDocument;
+    const history = new History();
+    const page = doc.pages[0];
+    const stroke = { ...page.strokes[0], id: "s2" };
+    history.push(doc, new AddStrokeToPage(page.id, stroke));
+    inside(f.view).requestSaveOf([page.id]);
+    f.edit("First edit.\n");
+
+    let finishFirst!: () => void;
+    f.afterCompare(
+      () =>
+        new Promise((resolve) => {
+          finishFirst = resolve;
+        }),
+    );
+    const saving = f.view.save();
+    await vi.waitFor(() => expect(finishFirst).toBeTypeOf("function"));
+    history.undo(doc);
+    inside(f.view).requestSaveOf([page.id]);
+    f.edit("Second edit.\n");
+    f.afterCompare(async () => {
+      f.afterCompare(async () => {});
+      history.redo(doc);
+      inside(f.view).requestSaveOf([page.id]);
+      f.edit("Third edit.\n");
+    });
+    const unloading = f.view.onUnloadFile(f.view.file!);
+    finishFirst();
+    await Promise.all([saving, unloading]);
+    expect(f.process).toHaveBeenCalledTimes(3);
+    const saved = parseInkFile(f.contents(), 1024);
+    expect(saved.body).toContain("Third edit");
+    expect(saved.doc?.pages[0].strokes.map(({ id }) => id)).toEqual(["s1", "s2"]);
+    expect(f.copies.size).toBe(0);
+  });
+
+  it("bounds close attempts and keeps the latest edits in a separate notebook", async () => {
+    const f = fixture();
+    let edit = 0;
+    f.edit("Initial edit.\n");
+    f.afterCompare(async () => f.edit(`Edit during save ${++edit}.\n`));
+    await f.view.onClose();
+    expect(f.process).toHaveBeenCalledTimes(3);
+    expect(parseInkFile(f.contents(), 1024).body).toContain("Edit during save 2");
+    expect(parseInkFile([...f.copies.values()][0], 1024).body).toContain("Edit during save 3");
+    expect(notices).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining("kept changing") }),
+    );
+  });
+
+  it("recovers dirty text on a conflicting close without changing either existing file", async () => {
+    const f = fixture();
+    const external = notebookFile("External prose.\n");
+    const existingRecovery = notebookFile("Earlier recovery.\n");
+    f.copies.set("Physics (recovered).notebook.md", existingRecovery);
+    f.edit("Conflicting local prose.\n");
+    f.delay(async () => f.externalEdit(external));
+    await f.view.onClose();
+    expect(f.contents()).toBe(external);
+    expect(f.copies.get("Physics (recovered).notebook.md")).toBe(existingRecovery);
+    expect(parseInkFile(f.copies.get("Physics (recovered) 1.notebook.md")!, 1024).body).toContain(
+      "Conflicting local prose",
+    );
+  });
+
+  it("keeps a failed closing save dirty and lets the recovery copy be retried after close", async () => {
+    const f = fixture();
+    const original = f.contents();
+    f.edit("Local prose to recover.\n");
+    f.fail(true);
+    await f.view.save(true);
+    expect(f.contents()).toBe(original);
+    expect(parseInkFile(f.view.getViewData(), 1024).body).toContain("Local prose to recover");
+    f.failRecovery(true);
+    await f.view.onClose();
+    expect(f.contents()).toBe(original);
+    expect(f.copies.size).toBe(0);
+    expect(hasNotebookRecoveries(f.view.app)).toBe(true);
+    expect(notices).toContainEqual(
+      expect.objectContaining({ message: expect.stringContaining("only in memory") }),
+    );
+    f.failRecovery(false);
+    await saveNotebookRecoveries(f.view.app);
+    expect(hasNotebookRecoveries(f.view.app)).toBe(false);
+    expect(parseInkFile([...f.copies.values()][0], 1024).body).toContain("Local prose to recover");
   });
 });
 

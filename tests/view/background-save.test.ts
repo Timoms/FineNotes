@@ -102,6 +102,7 @@ class Host {
   doc: InkDocument;
   file: object | null = {};
   body = "# Notes\n";
+  bodyEdits = 0;
   readonly writes: Array<{ contents: string; behind: boolean }> = [];
   syncWrites = 0;
   failures: unknown[] = [];
@@ -147,7 +148,9 @@ function setup(options: { port?: FakePort | null; timing?: SaverTiming; pages?: 
   const hostView: SaverHost = {
     target: () => host.target(),
     body: () => host.body,
-    write: (contents, behind) => host.write(contents, behind),
+    revision: () => encoder.edits + host.bodyEdits,
+    write: (contents, revision) =>
+      host.write(contents, revision !== encoder.edits + host.bodyEdits),
     writeNow: () => host.writeNow(),
     penBusy: () => host.penBusy(),
     failed: (error) => host.failed(error),
@@ -253,6 +256,21 @@ describe("BackgroundSaver", () => {
     expect(host.writes[1].behind).toBe(false);
     expect(writtenJson(host.writes[1].contents)).toBe(plainJson(doc));
     expect(port.compressions).toBe(2);
+  });
+
+  it("tracks body-only edits even when the page cache is reused", async () => {
+    const { encoder, host, port, saver } = setup();
+    const saving = saver.save();
+    await settle();
+    host.body = "New prose.\n";
+    host.bodyEdits++;
+    saver.save();
+    port.release();
+    await saving;
+    expect(encoder.edits).toBe(0);
+    expect(port.compressions).toBe(1);
+    expect(host.writes.map(({ behind }) => behind)).toEqual([true, false]);
+    expect(host.writes[1].contents).toContain("New prose.");
   });
 
   it("falls back to the synchronous save when the worker fails, and stays there", async () => {
@@ -371,7 +389,9 @@ describe("BackgroundSaver", () => {
       {
         target: () => host.target(),
         body: () => host.body,
-        write: (contents, behind) => host.write(contents, behind),
+        revision: () => encoder.edits + host.bodyEdits,
+        write: (contents, revision) =>
+          host.write(contents, revision !== encoder.edits + host.bodyEdits),
         writeNow: () => host.writeNow(),
         penBusy: () => false,
       },

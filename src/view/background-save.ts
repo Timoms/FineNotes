@@ -49,11 +49,9 @@ export interface SaverHost {
   target(): SaveTarget | null;
   /** The note's text around the ink, as it is to be written; asked at the snapshot. */
   body(): string;
-  /**
-   * Write `contents` as the note's text. `behind`: the notebook changed
-   * after the snapshot, so the file is behind it again.
-   */
-  write(contents: string, behind: boolean): Promise<void>;
+  revision(): number;
+  /** Write the snapshot with the content revision it represents. */
+  write(contents: string, revision: number): Promise<void>;
   /** Save the old way: build and compress on the main thread. */
   writeNow(): Promise<void>;
   /** The pen is writing: the work between strokes is spread thinner. */
@@ -92,8 +90,7 @@ export const DEFAULT_TIMING: SaverTiming = {
 interface Prepared {
   snapshot: DocumentSnapshot;
   body: string;
-  /** The encoder's edit count at the snapshot. */
-  edits: number;
+  revision: number;
 }
 
 export class BackgroundSaver {
@@ -202,7 +199,7 @@ export class BackgroundSaver {
       return;
     }
     if (!prepared || !live()) return;
-    const { snapshot, body, edits } = prepared;
+    const { snapshot, body, revision } = prepared;
     let payload = (await this.matchesKnown(snapshot, live)) ? this.encoder.knownPayload : null;
     if (!live()) return;
     if (payload === null) {
@@ -218,7 +215,7 @@ export class BackgroundSaver {
       if (!live()) return;
     }
     this.encoder.accept(snapshot, payload);
-    await this.host.write(inkFileText(body, payload), this.encoder.edits !== edits);
+    await this.host.write(inkFileText(body, payload), revision);
   }
 
   /** The snapshot, serialised a slice at a time, with each new page sent to the worker. */
@@ -235,7 +232,7 @@ export class BackgroundSaver {
       const step = steps.next();
       if (step.done) {
         // Same step as the snapshot: nothing can change in between.
-        return { snapshot: step.value, body: this.host.body(), edits: this.encoder.edits };
+        return { snapshot: step.value, body: this.host.body(), revision: this.host.revision() };
       }
       fresh.push(step.value);
       const now = this.timing.now();
@@ -246,7 +243,7 @@ export class BackgroundSaver {
         return {
           snapshot: this.encoder.snapshot(doc),
           body: this.host.body(),
-          edits: this.encoder.edits,
+          revision: this.host.revision(),
         };
       }
       await this.timing.pause(this.host.penBusy() ? this.timing.penPauseMs : 0);

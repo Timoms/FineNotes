@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current status: migration paused for a closing-save race
+## Current batch: closing-save data integrity
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1060,6 +1060,41 @@ Closing can therefore clear the later body edit and invalidate the queued save.
 The vault compare still protects the external revision, so this is a separate
 loss of a local edit within the same view.
 
+### Closing-save correction
+
+The snapshot revision now combines page and notebook edits tracked by the
+encoder with manual text and transcript edits. Text-only edits leave the
+page cache intact. The background worker carries the captured revision to
+the writer. The writer checks it in the existing `Vault.process` callback
+and credits only that revision if the transaction succeeds.
+
+Close retries up to three snapshots. It clears the view only if the current
+revision has been accepted on disk. An external change to a dirty notebook
+keeps the local document and history visible and blocks writes to the original.
+If the accepted disk contents return, the same view can save again. If the
+view closes or is replaced while still dirty, FineNotes attempts to create
+a separate recovery notebook in the original folder. If that write fails,
+the serialized snapshot remains in memory and the persistent notice gives
+the “Save pending notebook recovery copies” command. That fallback requires
+Obsidian to stay open until a recovery file can be created. There is no
+automatic merge.
+
+The tests drive the text edit that originally went missing, consecutive
+writes, an unload behind an in-flight save, mixed ink and text with undo/redo,
+external conflicts, document replacement, bounded retry and recovery after
+a simulated vault failure. The notebook format and vault compare boundary
+are unchanged.
+
+The final focused save, load-guard, pen and surface suites passed 284 tests.
+The full run passed 6,275 tests with nine skipped using two workers.
+Coverage passed at 93.74% statements, 87.80% branches, 93.93% functions and
+95.57% lines. The six notebook compatibility suites passed 122 tests.
+Typecheck, lint, review lint, formatting, diff checks and an isolated
+production build passed.
+The first full run found two command catalogue expectations
+that needed the new recovery command. They passed on rerun. Verification
+used disposable fixtures. No live vault or device was used.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -1078,14 +1113,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: address the closing-save blocker before any further drawing migration.
-Reinstate the fixture described above as a passing regression. Track body edits
-alongside page edits in the save snapshot and ensure unload saves the newer
-revision before clearing or destroying the view. Keep the existing in-transaction
-external conflict check and add delayed close and replacement coverage.
-After that, verify concurrent vault writes and reload/close behavior in a
-disposable Development notebook and check physical pen feel where a device is
-available. The remaining roadmap includes the
+Next: verify concurrent vault writes, reload, close and recovery in a
+disposable Development notebook. Check physical pen feel where a device is
+available. The next independent drawing batch is selection clipboard placement,
+with host-owned document mutation and existing Smart Clip routing. The
+remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
