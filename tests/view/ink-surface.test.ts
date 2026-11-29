@@ -43,6 +43,7 @@ import {
   transformSelection,
   commitSelection,
   copySelection,
+  pasteSelection,
   moveSelection,
   selectionGesture,
   startSelection,
@@ -60,6 +61,7 @@ import type {
   SelectionTransformJob,
   SelectionCommitJob,
   SelectionCopyJob,
+  SelectionPasteJob,
   ShapePresetJob,
   RulerMoveJob,
   RulerFinishJob,
@@ -3629,6 +3631,70 @@ describe("rulers intercept page input", () => {
 });
 
 describe("toolbar Paste and ink locks", () => {
+  function pasteFixture() {
+    const original = line("s1", 10, 20, 10);
+    const w = ink(documentOf(page("p1", [original])));
+    const dropSelection = vi.fn();
+    const changed = vi.fn();
+    const select = vi.fn();
+    Object.assign(w.surface, {
+      pageLayout: { boxes: [boxOf(w.doc, 0)] },
+      visibleRegion: () => ({ minX: 0, minY: 0, maxX: 200, maxY: 200 }),
+      dropSelection,
+      changed,
+      select,
+      syncTextBoxes: vi.fn(),
+      textBoxIds: new IdSequence("t"),
+    });
+    vi.spyOn(InkClipboard.prototype, "content", "get").mockReturnValue({
+      elements: { strokes: [original], images: [], textBoxes: [] },
+      bounds: { minX: 10, minY: 10, maxX: 20, maxY: 10 },
+    });
+    vi.spyOn(InkClipboard.prototype, "canPaste").mockReturnValue(true);
+    return { w, dropSelection, changed, select };
+  }
+
+  it.each(["plugin", "shared"] as const)(
+    "cascades an internal paste and records one undo step through the %s route",
+    (route) => {
+      const { w, changed } = pasteFixture();
+      const handler = vi.fn(route === "plugin" ? pasteSelection : () => undefined);
+      w.surface.callbacks = { selectionPaste: handler };
+      expect(run(w.surface, "paste", { pageId: "p1" })).toBe(true);
+      expect(handler).toHaveBeenCalledOnce();
+      const pasted = w.doc.pages[0].strokes[1];
+      expect(pasted.pts.slice(0, 2)).toEqual([34, 34]);
+      expect(pasted.id).toBe("s2");
+      expect(changed).toHaveBeenCalledExactlyOnceWith(["p1"]);
+      w.history.undo(w.doc);
+      expect(ids(w.doc.pages[0])).toEqual(["s1"]);
+      w.history.redo(w.doc);
+      expect(w.doc.pages[0].strokes[1]).toEqual(pasted);
+    },
+  );
+
+  it("rejects a staged placement when a plugin rebinds the page and expires the job", () => {
+    const { w, changed } = pasteFixture();
+    let retained!: SelectionPasteJob;
+    const replacement = page("p1", []);
+    w.surface.callbacks = {
+      selectionPaste: (job: SelectionPasteJob) => {
+        retained = job;
+        expect(job.place(Number.NaN, 0)).toBe(false);
+        expect(job.place(12, 12)).toBe(true);
+        expect(job.place(1, 1)).toBe(false);
+        w.doc.pages[0] = replacement;
+        return true;
+      },
+    };
+    expect(run(w.surface, "paste", { pageId: "p1" })).toBe(false);
+    expect(retained.current).toBe(false);
+    expect(retained.place(0, 0)).toBe(false);
+    expect(replacement.strokes).toEqual([]);
+    expect(changed).not.toHaveBeenCalled();
+    expect(w.history.canUndo()).toBe(false);
+  });
+
   it.each(["active", "replacement", "closed"])(
     "handles a clipboard read while the surface is %s",
     async (change) => {

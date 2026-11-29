@@ -1022,8 +1022,13 @@ the handler is interrupted. Interrupted discard preserves the saved file.
 The draft `selection` capability binds lasso pointer-event and group cut/delete jobs to a view;
 the plugin sequences them, including move previews, and selects the starting
 mode, completed lasso outcome, tap hit order, enabled category collection and
-group transform preview and commit sequencing and group clipboard copying
-while the host owns selection geometry and bounded editing actions.
+group transform preview and commit sequencing and group clipboard copying.
+`SelectionPasteJob` supplies only the copied bounds, destination geometry and
+an overlap query. The selection plugin chooses the placement with the shared
+`pastePlacement` helper. The host validates the proposed offset after the
+handler returns, mints IDs and records one undoable insertion. The shared
+clipboard can still place internal content without the selection plugin.
+Native clipboard, Smart Clip and attachment routing stay in the host.
 
 The draft `shape` capability binds preset pointer-event jobs to a view; the
 plugin sequences them while the host owns geometry, preview and undo.

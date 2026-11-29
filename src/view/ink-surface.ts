@@ -16,6 +16,7 @@ import type {
   SelectionTransformJob,
   SelectionCommitJob,
   SelectionCopyJob,
+  SelectionPasteJob,
   SelectionItemKind,
   RulerPointerContext,
   RulerPointerRoute,
@@ -361,7 +362,8 @@ import {
   SetImageOpacity,
   canReorderImage,
 } from "../model/image-commands";
-import { InkClipboard, pasteCopies, pastePlacement, sameSpotTaken } from "../model/clipboard";
+import { InkClipboard, pasteCopies, sameSpotTaken } from "../model/clipboard";
+import { clampPastePlacement, pastePlacement } from "../sdk/selection-placement";
 import {
   AddStrokeToPage,
   AddStrokeToSticky,
@@ -711,6 +713,8 @@ export interface InkSurfaceCallbacks {
   selectionTransform: (job: SelectionTransformJob) => void;
   selectionCommit: (job: SelectionCommitJob) => void;
   selectionCopy: (job: SelectionCopyJob) => boolean;
+  /** Undefined leaves shared clipboard placement available without the selection plugin. */
+  selectionPaste: (job: SelectionPasteJob) => boolean | undefined;
   rulerPointer: (context: RulerPointerContext) => RulerPointerRoute;
   rulerMove: (job: RulerMoveJob) => void;
   rulerFinish: (job: RulerFinishJob) => void;
@@ -9676,6 +9680,8 @@ export class InkSurface {
 
   /** Paste, greyed while the clipboard holds nothing this surface can show. */
   private pasteAction(pageId: string, at?: Pt, page?: Page): SelectionAction {
+    const document = this.doc;
+    const destination = page ?? document.pages.find((candidate) => candidate.id === pageId);
     return {
       id: "paste",
       icon: "clipboard-paste",
@@ -9683,7 +9689,7 @@ export class InkSurface {
       group: "edit",
       enabled: clipboard.canPaste(this.imagesShown),
       run: () => {
-        this.paste({ pageId, at, page });
+        if (this.doc === document && destination) this.paste({ pageId, at, page: destination });
       },
     };
   }
@@ -10129,6 +10135,7 @@ export class InkSurface {
    * not show them (no image painter set). Returns whether anything was pasted.
    */
   private paste(target: { pageId?: string; at?: Pt; page?: Page } = {}): boolean {
+    const document = this.doc;
     const entry = clipboard.content;
     if (!entry || !clipboard.canPaste(this.imagesShown)) return false;
     if (this.callbacks.isLocked?.()) return false;
@@ -10152,16 +10159,46 @@ export class InkSurface {
       tables: entry.elements.tables,
       graphs: entry.elements.graphs,
     };
-    const d = pastePlacement({
-      bounds: entry.bounds,
-      page: page.geometry,
-      visible: this.visibleRegion(index),
-      at: target.at ?? null,
-      taken: (dx, dy) => sameSpotTaken(page, held, dx, dy),
-    });
+    const version = clipboard.version;
+    const current = () =>
+      this.doc === document && document.pages[index] === page && clipboard.version === version;
+    const visible = this.visibleRegion(index);
+    let active = true;
+    const placement: { result: { dx: number; dy: number } | null } = { result: null };
+    const job: SelectionPasteJob = {
+      get current() {
+        return active && current();
+      },
+      bounds: { ...entry.bounds },
+      page: { width: page.geometry.width, height: page.geometry.height },
+      visible: visible && { ...visible },
+      at: target.at && { ...target.at },
+      taken: (dx, dy) => !active || !current() || sameSpotTaken(page, held, dx, dy),
+      place: (dx, dy) => {
+        if (
+          !active ||
+          !current() ||
+          placement.result ||
+          !Number.isFinite(dx) ||
+          !Number.isFinite(dy)
+        )
+          return false;
+        placement.result = clampPastePlacement(entry.bounds, page.geometry, dx, dy);
+        return true;
+      },
+    };
+    let d: { dx: number; dy: number } | null;
+    try {
+      const accepted = this.callbacks.selectionPaste?.(job);
+      d = accepted === undefined ? pastePlacement(job) : accepted ? placement.result : null;
+    } finally {
+      active = false;
+    }
+    if (!d || !current() || this.callbacks.isLocked?.()) return false;
     const copies = pasteCopies(entry, this.freshIds(), d.dx, d.dy, withImages);
     this.dropSelection();
-    this.history.push(this.doc, new AddElements(page.id, copies, "Paste", page));
+    if (!current() || this.callbacks.isLocked?.()) return false;
+    this.history.push(document, new AddElements(page.id, copies, "Paste", page));
     this.renderer?.invalidateRegion(box.index, shiftBounds(entry.bounds, d.dx, d.dy));
     this.strokeIndex.refreshPages(this.doc.pages, [page.id]);
     this.renderDry();

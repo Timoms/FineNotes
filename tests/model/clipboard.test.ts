@@ -4,14 +4,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import {
-  InkClipboard,
-  PASTE_MAX_STEPS,
-  PASTE_OFFSET,
-  pasteCopies,
-  pastePlacement,
-  sameSpotTaken,
-} from "../../src/model/clipboard";
+import { InkClipboard, pasteCopies, sameSpotTaken } from "../../src/model/clipboard";
+import { PASTE_MAX_STEPS, PASTE_OFFSET, pastePlacement } from "../../src/sdk/selection-placement";
 import type { Bounds, ImageElement, Page, Stroke, TextBoxElement } from "../../src/model/document";
 import { blankPage } from "../../src/model/document";
 import type { IdSource, PageElements } from "../../src/model/selection-commands";

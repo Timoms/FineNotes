@@ -9,7 +9,7 @@
  * every paste mints fresh copies with fresh ids (`copyElements`). A paste is
  * one `AddElements` — one undo step.
  *
- * ## Where a paste lands (see {@link pastePlacement})
+ * ## Where a paste lands (see `pastePlacement` in the SDK)
  *
  * 1. Pasted at a point (the lasso's tap-and-hold on paper): centred there.
  * 2. Otherwise, where the elements were on their own page, when that spot is
@@ -20,20 +20,18 @@
  *
  * Then, while the spot already holds the same thing (a Copy pasted onto its
  * own page, or a second paste), the paste steps down and right by
- * {@link PASTE_OFFSET} page px until it finds room, as Duplicate does. The
+ * `PASTE_OFFSET` page px until it finds room, as Duplicate does. The
  * result always keeps the pasted group's centre on the page.
  */
 
 import type {
   Bounds,
   ImageElement,
-  PageGeometry,
   Stroke,
   GraphElement,
   TableElement,
   TextBoxElement,
 } from "./document";
-import { DUPLICATE_OFFSET } from "./images";
 import {
   type ElementLists,
   type IdSource,
@@ -42,10 +40,6 @@ import {
   isEmptySelection,
 } from "./selection-commands";
 
-/** How far each cascaded paste steps down and right, page px (Duplicate's offset). */
-export const PASTE_OFFSET = DUPLICATE_OFFSET;
-/** Most cascade steps tried before a paste settles for a spot that is taken. */
-export const PASTE_MAX_STEPS = 40;
 /** Two coordinates this close (page px) are the same place, for "is this spot taken". */
 const SAME_SPOT_EPS = 0.5;
 
@@ -186,42 +180,6 @@ export function pasteCopies(
   return copies;
 }
 
-export interface PastePlacementInput {
-  /** The held elements' bounds, page space, where they were copied. */
-  bounds: Bounds;
-  /** The page pasted into. */
-  page: PageGeometry;
-  /** The part of that page on screen, page space; `null` when none is. */
-  visible: Bounds | null;
-  /** Paste centred on this page point instead (a tap-and-hold). */
-  at?: Pt | null;
-  /** Whether a paste moved by (dx, dy) would land exactly on the same thing already there. */
-  taken: (dx: number, dy: number) => boolean;
-  /** Cascade step, page px. Default {@link PASTE_OFFSET}. */
-  step?: number;
-}
-
-/** How far to move the held elements for a paste; see the module notes for the rules. */
-export function pastePlacement(input: PastePlacementInput): { dx: number; dy: number } {
-  const { bounds, page, visible } = input;
-  const step = input.step ?? PASTE_OFFSET;
-  const cx = (bounds.minX + bounds.maxX) / 2;
-  const cy = (bounds.minY + bounds.maxY) / 2;
-  let base = { dx: 0, dy: 0 };
-  if (input.at) {
-    base = { dx: input.at.x - cx, dy: input.at.y - cy };
-  } else if (visible && !containsPoint(visible, cx, cy)) {
-    base = {
-      dx: (visible.minX + visible.maxX) / 2 - cx,
-      dy: (visible.minY + visible.maxY) / 2 - cy,
-    };
-  }
-  for (let k = 0; ; k++) {
-    const d = keepOnPage(bounds, base.dx + k * step, base.dy + k * step, page);
-    if (k >= PASTE_MAX_STEPS || !input.taken(d.dx, d.dy)) return d;
-  }
-}
-
 /**
  * Whether `page` already holds one of `copies`, moved by (dx, dy), in the
  * very same place: the same picture file with the same box, the same text at
@@ -280,30 +238,4 @@ export function sameSpotTaken(
     copies.textBoxes.some(textTaken) ||
     copies.strokes.some(strokeTaken)
   );
-}
-
-function containsPoint(b: Bounds, x: number, y: number): boolean {
-  return x >= b.minX && x <= b.maxX && y >= b.minY && y <= b.maxY;
-}
-
-/**
- * Clamp a move so the group's centre stays on the page — as a dragged
- * selection's does (`clampGroupDelta` in `src/canvas/lasso.ts`, which the
- * model may not import): it may hang off an edge, never vanish past it.
- */
-function keepOnPage(
-  bounds: Bounds,
-  dx: number,
-  dy: number,
-  page: PageGeometry,
-): { dx: number; dy: number } {
-  const cx = (bounds.minX + bounds.maxX) / 2;
-  const cy = (bounds.minY + bounds.maxY) / 2;
-  const x = clamp(cx + dx, 0, Math.max(0, page.width));
-  const y = clamp(cy + dy, 0, Math.max(0, page.height));
-  return { dx: x - cx, dy: y - cy };
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
 }

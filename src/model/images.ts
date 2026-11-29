@@ -6,13 +6,14 @@
  */
 
 import type { Bounds, ImageElement, InkDocument, PageGeometry } from "./document";
+import { PASTE_OFFSET as DUPLICATE_OFFSET } from "../sdk/selection-placement";
 
 /** A new picture fits inside this fraction of the page's width and height. */
 export const IMAGE_PLACE_FRACTION = 0.6;
 /** A tiny picture is scaled up to at least this long side, page px, to be grabbable. */
 export const IMAGE_MIN_PLACE_SIDE = 48;
 /** How far down and right a duplicate lands from its original, page px. */
-export const DUPLICATE_OFFSET = 24;
+export { DUPLICATE_OFFSET };
 
 /**
  * The next free `i<N>` image id. Image ids are unique across the whole

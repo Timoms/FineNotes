@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: closing-save data integrity
+## Current batch: selection clipboard placement
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1095,6 +1095,24 @@ The first full run found two command catalogue expectations
 that needed the new recovery command. They passed on rerun. Verification
 used disposable fixtures. No live vault or device was used.
 
+### Selection clipboard placement
+
+The selection plugin now chooses internal clipboard placement through
+`SelectionPasteJob`. The SDK helper preserves original-position, viewport,
+press-point, cascade and page-edge behavior. The host validates the current page
+and clipboard entry, clamps the proposed offset, mints IDs and inserts one
+undoable step. The shared internal clipboard works when the selection plugin
+is unavailable. Native clipboard and Smart Clip routing are unchanged.
+
+Six focused suites passed 333 tests with placement parity, fresh IDs, real
+in-memory undo/redo, stale page and view bindings, Smart Clip and the existing
+notebook save regressions. Typecheck, changed-file lint, review lint, formatting,
+diff checks and an isolated production build passed. A headless smoke benchmark
+took 2.79 ms for 200,000 placements with one occupied probe and 32.72 ms for
+200,000 with 40 occupied probes. This measures placement arithmetic with
+synthetic predicates and excludes host hit testing, rendering and physical input.
+Obsidian was not running, so desktop and device parity remain open.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -1115,13 +1133,13 @@ active window still belongs to Development.
 
 Next: verify concurrent vault writes, reload, close and recovery in a
 disposable Development notebook. Check physical pen feel where a device is
-available. The next independent drawing batch is selection clipboard placement,
-with host-owned document mutation and existing Smart Clip routing. The
+available. The next independent M9 batch is recognized-shape routing at pen
+hold and lift. Keep calibrated samples, recognition and rendering in the host.
+Preserve hold, cancel-as-hold, auto-shape and disabled-plugin behavior. The
 remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
-sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
-image clipboard behavior.
+sidebar lifecycle and remaining behavior.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

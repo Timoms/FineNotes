@@ -18,6 +18,13 @@ export type * from "./audio";
 export type * from "./notebook-import";
 export type * from "./notebook-export";
 export type * from "./export-selection";
+export type * from "./selection-placement";
+export {
+  pastePlacement,
+  clampPastePlacement,
+  PASTE_OFFSET,
+  PASTE_MAX_STEPS,
+} from "./selection-placement";
 export {
   allExportPages,
   toggleExportSelection,

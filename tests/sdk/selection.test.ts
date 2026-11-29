@@ -13,6 +13,7 @@ import {
   transformSelection,
   commitSelection,
   copySelection,
+  pasteSelection,
   moveSelection,
   selectionPlugin,
   startSelection,
@@ -33,6 +34,7 @@ import type {
   SelectionTransformJob,
   SelectionCommitJob,
   SelectionCopyJob,
+  SelectionPasteJob,
   SelectionService,
   NativeToolService,
   ViewContext,
@@ -277,6 +279,26 @@ it("copies all element categories before finalizing the clipboard", () => {
   expect(copySelection({ ...job, current: false })).toBe(false);
 });
 
+function pasteJob(): SelectionPasteJob {
+  return {
+    current: true,
+    bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 },
+    page: { width: 500, height: 500 },
+    visible: null,
+    at: { x: 25, y: 35 },
+    taken: () => false,
+    place: vi.fn(() => true),
+  };
+}
+
+it("places a press-point paste only while its job remains current", () => {
+  const job = pasteJob();
+  expect(pasteSelection(job)).toBe(true);
+  expect(job.place).toHaveBeenCalledExactlyOnceWith(20, 30);
+  expect(pasteSelection({ ...job, current: false })).toBe(false);
+  expect(job.place).toHaveBeenCalledOnce();
+});
+
 describe("production selection plugin", () => {
   it("selects the host tool and supplies all existing lasso modes", async () => {
     let active = false;
@@ -290,6 +312,7 @@ describe("production selection plugin", () => {
     let transformHandler!: (job: SelectionTransformJob) => void;
     let commitHandler!: (job: SelectionCommitJob) => void;
     let copyHandler!: (job: SelectionCopyJob) => boolean;
+    let pasteHandler!: (job: SelectionPasteJob) => boolean;
     const disposeGesture = vi.fn();
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
@@ -313,6 +336,7 @@ describe("production selection plugin", () => {
             transformHandler = handler.transform;
             commitHandler = handler.commit;
             copyHandler = handler.copy;
+            pasteHandler = handler.paste;
             return { dispose: disposeGesture };
           },
           read: () => mode,
@@ -358,6 +382,7 @@ describe("production selection plugin", () => {
     const oldTransform = transformHandler;
     const oldCommit = commitHandler;
     const oldCopy = copyHandler;
+    const oldPaste = pasteHandler;
     const copied = vi.fn(() => true);
     const removed = vi.fn(() => true);
     const taken = vi.fn();
@@ -470,6 +495,10 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    const placed = pasteJob();
+    expect(oldPaste(placed)).toBe(false);
+    expect(pasteHandler(placed)).toBe(true);
+    expect(placed.place).toHaveBeenCalledOnce();
     oldCollect(collectJob);
     expect(collected).toHaveBeenCalledOnce();
     collectHandler(collectJob);

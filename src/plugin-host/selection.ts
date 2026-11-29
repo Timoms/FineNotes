@@ -7,6 +7,7 @@ import type {
   SelectionTransformJob,
   SelectionCommitJob,
   SelectionCopyJob,
+  SelectionPasteJob,
   SelectionGestureHandler,
   SelectionGestureJob,
   SelectionStartContext,
@@ -60,6 +61,7 @@ export function selectionProvider(
         const transform = session.guard((job: SelectionTransformJob) => handler.transform(job));
         const commit = session.guard((job: SelectionCommitJob) => handler.commit(job));
         const copy = session.guard((job: SelectionCopyJob) => handler.copy(job));
+        const paste = session.guard((job: SelectionPasteJob) => handler.paste(job));
         return view.resources.add(
           ports.registerGesture(view.id, () => session.isCurrent(view), {
             gesture: (job) => {
@@ -88,6 +90,7 @@ export function selectionProvider(
               if (session.isCurrent(view)) commit(job);
             },
             copy: (job) => (session.isCurrent(view) ? (copy(job) ?? false) : false),
+            paste: (job) => (session.isCurrent(view) ? (paste(job) ?? false) : false),
           }),
         );
       },

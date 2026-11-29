@@ -16,6 +16,7 @@ import type { CloudAiService } from "./cloud-ai";
 import type { AudioService } from "./audio";
 import type { NotebookImportService } from "./notebook-import";
 import type { NotebookExportService } from "./notebook-export";
+import type { SelectionPasteJob } from "./selection-placement";
 
 export type JsonValue =
   null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -1121,6 +1122,7 @@ export interface SelectionGestureHandler {
   transform(job: SelectionTransformJob): void;
   commit(job: SelectionCommitJob): void;
   copy(job: SelectionCopyJob): boolean;
+  paste(job: SelectionPasteJob): boolean;
 }
 
 export interface SelectionService {

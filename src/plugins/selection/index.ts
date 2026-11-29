@@ -6,6 +6,7 @@ import type {
   SelectionTransformJob,
   SelectionCommitJob,
   SelectionCopyJob,
+  SelectionPasteJob,
   SelectionGestureJob,
   SelectionMode,
   SelectionMoveJob,
@@ -13,6 +14,7 @@ import type {
   SelectionStartDecision,
   SelectionTapJob,
 } from "../../sdk";
+import { pastePlacement } from "../../sdk";
 
 const MODES: readonly SelectionMode[] = ["rect", "freehand", "lines", "single"];
 
@@ -106,6 +108,12 @@ export function copySelection(job: SelectionCopyJob): boolean {
   return job.current && job.finish();
 }
 
+export function pasteSelection(job: SelectionPasteJob): boolean {
+  if (!job.current) return false;
+  const { dx, dy } = pastePlacement(job);
+  return job.current && job.place(dx, dy);
+}
+
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
@@ -133,6 +141,7 @@ export function selectionPlugin(): PluginDefinition {
             transform: transformSelection,
             commit: commitSelection,
             copy: copySelection,
+            paste: pasteSelection,
           });
         });
         context.service("ui").toolbar({
