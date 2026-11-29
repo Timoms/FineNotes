@@ -1001,7 +1001,11 @@ audio shutdown before its explicit forced save. In-memory tests cover a file or
 document changing during that await; three focused suites passed 243 tests and
 typecheck, changed-file lint, formatting and diff checks passed. This is only an
 unload race fix: the pen transaction and external-edit conflict protection remain
-open, including Obsidian's own save behavior.
+open, including Obsidian's own save behavior. The batch was committed as
+`a124fd5`. Its isolated production build passed and its three build artifacts
+were deployed to the canonically verified Development plugin directory; the
+deployed `main.js` SHA-256 matched the isolated build. Obsidian's CLI reported
+that Obsidian was not running, so this build was not reloaded or tested in UI.
 
 ## Pending acceptance
 
@@ -1024,7 +1028,12 @@ active window still belongs to Development.
 Next: investigate `InkView.loadViewData` and `InkSurface.setDocument` with
 in-memory documents and an in-progress rejoined stroke. Ensure replacement cannot
 commit the old gesture into the new document or lose the old committed stroke;
-preserve guarded saving and do not test against a production notebook. Then continue the
+preserve guarded saving and do not test against a production notebook. The
+current `resumeLifted` withdraws an already committed command, and `saveNow`
+ultimately calls Obsidian's `super.save` without comparing file contents. Design
+the stroke transaction and an atomic conflict-checked save together; a plain
+mtime check or restoring into a replacement document would not be sufficient.
+Then continue the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
