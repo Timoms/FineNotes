@@ -268,6 +268,25 @@ export class PluginHost {
     return this.root.liveCount();
   }
 
+  /** Shareable snapshot. Error messages and objects can contain notebook paths or request details. */
+  diagnostics() {
+    return {
+      sdkVersion: this.options.sdkVersion ?? SDK_VERSION,
+      liveResourceCount: this.liveResourceCount(),
+      plugins: this.statuses().map(({ id, name, state, version, api, capabilities, error }) => ({
+        id,
+        name,
+        state,
+        version,
+        api,
+        capabilities,
+        ...(error === undefined
+          ? {}
+          : { errorCode: isPluginHostError(error) ? error.code : "UnexpectedError" }),
+      })),
+    };
+  }
+
   // ------------------------------------------------------------ lifecycle
 
   /** Activate every enabled plugin, dependencies first. */

@@ -509,6 +509,7 @@ describe("registration", () => {
         "audio/transcribe-device",
         "cloud-ai/generate-image",
         "convert-to-notebook",
+        "copy-bundled-plugin-diagnostics",
         "copy-highlighted-text",
         "copy-page-link",
         "copy-shape-diagnostics",
@@ -584,6 +585,7 @@ describe("registration", () => {
       "zoom-out": "Zoom out",
       "toggle-input-debug-overlay": "Show or hide the input debug overlay",
       "copy-shape-diagnostics": "Copy shape diagnostics",
+      "copy-bundled-plugin-diagnostics": "Copy bundled plugin diagnostics",
       "view-changelog": "Show the changelog",
     });
   });
@@ -670,6 +672,44 @@ describe("registration", () => {
 });
 
 // --- Commands that act on the open notebook -------------------------------------------
+
+describe("bundled plugin diagnostics command", () => {
+  it("copies the current catalogue without an open notebook", async () => {
+    await load();
+    const writeText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    expect(offered("copy-bundled-plugin-diagnostics")).toBe(true);
+    expect(writeText).not.toHaveBeenCalled();
+    run("copy-bundled-plugin-diagnostics");
+
+    await vi.waitFor(() =>
+      expect(notices.at(-1)?.message).toBe("Bundled plugin diagnostics copied."),
+    );
+    const report = writeText.mock.calls[0][0];
+    expect(JSON.parse(report)).toMatchObject({
+      fineNotesVersion: VERSION,
+      sdkVersion: "0.1.0",
+      liveResourceCount: expect.any(Number),
+      plugins: expect.arrayContaining([expect.objectContaining({ id: "pen", state: "active" })]),
+    });
+    expect(app.vault.created).toHaveLength(0);
+  });
+
+  it("reports clipboard failure and becomes unavailable when the host stops", async () => {
+    await load();
+    const writeText = vi.fn().mockRejectedValue(new Error("Clipboard denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    run("copy-bundled-plugin-diagnostics");
+    await vi.waitFor(() =>
+      expect(notices.at(-1)?.message).toBe("Could not copy bundled plugin diagnostics."),
+    );
+
+    registered.unload();
+    expect(offered("copy-bundled-plugin-diagnostics")).toBe(false);
+    run("copy-bundled-plugin-diagnostics");
+    expect(writeText).toHaveBeenCalledOnce();
+  });
+});
 
 describe("notebook commands", () => {
   const simple: [string, string][] = [

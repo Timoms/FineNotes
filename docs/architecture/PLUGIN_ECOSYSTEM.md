@@ -109,6 +109,12 @@ The local SDK package check (`npm run sdk:rehearse`) produces a private
 temporary package and checks independent declaration and JavaScript consumers.
 It uses the draft compatibility version and adds no runtime plugin discovery.
 
+Run **Copy bundled plugin diagnostics** from the command palette to copy the
+FineNotes version, SDK version, live resource count and compiled-in plugin
+status as JSON. The report includes stable error codes when available and
+omits exception messages, stack traces, notebook data and credentials. The
+command writes to the local clipboard.
+
 ## Future developer experience
 
 After reference contracts pass and the SDK surface is frozen:

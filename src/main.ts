@@ -1267,6 +1267,15 @@ export default class GoodObsidianPlugin extends Plugin {
       name: "Copy shape diagnostics",
       callback: () => void this.copyShapeDiagnostics(),
     });
+    this.addCommand({
+      id: "copy-bundled-plugin-diagnostics",
+      name: "Copy bundled plugin diagnostics",
+      checkCallback: (checking) => {
+        if (!this.pluginHost) return false;
+        if (!checking) void this.copyBundledPluginDiagnostics(this.pluginHost);
+        return true;
+      },
+    });
     // "Show the changelog" (view-changelog) is the bundled changelog plugin's.
   }
 
@@ -1960,6 +1969,16 @@ export default class GoodObsidianPlugin extends Plugin {
   }
 
   // --- Diagnostics ----------------------------------------------------------------
+
+  private async copyBundledPluginDiagnostics(host: PluginHost): Promise<void> {
+    try {
+      const report = { fineNotesVersion: this.manifest.version, ...host.diagnostics() };
+      await writeSystemText(JSON.stringify(report, null, 2));
+      new Notice("Bundled plugin diagnostics copied.");
+    } catch {
+      new Notice("Could not copy bundled plugin diagnostics.");
+    }
+  }
 
   /** The input debug overlay, on or off in every open notebook (the setting and the command). */
   /** Start or stop the bundled reference plugins (Settings → Advanced). */

@@ -78,6 +78,52 @@ function setUp(
 
 const state = (host: PluginHost, id: string) => host.status(id)?.state;
 
+describe("diagnostics", () => {
+  it("reports catalogue and lifecycle status without raw failure data", async () => {
+    const secret = "private-notebook.md token=private-test-key";
+    const { host } = setUp([
+      definition({ id: "working" }, () => ({
+        activate: (context) => void context.service("commands").register(command("working/run")),
+      })),
+      definition({ id: "incompatible", api: "^5.0.0" }, () => ({ activate: () => {} })),
+      definition({ id: "missing", dependencies: [{ id: "absent", version: "1.0.0" }] }, () => ({
+        activate: () => {},
+      })),
+      definition({ id: "broken" }, () => ({
+        activate() {
+          throw new Error(secret);
+        },
+      })),
+      definition({ id: "denied" }, () => ({
+        activate() {
+          throw new PluginHostError("PermissionDenied", "denied", secret);
+        },
+      })),
+    ]);
+    await host.start();
+    const snapshot = host.diagnostics();
+    expect(snapshot.sdkVersion).toBe("0.1.0");
+    expect(snapshot.liveResourceCount).toBeGreaterThan(0);
+    expect(snapshot.plugins).toMatchObject([
+      {
+        id: "working",
+        state: "active",
+        version: "1.0.0",
+        api: "^0.1.0",
+        capabilities: ["commands"],
+      },
+      { id: "incompatible", state: "blocked", errorCode: "IncompatibleApi" },
+      { id: "missing", state: "blocked", errorCode: "DependencyUnavailable" },
+      { id: "broken", state: "failed", errorCode: "UnexpectedError" },
+      { id: "denied", state: "failed", errorCode: "PermissionDenied" },
+    ]);
+    expect(JSON.stringify(snapshot)).not.toMatch(/private-notebook|private-test-key|stack/);
+    await host.disable("working");
+    expect(host.diagnostics().liveResourceCount).toBe(0);
+    expect(host.diagnostics().plugins[0].state).toBe("disabled");
+  });
+});
+
 describe("activation", () => {
   it("commits contributions together only after activate resolves", async () => {
     let seenDuringActivation = -1;

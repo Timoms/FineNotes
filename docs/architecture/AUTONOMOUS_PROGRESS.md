@@ -1234,6 +1234,23 @@ write. Random names avoid a predictable race with an independent writer,
 but the API gives no atomic exclusivity against an independent filesystem
 writer that targets the same newly generated pathname. The regression used
 disposable fake-vault data; no overwrite was attempted in a live vault.
+The fix is recorded in `3b370ad`.
+
+### M11 bundled plugin diagnostics
+
+The **Copy bundled plugin diagnostics** command now exposes the FineNotes and
+SDK versions, live resource count and compiled-in plugin status. It copies
+safe fields and typed errors only, with no error messages, stacks, credentials,
+document paths or notebook contents. The command requires a live host and
+reports clipboard failure. Its tests exercise the real host catalogue, missing
+dependencies, SDK incompatibility, failed activation and cleanup. Focused
+tests passed (238 passed, four skipped). The full suite passed 6,294 tests
+with nine skipped and coverage of 93.74% statements, 87.81% branches, 93.94%
+functions and 95.57% lines. Typecheck, lint, review lint, formatting, diff checks
+and an isolated production build passed. The private SDK package rehearsal and
+66 focused notebook format, wire and golden compatibility tests passed. The approved local M11 foundation now
+has manifests, compatibility validation, local settings, templates, developer
+examples and diagnostics. SDK 1.0 stability and final acceptance remain open.
 
 ## Pending acceptance
 
@@ -1253,12 +1270,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: add a copyable M11 bundled-plugin diagnostics snapshot using safe
-status fields and typed error codes, then exercise it in Development with
-the latest verified build. Continue M10 compatibility cleanup and the
-import parity audit and lifecycle and SDK stabilization audit, then
-continue the M8.6 export audit and remaining M8.4 audio orchestration, including
-sidebar lifecycle and remaining behavior.
+Next: verify bundled plugin diagnostics and shape report creation in Development
+with the latest verified build. In M8.4, move the Audio sidebar's destination
+choice through the view-scoped audio SDK. Gate delayed menu actions on the
+originating notebook, panel and current plugin binding. Keep media, consent and
+rendering host-owned. Then continue the import, export and SDK parity audits.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated
