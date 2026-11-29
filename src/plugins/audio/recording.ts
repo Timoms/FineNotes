@@ -43,6 +43,16 @@ export function recordingHandler(): AudioRecordingHandler {
     cancelTranscription(job) {
       if (job.current) job.cancel();
     },
+    transcribeFromSidebar(job) {
+      if (!job.current) return;
+      if (!job.cloudAvailable) {
+        job.start("device");
+        return;
+      }
+      job.choose((destination) => {
+        if (job.current) job.start(destination);
+      });
+    },
     remove(job) {
       if (!job.current || !job.allow() || !job.current) return;
       job.closePlayback();

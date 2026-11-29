@@ -14,6 +14,7 @@ import type {
   AudioRecordingDiscard,
   AudioRecordingRemove,
   AudioTranscriptionCancel,
+  AudioSidebarTranscription,
   AudioTranscriptOpen,
   AudioRecordingListItem,
   Disposable,
@@ -134,6 +135,9 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
       const cancelTranscription = session.guard((job: AudioTranscriptionCancel) =>
         recording.cancelTranscription(job),
       );
+      const transcribeFromSidebar = session.guard((job: AudioSidebarTranscription) =>
+        recording.transcribeFromSidebar(job),
+      );
       const openTranscript = session.guard((job: AudioTranscriptOpen) =>
         recording.openTranscript(job),
       );
@@ -156,6 +160,9 @@ export function audioProvider(ports: AudioPorts): (session: PluginSession) => Au
           },
           cancelTranscription: (job) => {
             cancelTranscription(job);
+          },
+          transcribeFromSidebar: (job) => {
+            transcribeFromSidebar(job);
           },
           openTranscript: (job) => {
             openTranscript(job);

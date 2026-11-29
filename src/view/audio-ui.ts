@@ -16,6 +16,7 @@
 import { type App, FuzzySuggestModal, Menu, setIcon } from "obsidian";
 import { describeRecording, formatClock } from "../audio/recording";
 import type { Recording } from "../model/document";
+import type { AudioSidebarTranscription } from "../sdk";
 import { syncRangeFill } from "./range-fill";
 
 /** `setIcon`, with a text fallback for mobile builds where an icon comes up blank. */
@@ -420,23 +421,13 @@ export interface RecordingEntry {
 export interface RecordingsActions {
   // Properties holding functions, not methods (CLAUDE.md: a callback is a value).
   play: (recording: Recording) => void;
-  transcribe: (recording: Recording) => void;
-  /** Transcribe with the speech model on this device (no key, nothing sent). */
-  transcribeOnDevice: (recording: Recording) => void;
+  transcribe: (recording: Recording, choose: AudioSidebarTranscription["choose"]) => void;
   /** Stop the on-device transcription running now. */
-  stopDevice: () => void;
+  stopDevice: (recording: Recording) => void;
   openTranscript: (recording: Recording) => void;
   remove: (recording: Recording) => void;
   /** The Record / Stop button at the foot of the panel. Called inside the tap. */
   record: () => void;
-  /** Open the AI settings (from the line saying transcription needs setting up). */
-  openAiSettings: () => void;
-}
-
-/** Whether recordings can be transcribed with the AI set up, and if not, why. */
-export interface TranscribeState {
-  enabled: boolean;
-  reason: string;
 }
 
 /**
@@ -448,9 +439,10 @@ export interface TranscribeState {
  * Pencil touches, so `click` is right here.
  */
 export class RecordingsPanel {
+  private readonly el: HTMLElement;
+  private menu: Menu | null = null;
+  private disposed = false;
   private readonly list: HTMLElement;
-  /** What transcribing needs, shown while the AI set up cannot do it. */
-  private readonly needsEl: HTMLElement;
   private readonly recordButton: HTMLButtonElement;
   private readonly recordLabel: HTMLElement;
   private readonly recordIcon: HTMLElement;
@@ -459,12 +451,11 @@ export class RecordingsPanel {
     parent: HTMLElement,
     private readonly actions: RecordingsActions,
   ) {
-    const el = parent.createDiv({ cls: "finenotes-x-recordings" });
+    const el = (this.el = parent.createDiv({ cls: "finenotes-x-recordings" }));
     el.createDiv({
       cls: "finenotes-x-recordings-hint",
       text: "Play one, then tap your writing to hear what was said as you wrote it.",
     });
-    this.needsEl = el.createDiv({ cls: "finenotes-x-recordings-needs is-hidden" });
     this.list = el.createDiv({ cls: "finenotes-x-recordings-list" });
     const foot = el.createDiv({ cls: "finenotes-x-recordings-foot" });
     this.recordButton = foot.createEl("button", {
@@ -472,16 +463,14 @@ export class RecordingsPanel {
     });
     this.recordIcon = this.recordButton.createSpan({ cls: "finenotes-x-audio-button-icon" });
     this.recordLabel = this.recordButton.createSpan();
-    this.recordButton.addEventListener("click", () => this.actions.record());
+    this.recordButton.addEventListener("click", () => {
+      if (!this.disposed) this.actions.record();
+    });
     this.setRecording(false);
   }
 
   /** Redraw with the note's recordings as they are now (after an undo, say). */
-  render(entries: readonly RecordingEntry[], transcribe: TranscribeState): void {
-    // Transcribing on this device needs no key, so nothing here needs setting
-    // up any more; the line stays for a future requirement.
-    this.needsEl.empty();
-    this.needsEl.addClass("is-hidden");
+  render(entries: readonly RecordingEntry[]): void {
     this.list.empty();
     if (entries.length === 0) {
       this.list.createDiv({
@@ -489,7 +478,18 @@ export class RecordingsPanel {
         text: "No recordings in this note yet.",
       });
     }
-    for (const entry of entries) this.renderEntry(entry, transcribe.enabled);
+    for (const entry of entries) this.renderEntry(entry);
+  }
+
+  closeMenu(): void {
+    this.menu?.hide();
+    this.menu = null;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.closeMenu();
+    this.el.remove();
   }
 
   /** The foot button reads Record, or Stop while a recording runs. */
@@ -501,7 +501,7 @@ export class RecordingsPanel {
     this.recordButton.setAttribute("aria-label", active ? "Stop recording" : "Record audio");
   }
 
-  private renderEntry(entry: RecordingEntry, canTranscribe: boolean): void {
+  private renderEntry(entry: RecordingEntry): void {
     const { recording } = entry;
     const block = this.list.createDiv({ cls: "finenotes-x-recordings-entry" });
     // Remove sits beside the label, apart from Play and Transcribe.
@@ -535,14 +535,21 @@ export class RecordingsPanel {
       if (short) button.createSpan({ text: short });
       button.disabled = !enabled;
       button.addEventListener("click", () => {
-        if (!button.disabled) run();
+        if (!this.disposed && !button.disabled && this.list.contains(block)) run();
       });
     };
     act("play", "Play", "Play", () => this.actions.play(recording), entry.available);
     if (entry.deviceStatus !== undefined) {
       const status = block.createDiv({ cls: "finenotes-x-recordings-device" });
       status.createSpan({ cls: "finenotes-x-recordings-device-text", text: entry.deviceStatus });
-      act("square", "Stop transcribing", "Stop", () => this.actions.stopDevice(), true, status);
+      act(
+        "square",
+        "Stop transcribing",
+        "Stop",
+        () => this.actions.stopDevice(recording),
+        true,
+        status,
+      );
     } else {
       // On this device always works; with a key set up as well, ask which.
       const label = entry.hasTranscript ? "Transcribe again" : "Transcribe";
@@ -551,27 +558,10 @@ export class RecordingsPanel {
         label,
         "Transcribe",
         () => {
-          if (!canTranscribe) {
-            this.actions.transcribeOnDevice(recording);
-            return;
-          }
-          const menu = new Menu();
-          menu.addItem((item) =>
-            item
-              .setTitle("On this device")
-              .setIcon("audio-waveform")
-              .onClick(() => this.actions.transcribeOnDevice(recording)),
-          );
-          menu.addItem((item) =>
-            item
-              .setTitle("With your AI key")
-              .setIcon("cloud")
-              .onClick(() => this.actions.transcribe(recording)),
-          );
-          const button = block.querySelector<HTMLElement>(".finenotes-x-recordings-transcribe");
-          const rect = button?.getBoundingClientRect();
-          if (rect) menu.showAtPosition({ x: rect.left, y: rect.bottom });
-          else menu.showAtPosition({ x: 0, y: 0 });
+          this.actions.transcribe(recording, (select) => {
+            const button = block.querySelector<HTMLElement>(".finenotes-x-recordings-transcribe");
+            this.chooseDestination(button, select);
+          });
         },
         entry.available,
       );
@@ -583,6 +573,32 @@ export class RecordingsPanel {
       );
     }
     act("trash-2", "Remove from note", "", () => this.actions.remove(recording), true, head);
+  }
+
+  private chooseDestination(
+    button: HTMLElement | null,
+    select: Parameters<AudioSidebarTranscription["choose"]>[0],
+  ): void {
+    this.closeMenu();
+    const menu = new Menu();
+    this.menu = menu;
+    menu.onHide(() => {
+      if (this.menu === menu) this.menu = null;
+    });
+    menu.addItem((item) =>
+      item
+        .setTitle("On this device")
+        .setIcon("audio-waveform")
+        .onClick(() => select("device")),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("With your AI key")
+        .setIcon("cloud")
+        .onClick(() => select("cloud")),
+    );
+    const anchor = button?.getBoundingClientRect();
+    menu.showAtPosition({ x: anchor?.left ?? 0, y: anchor?.bottom ?? 0 });
   }
 }
 

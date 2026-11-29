@@ -226,6 +226,9 @@ it("chooses zero, one or many recordings and ignores a stale picker", async () =
   const cancel = vi.fn();
   recording.cancelTranscription({ current: true, cancel });
   expect(cancel).not.toHaveBeenCalled();
+  const start = vi.fn();
+  recording.transcribeFromSidebar({ current: true, cloudAvailable: false, choose: vi.fn(), start });
+  expect(start).not.toHaveBeenCalled();
   const open = vi.fn();
   recording.openTranscript({ current: true, available: true, open });
   expect(open).not.toHaveBeenCalled();

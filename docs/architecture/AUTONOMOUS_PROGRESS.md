@@ -1248,9 +1248,29 @@ tests passed (238 passed, four skipped). The full suite passed 6,294 tests
 with nine skipped and coverage of 93.74% statements, 87.81% branches, 93.94%
 functions and 95.57% lines. Typecheck, lint, review lint, formatting, diff checks
 and an isolated production build passed. The private SDK package rehearsal and
-66 focused notebook format, wire and golden compatibility tests passed. The approved local M11 foundation now
-has manifests, compatibility validation, local settings, templates, developer
-examples and diagnostics. SDK 1.0 stability and final acceptance remain open.
+66 focused notebook format, wire and golden compatibility tests passed.
+The approved local M11 foundation at `3f8f46f` has manifests, compatibility
+validation, local settings, templates, developer examples and diagnostics.
+SDK 1.0 stability and final acceptance remain open.
+
+The verified build was deployed only to Development and byte compared before
+reload. In the disposable import notebook, the registered shape diagnostics
+command saved a synthetic report under a unique name; the source notebook was
+unchanged. The desktop CLI did not provide a reliable clipboard interceptor,
+so bundled and shape clipboard output remain verified by automated tests only.
+
+### M8.4 Audio sidebar transcription
+
+The audio plugin now chooses the transcription destination through the
+view-scoped SDK. With no cloud transcription provider available, a tap starts
+the device path. With a provider configured, the existing menu offers both
+destinations. The host checks the originating file, document, recording,
+panel and binding before starting a choice, and prevents repeat use of a
+menu callback. Provider configuration and consent still belong to the host.
+Panel replacement and disposal release the menu and observer. Eight focused
+audio and SDK suites passed 52 tests, including stale menu and disabled plugin
+cases. Typecheck, changed-file lint, review lint, formatting and diff checks
+passed. No device recording, model run or cloud request was made.
 
 ## Pending acceptance
 
@@ -1270,11 +1290,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify bundled plugin diagnostics and shape report creation in Development
-with the latest verified build. In M8.4, move the Audio sidebar's destination
-choice through the view-scoped audio SDK. Gate delayed menu actions on the
-originating notebook, panel and current plugin binding. Keep media, consent and
-rendering host-owned. Then continue the import, export and SDK parity audits.
+Next: reproduce simultaneous cloud and device transcript creation at the same
+preferred path with a disposable vault fixture. Reserve each in-flight output
+path across views so independent transcripts cannot replace one another, and
+retry confirmed filename collisions. Then close out the M8.4 software gates
+and continue the import, export, drawing and SDK parity work.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

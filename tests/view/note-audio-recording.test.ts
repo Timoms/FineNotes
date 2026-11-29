@@ -354,9 +354,8 @@ it("refreshes an open sidebar when the audio plugin starts or stops", () => {
   const item = setup();
   const render = vi.fn();
   Object.assign(item.audio, {
-    panel: { render },
+    panel: { render, closeMenu: vi.fn() },
     entries: () => [],
-    transcribeState: () => ({ enabled: true, reason: "" }),
   });
   const binding = item.audio.registerRecording(() => true, recordingHandler());
   expect(render).toHaveBeenCalledOnce();

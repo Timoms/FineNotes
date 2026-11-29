@@ -10397,28 +10397,6 @@ button.finenotes-x-learn-stop.is-hidden {
   background: transparent;
 }
 
-/* Under the Audio tab's hint: what transcribing recordings needs, with a way
-   to the AI settings, while the AI set up cannot transcribe speech. */
-.finenotes-x-recordings-needs {
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-}
-
-.finenotes-x-recordings-needs.is-hidden {
-  display: none;
-}
-
-.finenotes-x-recordings button.finenotes-x-recordings-needs-link.clickable-icon {
-  display: inline;
-  width: auto;
-  height: auto;
-  padding: 0;
-  background: none;
-  color: var(--text-accent);
-  font-size: inherit;
-  text-decoration: underline;
-}
-
 /* File explorer: a notebook's icon, and icons on the folders inside its own folder (explorer-folder-notebooks.ts). */
 .finenotes-x-explorer-icon {
   display: flex;

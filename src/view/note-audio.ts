@@ -69,6 +69,7 @@ import type {
   AudioRecordingStop,
   AudioRecordingDiscard,
   AudioRecordingRemove,
+  AudioSidebarTranscription,
   AudioTranscriptionCancel,
   AudioTranscriptOpen,
   Disposable,
@@ -81,7 +82,6 @@ import {
   RecordingPill,
   RecordingSuggestModal,
   RecordingsPanel,
-  type TranscribeState,
 } from "./audio-ui";
 import type { InkSurface } from "./ink-surface";
 import type { Toolbar } from "./toolbar";
@@ -143,6 +143,7 @@ export class NoteAudio {
   };
   private panel: RecordingsPanel | null = null;
   private panelObserver: MutationObserver | null = null;
+  private sidebarTranscriptionRequest = 0;
   private transcribing = false;
   private deviceTranscriber: {
     current: () => boolean;
@@ -182,12 +183,13 @@ export class NoteAudio {
   registerRecording(current: () => boolean, handler: AudioRecordingHandler): Disposable {
     const binding = { current, handler };
     this.recordingBinding = binding;
-    if (this.panel) this.panel.render(this.entries(), this.transcribeState());
+    this.panel?.render(this.entries());
     return {
       dispose: () => {
         if (this.recordingBinding !== binding) return;
         this.recordingBinding = null;
-        if (this.panel) this.panel.render(this.entries(), this.transcribeState());
+        this.panel?.closeMenu();
+        this.panel?.render(this.entries());
         if (this.recorder) void this.stopRecording("closed");
       },
     };
@@ -579,6 +581,8 @@ export class NoteAudio {
    * that belonged to the old one.
    */
   documentReplaced(): void {
+    this.sidebarTranscriptionRequest++;
+    this.panel?.closeMenu();
     if (this.recorder) void this.stopRecording("file-changed");
     this.closePlayer();
     this.syncChrome();
@@ -590,7 +594,7 @@ export class NoteAudio {
     // Its recording was undone off the note, or removed: nothing to play.
     const playing = this.player?.recording;
     if (playing && !recordings.some((r) => sameRecording(r, playing))) this.closePlayer();
-    this.panel?.render(this.entries(), this.transcribeState());
+    this.panel?.render(this.entries());
   }
 
   /** The view is closing. A recording still running is saved but can no longer join the note. */
@@ -599,6 +603,7 @@ export class NoteAudio {
     this.unsubscribeSpeech();
     this.panelObserver?.disconnect();
     this.panelObserver = null;
+    this.panel?.dispose();
     this.panel = null;
     if (this.recorder) void this.stopRecording("closed");
     this.hidePill();
@@ -610,23 +615,24 @@ export class NoteAudio {
   /** Build the recordings list into `container` (the page sidebar's Audio tab). */
   attachPanel(container: HTMLElement): void {
     this.panelObserver?.disconnect();
-    this.panel = new RecordingsPanel(container, {
+    this.panel?.dispose();
+    const panel = new RecordingsPanel(container, {
       play: (recording) => this.play(recording),
-      transcribe: (recording) => void this.transcribe(recording),
-      transcribeOnDevice: (recording) => void this.transcribeOnDevice(recording),
-      stopDevice: () => this.cancelDeviceTranscription(),
+      transcribe: (recording, choose) => this.transcribeFromSidebar(recording, choose),
+      stopDevice: (recording) => {
+        if (this.host.plugin.speech.running?.path === recording.path)
+          this.cancelDeviceTranscription();
+      },
       openTranscript: (recording) => this.openTranscript(recording),
       remove: (recording) => this.remove(recording),
       record: () => this.toggleRecording(),
-      openAiSettings: () => this.host.plugin.openSettingsTab(),
     });
-    this.panel.setRecording(this.recorder !== null);
-    this.panel.render(this.entries(), this.transcribeState());
-    // A key or vendor set in the settings meanwhile shows (or hides) Transcribe
-    // the next time the sidebar or its Audio tab comes into view.
+    this.panel = panel;
+    panel.setRecording(this.recorder !== null);
+    panel.render(this.entries());
+    // Refresh file availability when the sidebar or its Audio tab comes into view.
     const refresh = (): void => {
-      if (!container.hasClass("is-hidden"))
-        this.panel?.render(this.entries(), this.transcribeState());
+      if (this.panel === panel && !container.hasClass("is-hidden")) panel.render(this.entries());
     };
     const watch = new MutationObserver(refresh);
     this.panelObserver = watch;
@@ -636,9 +642,51 @@ export class NoteAudio {
     }
   }
 
-  /** Whether the AI set up can transcribe speech, and if not, what it needs. */
-  private transcribeState(): TranscribeState {
-    return audioAvailability(this.host.plugin.aiSetup());
+  private transcribeFromSidebar(
+    recording: Recording,
+    choose: AudioSidebarTranscription["choose"],
+  ): void {
+    const binding = this.recordingBinding;
+    const panel = this.panel;
+    const document = this.doc();
+    const file = this.host.file();
+    if (!panel || !binding?.current() || !document?.recordings?.includes(recording) || !file)
+      return;
+    const request = ++this.sidebarTranscriptionRequest;
+    let selected = false;
+    let offered = false;
+    const current = (): boolean =>
+      !selected &&
+      this.alive &&
+      request === this.sidebarTranscriptionRequest &&
+      this.panel === panel &&
+      this.recordingBinding === binding &&
+      binding.current() &&
+      this.doc() === document &&
+      this.host.file() === file &&
+      document.recordings?.includes(recording) === true;
+    const cloudAvailable = audioAvailability(this.host.plugin.aiSetup()).enabled;
+    binding.handler.transcribeFromSidebar({
+      get current() {
+        return current();
+      },
+      cloudAvailable,
+      choose: (select) => {
+        if (!current() || offered || !cloudAvailable) return;
+        offered = true;
+        choose(select);
+      },
+      start: (destination) => {
+        if (!current()) return;
+        if (destination === "device") {
+          selected = true;
+          void this.transcribeOnDevice(recording);
+        } else if (destination === "cloud" && offered) {
+          selected = true;
+          void this.transcribe(recording);
+        }
+      },
+    });
   }
 
   private entries(): RecordingEntry[] {

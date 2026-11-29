@@ -51,8 +51,19 @@ export interface AudioRecordingHandler {
   discard(job: AudioRecordingDiscard): Promise<void>;
   remove(job: AudioRecordingRemove): void;
   cancelTranscription(job: AudioTranscriptionCancel): void;
+  transcribeFromSidebar(job: AudioSidebarTranscription): void;
   openTranscript(job: AudioTranscriptOpen): void;
   order(items: readonly AudioRecordingListItem[]): readonly number[];
+}
+
+export type AudioTranscriptionDestination = "device" | "cloud";
+
+/** Choose what to do with a recording selected in the notebook's Audio sidebar. */
+export interface AudioSidebarTranscription {
+  readonly current: boolean;
+  readonly cloudAvailable: boolean;
+  choose(select: (destination: AudioTranscriptionDestination) => void): void;
+  start(destination: AudioTranscriptionDestination): void;
 }
 
 /** Metadata needed to order the current notebook's recordings. */
