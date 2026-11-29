@@ -90,7 +90,9 @@ function setup(run: (job: PdfExportJob) => Promise<void> = pdfExportHandler.run)
   });
   const app = {
     vault: {
+      getRoot: () => ({ children: [...files.values()] }),
       getFolderByPath: () => null,
+      getAbstractFileByPath: (path: string) => files.get(path) ?? null,
       getFileByPath: (path: string) => files.get(path) ?? null,
       createFolder: vi.fn(async () => undefined),
       createBinary,
@@ -121,6 +123,7 @@ function setup(run: (job: PdfExportJob) => Promise<void> = pdfExportHandler.run)
     readBinary,
     trashFile,
     stored,
+    files,
   };
 }
 
@@ -235,6 +238,71 @@ describe("ordinary-page PDF export", () => {
     expect(Array.from(new Uint8Array(saved.bytes))).toEqual([37, 80, 68, 70]);
     expect(createBinary).toHaveBeenCalledOnce();
     expect(rename).not.toHaveBeenCalled();
+  });
+
+  it.each(["streamed", "composed"] as const)(
+    "keeps separate output when two %s exports write concurrently",
+    async (kind) => {
+      const { host, view, createBinary, stored } = setup();
+      if (kind === "composed")
+        view.document.pages[0].backdrop = { kind: "pdf", path: "Slides.pdf", page: 0 };
+      const create = createBinary.getMockImplementation()!;
+      let releaseFirst!: () => void;
+      const pending = new Promise<void>((resolve) => (releaseFirst = resolve));
+      createBinary.mockImplementationOnce(async (path, bytes) => {
+        await pending;
+        return create(path, bytes);
+      });
+      const first = host.export([0], vi.fn(), () => false);
+      await vi.waitFor(() => expect(createBinary).toHaveBeenCalledOnce());
+      const second = await host.export([0], vi.fn(), () => false);
+      releaseFirst();
+      const result = await first;
+
+      expect(createBinary.mock.calls[0][0]).not.toBe(createBinary.mock.calls[1][0]);
+      expect(result.path).not.toBe(second.path);
+      const expected = kind === "streamed" ? [1, 2, 3] : [37, 80, 68, 70];
+      expect(stored.get(result.path)).toEqual(expected);
+      expect(stored.get(second.path)).toEqual(expected);
+    },
+  );
+
+  it("keeps an occupied destination byte-for-byte and retries publishing a complete PDF", async () => {
+    const { host, rename, files, stored } = setup();
+    rename.mockImplementationOnce(async (_file, path) => {
+      files.set(path, new TFile(path));
+      stored.set(path, [99]);
+      throw new Error("Destination file already exists!");
+    });
+    const saved = await host.export([0], vi.fn(), () => false);
+    const existing = rename.mock.calls[0][1];
+
+    expect(saved.path).not.toBe(existing);
+    expect(stored.get(existing)).toEqual([99]);
+    expect(stored.get(saved.path)).toEqual([1, 2, 3]);
+  });
+
+  it("leaves a replacement at the partial path untouched", async () => {
+    const { host, files, stored, trashFile } = setup();
+    state.afterFirstChunk = () => {
+      const path = [...stored.keys()][0];
+      files.set(path, new TFile(path));
+      stored.set(path, [99]);
+    };
+    await expect(host.export([0], vi.fn(), () => false)).rejects.toThrow("partial PDF");
+
+    expect([...stored.values()]).toEqual([[99]]);
+    expect(trashFile).not.toHaveBeenCalled();
+  });
+
+  it("preserves a completed PDF when sharing bytes cannot be read", async () => {
+    const { host, readBinary, trashFile, stored } = setup();
+    readBinary.mockRejectedValueOnce(new Error("Read failed"));
+    await expect(host.export([0], vi.fn(), () => false)).rejects.toThrow("Read failed");
+
+    expect([...stored.keys()]).toEqual(["Lecture.pdf"]);
+    expect(stored.get("Lecture.pdf")).toEqual([1, 2, 3]);
+    expect(trashFile).not.toHaveBeenCalled();
   });
 
   it("does not start an export after the view changes notebooks", async () => {

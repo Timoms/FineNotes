@@ -1305,8 +1305,31 @@ and conversion. Focused importer, modal and SDK suites passed 279 tests. The
 full suite passed 6,307 tests with nine skipped and coverage of 93.76%
 statements, 87.81% branches, 93.96% functions and 95.59% lines. Sixty-six
 focused notebook compatibility tests passed, as did typecheck, lint, review
-lint, formatting, diff checks and an isolated production build. Real archive
-dispatch beyond the prior disposable Xournal check remains unverified.
+lint, formatting, diff checks and an isolated production build. The committed
+batch is `c5406c2`. A synthetic backup containing a Goodnotes notebook created
+`Archive Export aDHBy2vE/Nested/Nested.notebook.md` through the installed
+Development import dialog.
+
+### M8.6 PDF output conflicts and cleanup
+
+Focused disposable fixtures reproduced same-path writes in both the streamed
+and composed paths. The host now reserves each staging and final name across
+FineNotes saves in the same vault and retries known destination conflicts. It
+also checks the staged file identity before append, publish and cleanup. A
+sharing read failure keeps the already saved PDF and reports its path. The SDK
+export selection and rendering flow remain unchanged. The reservation does not
+make Obsidian's create or rename APIs atomic against independent filesystem
+writers. Ten focused PDF and audio storage suites passed 115 tests. The full
+suite passed 6,312 tests with nine skipped and coverage of 93.76% statements,
+87.81% branches, 93.96% functions and 95.59% lines. Sixty-six focused notebook
+compatibility tests, typecheck, lint, review lint, formatting, diff checks and
+an isolated production build passed. The verified build was deployed and byte
+compared only in Development.
+
+The Node v26.13.0 scale run measured erase at 0.8 and 2.4 ms (50 and 200 pages),
+within the 0.8–0.9 and 2.3–2.5 ms baseline ranges. The 100-page PDF-backed
+export took 11,010 ms and produced 3.5 MB with 2.8 MB peak heap, within the
+recorded 10,833–11,070 ms baseline. This is a headless result.
 
 ## Pending acceptance
 
@@ -1326,11 +1349,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: reproduce collisions between two PDF exports to the same target in
-`tests/view/ink-view-pdf-export.test.ts`. Reserve streamed staging and final
-paths and composed output paths in the host. Verify that cleanup only removes
-the partial file created by that export. Then exercise a disposable archive
-and PDF export in Development, and continue drawing and SDK parity work.
+Next: route the pen companion's ruler toggle through the view-scoped ruler
+plugin in `InkView.runCompanionAction`. The existing direct toggle bypasses
+the ruler plugin's visibility ownership, so a ruler opened that way can stay
+visible after disable. Verify disposal, stale bindings and unchanged notebook
+bytes. Then finish drawing and SDK parity work and the Development PDF check.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

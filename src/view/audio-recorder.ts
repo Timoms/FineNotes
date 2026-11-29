@@ -36,7 +36,7 @@ import {
   recordingBaseName,
 } from "../audio/recording";
 import { availablePath, isHiddenPath, parentFolder } from "../canvas/image-raster";
-import { createAudioOutput } from "./audio-output";
+import { withNewVaultOutput } from "./vault-output";
 
 /**
  * Longest to wait for the recorder's last chunk after `stop()`. The chunk
@@ -248,7 +248,7 @@ export class AudioRecorder {
   /** Create the file with its first bytes, in a visible folder. */
   private async create(bytes: ArrayBuffer): Promise<TFile> {
     if (!this.path) throw new Error("no place was found for the recording");
-    return createAudioOutput(this.app.vault, this.path, this.format.extension, (path) =>
+    return withNewVaultOutput(this.app.vault, this.path, this.format.extension, (path) =>
       this.app.vault.createBinary(path, bytes),
     );
   }

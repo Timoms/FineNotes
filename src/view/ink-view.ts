@@ -348,6 +348,7 @@ import {
   paintPagePreview,
   writePagesToPdf,
 } from "./pdf-export";
+import { withNewVaultOutput } from "./vault-output";
 import { exportBaseName } from "../export/page-range";
 import { normalizeFolder, stripInkSuffix, uniqueFileName } from "../model/new-notebook";
 import { TEMPLATE_EXTENSION, buildTemplatePackage } from "../import/template-package";
@@ -5456,6 +5457,10 @@ export class InkView extends TextFileView {
         const selected = pages.map((i) => doc.pages[i]);
         if (selected.some((page) => !page)) throw new Error("The export pages are unavailable.");
         const hasPdfBackdrop = selected.some((page) => page.backdrop.kind === "pdf");
+        const vault = this.app.vault;
+        const base = exportBaseName(note.basename, pages, total);
+        const destination = (name: string): string =>
+          normalizePath(folder ? `${folder}/${name}` : name);
         let started = false;
         let saved: ExportedPdf | null = null;
         const begin = (pdf: boolean): void => {
@@ -5464,20 +5469,12 @@ export class InkView extends TextFileView {
           started = true;
         };
         const stream = async (): Promise<ExportedPdf> => {
-          if (exports !== undefined && !this.app.vault.getFolderByPath(exports)) {
-            try {
-              await this.app.vault.createFolder(exports);
-            } catch {
-              // Created meanwhile.
-            }
-          }
-          const partialName = uniqueFileName(
-            `${exportBaseName(note.basename, pages, total)} export`,
-            ".partial",
-            taken(),
-          );
-          const partialPath = normalizePath(folder ? `${folder}/${partialName}` : partialName);
-          let file: TFile | null = null;
+          const staging: { file: TFile | null; path: string | null } = { file: null, path: null };
+          const ownsPartial = (partial: TFile): boolean =>
+            staging.path === partial.path && vault.getFileByPath(partial.path) === partial;
+          const requirePartial = (partial: TFile): void => {
+            if (!ownsPartial(partial)) throw new Error("The partial PDF was moved or replaced.");
+          };
           try {
             await writePagesToPdf(
               selected,
@@ -5491,27 +5488,53 @@ export class InkView extends TextFileView {
                   chunk.buffer instanceof ArrayBuffer
                     ? chunk.buffer
                     : chunk.slice().buffer;
-                if (file) await this.app.vault.appendBinary(file, buffer);
-                else file = await this.app.vault.createBinary(partialPath, buffer);
+                if (staging.file) {
+                  requirePartial(staging.file);
+                  await vault.appendBinary(staging.file, buffer);
+                } else {
+                  staging.file = await withNewVaultOutput(
+                    vault,
+                    destination(`${base} export.partial`),
+                    "partial",
+                    (path) => {
+                      requireActive();
+                      staging.path = path;
+                      return vault.createBinary(path, buffer);
+                    },
+                  );
+                }
               },
             );
             requireActive();
-            if (!file) throw new Error("The PDF file could not be created");
-            // Named only after rendering: another export may have taken the
-            // predicted name while this one was running.
-            const name = uniqueFileName(
-              exportBaseName(note.basename, pages, total),
-              ".pdf",
-              taken(),
+            const completed = staging.file;
+            if (!completed) throw new Error("The PDF file could not be created");
+            const path = await withNewVaultOutput(
+              vault,
+              destination(`${base}.pdf`),
+              "pdf",
+              async (target) => {
+                requireActive();
+                requirePartial(completed);
+                await vault.rename(completed, target);
+                return target;
+              },
             );
-            const path = normalizePath(folder ? `${folder}/${name}` : name);
-            await this.app.vault.rename(file, path);
-            const buffer = await this.app.vault.readBinary(file);
-            return { path, name, bytes: buffer };
+            staging.path = null;
+            if (completed.path !== path || vault.getFileByPath(path) !== completed)
+              throw new Error("The exported PDF was moved or replaced.");
+            try {
+              const buffer = await vault.readBinary(completed);
+              return { path, name: path.slice(path.lastIndexOf("/") + 1), bytes: buffer };
+            } catch (error) {
+              throw new Error(
+                `The PDF was saved to ${path}. Sharing could not be prepared (${errorMessage(error)}).`,
+              );
+            }
           } catch (error) {
-            if (file) {
+            const partial = staging.file;
+            if (partial && ownsPartial(partial)) {
               try {
-                await this.app.fileManager.trashFile(file);
+                await this.app.fileManager.trashFile(partial);
               } catch (cleanupError) {
                 throw new Error(
                   `${errorMessage(error)} Cleanup also failed (${errorMessage(cleanupError)}).`,
@@ -5528,24 +5551,20 @@ export class InkView extends TextFileView {
             cancelled: stopped,
           });
           requireActive();
-          // Named at save time, not when the dialog opened: another export may
-          // have taken the name since.
-          const name = uniqueFileName(exportBaseName(note.basename, pages, total), ".pdf", taken());
-          const path = normalizePath(folder ? `${folder}/${name}` : name);
-          if (exports !== undefined && !this.app.vault.getFolderByPath(exports)) {
-            try {
-              await this.app.vault.createFolder(exports);
-            } catch {
-              // Created meanwhile.
-            }
-          }
-          requireActive();
           const buffer = bytes.buffer.slice(
             bytes.byteOffset,
             bytes.byteOffset + bytes.byteLength,
           ) as ArrayBuffer;
-          await this.app.vault.createBinary(path, buffer);
-          return { path, name, bytes: buffer };
+          const file = await withNewVaultOutput(
+            vault,
+            destination(`${base}.pdf`),
+            "pdf",
+            (path) => {
+              requireActive();
+              return vault.createBinary(path, buffer);
+            },
+          );
+          return { path: file.path, name: file.name, bytes: buffer };
         };
         try {
           await binding.handler.run({

@@ -74,7 +74,7 @@ import type {
   Resources,
 } from "../sdk";
 import { AudioRecorder, type RecorderInterruption, type RecorderResult } from "./audio-recorder";
-import { createAudioOutput } from "./audio-output";
+import { withNewVaultOutput } from "./vault-output";
 import {
   AudioPlayerBar,
   type RecordingEntry,
@@ -1411,7 +1411,7 @@ export class NoteAudio {
   ): Promise<string> {
     const { app } = this.host;
     const preferred = normalizePath(transcriptPathFor(audio.path, transcriptFolder));
-    const created = await createAudioOutput(app.vault, preferred, "md", (path) => {
+    const created = await withNewVaultOutput(app.vault, preferred, "md", (path) => {
       const notebookLink = note
         ? app.fileManager.generateMarkdownLink(note, path, undefined, stripInkSuffix(note.basename))
         : "its notebook";
