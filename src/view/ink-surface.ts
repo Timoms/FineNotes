@@ -9166,49 +9166,34 @@ export class InkSurface {
    * into ›, which holds what the selection can become; and Delete.
    */
   private groupActions(sel: GroupSelection): SelectionAction[] {
-    const actions: SelectionAction[] = [
-      {
-        id: "lock-ink",
-        icon:
-          sel.strokes.length > 0 && sel.strokes.every((stroke) => stroke.locked)
-            ? "lock-open"
-            : "lock",
-        label:
-          sel.strokes.length > 0 && sel.strokes.every((stroke) => stroke.locked)
-            ? "Unlock ink"
-            : "Lock ink",
-        group: "edit",
-        enabled: sel.strokes.length > 0,
-        run: () => this.toggleSelectionLock(),
-      },
-      {
-        id: "cut",
-        icon: "scissors",
-        label: "Cut",
-        group: "edit",
-        bar: true,
-        menu: "tile",
-        run: () => this.cutSelection(),
-      },
-      {
-        id: "copy",
-        icon: "copy",
-        label: "Copy",
-        group: "edit",
-        menu: "tile",
-        run: () => this.copySelection(),
-      },
-      {
-        id: "duplicate",
-        icon: "copy-plus",
-        label: "Duplicate",
-        group: "edit",
-        bar: true,
-        menu: "tile",
-        run: () => this.duplicateSelection(),
-      },
-      { ...this.pasteAction(sel.pageId), menu: "tile" },
-    ];
+    const document = this.doc;
+    const page = document.pages.find((candidate) => candidate.id === sel.pageId);
+    const hasInk = sel.strokes.length > 0;
+    const edits = page
+      ? this.callbacks.editingActions?.(
+          {
+            kind: "selection",
+            hasInk,
+            inkLocked: hasInk && sel.strokes.every((stroke) => stroke.locked),
+            canPaste: clipboard.canPaste(this.imagesShown),
+            showShrink: hasInk || sel.textBoxes.length > 0,
+            canShrink:
+              sel.strokes.length + sel.textBoxes.length > 1 ||
+              sel.textBoxes.some((box) => lineHeightOf(box) > 1.1),
+          },
+          {
+            lock: () => this.toggleSelectionLock(),
+            cut: () => this.cutSelection(),
+            copy: () => this.copySelection(),
+            duplicate: () => this.duplicateSelection(),
+            paste: () => this.paste({ pageId: sel.pageId, page }),
+            "shrink-selection": () => this.shrinkSelectedInk(),
+            delete: () => this.deleteSelection(),
+          },
+          () => this.doc === document && document.pages.includes(page) && this.sameSelection(sel),
+        )
+      : null;
+    const actions = edits?.filter((action) => action.menuGroup !== "delete") ?? [];
     // One graph on its own: look around in it, or change what it plots.
     const graphs = sel.graphs ?? [];
     if (graphs.length === 1 && selectedCount(sel) === 1) {
@@ -9251,19 +9236,6 @@ export class InkSurface {
           },
         });
       actions.unshift(...(contributed ?? fallback));
-    }
-    if (sel.strokes.length > 0 || sel.textBoxes.length > 0) {
-      actions.push({
-        id: "shrink-selection",
-        icon: "rows-3",
-        label: "Shrink selection",
-        group: "edit",
-        bar: true,
-        enabled:
-          sel.strokes.length + sel.textBoxes.length > 1 ||
-          sel.textBoxes.some((box) => lineHeightOf(box) > 1.1),
-        run: () => this.shrinkSelectedInk(),
-      });
     }
     if (sel.strokes.length > 0) {
       const first = sel.strokes[0].color;
@@ -9402,16 +9374,7 @@ export class InkSurface {
     actions.push(...this.taskActions(sel, index));
     // Flip after "Turn into": what a selection becomes reads before how it is turned.
     actions.push(...flipActions((axis) => this.flipSelection(axis), "flip"));
-    actions.push({
-      id: "delete",
-      icon: "trash-2",
-      label: "Delete",
-      group: "edit",
-      menuGroup: "delete",
-      bar: true,
-      destructive: true,
-      run: () => this.deleteSelection(),
-    });
+    if (edits) actions.push(...edits.filter((action) => action.menuGroup === "delete"));
     return actions;
   }
 
@@ -9493,22 +9456,6 @@ export class InkSurface {
         () => this.sameSelection(sel) && this.doc.pages.includes(page),
       ) ?? []
     );
-  }
-
-  /** Paste, greyed while the clipboard holds nothing this surface can show. */
-  private pasteAction(pageId: string, at?: Pt, page?: Page): SelectionAction {
-    const document = this.doc;
-    const destination = page ?? document.pages.find((candidate) => candidate.id === pageId);
-    return {
-      id: "paste",
-      icon: "clipboard-paste",
-      label: "Paste",
-      group: "edit",
-      enabled: clipboard.canPaste(this.imagesShown),
-      run: () => {
-        if (this.doc === document && destination) this.paste({ pageId, at, page: destination });
-      },
-    };
   }
 
   /** Crop mode's bar: Cancel · Reset | Done, in words. */

@@ -1,4 +1,6 @@
 import type {
+  EditingAction,
+  EditingState,
   PluginDefinition,
   SelectionFinishJob,
   SelectionCollectJob,
@@ -17,6 +19,76 @@ import type {
 import { pastePlacement } from "../../sdk";
 
 const MODES: readonly SelectionMode[] = ["rect", "freehand", "lines", "single"];
+
+export function selectionActions(state: EditingState): readonly EditingAction[] {
+  if (state.kind !== "selection") return [];
+  const edit: EditingAction[] = [
+    {
+      id: "lock-ink",
+      operation: "lock",
+      icon: state.inkLocked ? "lock-open" : "lock",
+      label: state.inkLocked ? "Unlock ink" : "Lock ink",
+      group: "edit",
+      enabled: state.hasInk,
+    },
+    {
+      id: "cut",
+      operation: "cut",
+      icon: "scissors",
+      label: "Cut",
+      group: "edit",
+      bar: true,
+      menu: "tile",
+    },
+    {
+      id: "copy",
+      operation: "copy",
+      icon: "copy",
+      label: "Copy",
+      group: "edit",
+      menu: "tile",
+    },
+    {
+      id: "duplicate",
+      operation: "duplicate",
+      icon: "copy-plus",
+      label: "Duplicate",
+      group: "edit",
+      bar: true,
+      menu: "tile",
+    },
+    {
+      id: "paste",
+      operation: "paste",
+      icon: "clipboard-paste",
+      label: "Paste",
+      group: "edit",
+      enabled: state.canPaste,
+      menu: "tile",
+    },
+  ];
+  if (state.showShrink)
+    edit.push({
+      id: "shrink-selection",
+      operation: "shrink-selection",
+      icon: "rows-3",
+      label: "Shrink selection",
+      group: "edit",
+      bar: true,
+      enabled: state.canShrink,
+    });
+  edit.push({
+    id: "delete",
+    operation: "delete",
+    icon: "trash-2",
+    label: "Delete",
+    group: "edit",
+    menuGroup: "delete",
+    bar: true,
+    destructive: true,
+  });
+  return edit;
+}
 
 export function selectionGesture(job: SelectionGestureJob): void {
   if (!job.current) return;
@@ -121,13 +193,19 @@ export function selectionPlugin(): PluginDefinition {
       id: "selection",
       name: "Selection",
       version: "1.0.0",
-      api: "^0.2.0",
+      api: "^0.2.1",
       capabilities: ["nativeTools", "selection", "ui"],
     },
     create: () => ({
       activate: (context) => {
         const selection = context.service("selection");
         const tools = context.service("nativeTools");
+        const ui = context.service("ui");
+        ui.editingActions({
+          id: "selection/actions",
+          kind: "selection",
+          actions: selectionActions,
+        });
         context.onView((view) => {
           tools.own(view, "select");
           selection.registerGesture(view, {
@@ -144,7 +222,7 @@ export function selectionPlugin(): PluginDefinition {
             paste: pasteSelection,
           });
         });
-        context.service("ui").toolbar({
+        ui.toolbar({
           id: "selection/button",
           legacyToolbarId: "select",
           label: "Select (V)",

@@ -47,6 +47,7 @@ import {
   copySelection,
   pasteSelection,
   moveSelection,
+  selectionActions,
   selectionGesture,
   startSelection,
   tapSelection,
@@ -103,11 +104,12 @@ const actionResources: Resources = {
   add: (resource) => resource,
 };
 
-function annotationMenu(
+function contentMenu(
   state: EditingState,
   operations: Partial<Record<EditingOperation, (resources: Resources) => void>>,
 ): SelectionAction[] {
-  return annotationActions(state).map((action) => ({
+  const actions = state.kind === "selection" ? selectionActions(state) : annotationActions(state);
+  return actions.map((action) => ({
     ...action,
     run: () => operations[action.operation]?.(actionResources),
   }));
@@ -2386,7 +2388,6 @@ describe("Add to contents on a selection", () => {
       toolState: {},
       callbacks: { onAddSection: (...args: unknown[]) => added.push(args) },
       groupBounds: () => ({ minX: 100, minY: 105, maxX: 300, maxY: 125 }),
-      pasteAction: () => ({ id: "paste", icon: "", label: "Paste", group: "edit" }),
       clearSelection: () => cleared++,
     });
     const sel = { pageId: "p1", strokes: p.strokes, images: [], textBoxes: [] };
@@ -2405,13 +2406,12 @@ describe("Add to contents on a selection", () => {
       palette: [],
       toolState: {},
       callbacks: {
-        editingActions: annotationMenu,
+        editingActions: contentMenu,
         onAddSection: () => undefined,
         onLinkStrokes: () => undefined,
         onAddComment: (...args: unknown[]) => comments.push(args),
       },
       groupBounds: () => ({ minX: 100, minY: 105, maxX: 300, maxY: 125 }),
-      pasteAction: () => ({ id: "paste", icon: "", label: "Paste", group: "edit" }),
       shapeStyleActions: () => [],
       clearSelection: () => undefined,
     });
@@ -2443,7 +2443,6 @@ describe("Add to contents on a selection", () => {
       toolState: {},
       callbacks: {},
       groupBounds: () => ({ minX: 100, minY: 105, maxX: 300, maxY: 125 }),
-      pasteAction: () => ({ id: "paste", icon: "", label: "Paste", group: "edit" }),
     });
     const sel = { pageId: "p1", strokes: p.strokes, images: [], textBoxes: [] };
     const actions = run<Array<{ id: string }>>(surface, "groupActions", sel);
@@ -2467,7 +2466,7 @@ describe("handwritten links", () => {
       linkSuggestions: new Map(),
       wordFlags: new Map(),
       callbacks: {
-        editingActions: annotationMenu,
+        editingActions: contentMenu,
         onLinkStrokes: (...args: unknown[]) => asked.push(args),
         onOpenLink: (target: string) => opened.push(target),
         onSuggestedLink: (...args: unknown[]) => offered.push(args),

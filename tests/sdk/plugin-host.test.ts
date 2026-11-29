@@ -102,7 +102,7 @@ describe("diagnostics", () => {
     ]);
     await host.start();
     const snapshot = host.diagnostics();
-    expect(snapshot.sdkVersion).toBe("0.2.0");
+    expect(snapshot.sdkVersion).toBe("0.2.1");
     expect(snapshot.liveResourceCount).toBeGreaterThan(0);
     expect(snapshot.plugins).toMatchObject([
       {

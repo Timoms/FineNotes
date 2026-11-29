@@ -1488,7 +1488,7 @@ confirmation. Competing starts receive the existing busy notice. Release and
 shutdown invalidate pending checks. Worker cancellation invalidates delayed
 model and runtime reads, and the job checks cancellation before starting
 recognition or writing a result. The worker uses the model store chosen by
-that job, including when settings change while diagnostics or decoding run.
+that job, including when settings change while decoding runs.
 The distinction between preflight and a running job is preserved, so an
 active transcription may still finish after its notebook view closes.
 
@@ -1498,6 +1498,7 @@ and nine skipped (93.76% statements, 87.84% branches, 93.96% functions and
 tests. Typecheck, lint, review lint, formatting, diff checks and an isolated
 production build passed. The Development vault had no cached speech model,
 so this batch used local fixtures for transcription and cancellation.
+The batch is committed as `ea49e45`.
 
 ### M9 Development pointer and keyboard acceptance
 
@@ -1507,6 +1508,37 @@ freehand lasso, and eraser passed using the actual input handlers and tool
 shortcuts. A cancelled ordinary lift preserved valid ink, as on WebKit, and
 keyboard undo and redo restored and replayed the stroke. The full drawing
 journeys were undone and saved, preserving the original notebook bytes.
+
+### M9 Group selection actions and SDK 0.2.1
+
+The selection plugin now supplies the lasso's Lock ink, Cut, Copy, Duplicate,
+Paste, Shrink selection and Delete controls through the public editing-action
+contribution. The host keeps target identity, clipboard access, protection,
+history and menu layout, including contributions from other features. A
+retained action is rejected after the selection or document changes or after
+the plugin is disabled. SDK 0.2.1 adds the selection editing state and shrink
+operation while retaining compatibility with the general 0.2.0 range.
+
+The final byte-verified Development build showed all seven actions. Clicking Duplicate created a second
+stroke, followed by working undo and redo. Disabling the plugin released the
+tool and blocked the retained Delete action. The plugin state, tool settings
+and notebook bytes were restored.
+
+The six-tool benchmark used 20 synthetic pointer samples per gesture and the
+median of 12 timed gestures per tool. The prior build measured 2.9 ms pen,
+3.4 ms highlighter, 3.4 ms shape, 3.5 ms selection, 3.5 ms eraser and 0.5 ms
+ruler. The candidate measured 4.4, 3.6, 4.4, 4.9, 4.6 and 0.5 ms. A separate
+prior-build run measured 4.0, 3.9, 5.0, 5.2 and 5.3 ms for the first five tools.
+These short timings varied across all tools. This measures synchronous
+desktop event work and provides no evidence about physical stylus latency
+or frame delivery. The durable scale baseline comparison is recorded above.
+
+Focused view and SDK coverage passed 426 tests, and the final placement
+check passed 278 tests. Full coverage passed 6,337 tests with nine skipped
+(93.76% statements, 87.84% branches, 93.96% functions and 95.60% lines).
+Notebook compatibility and SDK boundary checks passed 146 tests. Typecheck,
+lint, review lint, formatting, diff checks, an isolated production build and
+the standalone SDK declaration and JavaScript rehearsal passed.
 
 ## Pending acceptance
 
@@ -1531,9 +1563,8 @@ The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
 Verify its canonical plugin destination before each deployment and confirm
 the active view belongs to the disposable fixture before any UI action.
 
-Next: move the group selection's common editing actions from
-`InkSurface.groupActions` to the bundled selection plugin through the existing
-public editing-action contract. Preserve lock, cut, copy, duplicate, paste,
-shrink and delete presentation and host operations, including order alongside
-other contributions. Test disabled and retained actions against the originating
-selection and document. Continue the M9 and M10 parity audit and quality gates.
+Next: revisit the native handwriting correction dialog in the foregrounded
+Development window with an isolated correction store.
+Audit remaining graph and comment action fallbacks for real read-only
+consumers and duplicate edit orchestration. Preserve other persisted content
+access, then record the release acceptance matrix and remaining manual gates.

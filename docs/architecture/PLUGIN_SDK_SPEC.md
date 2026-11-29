@@ -414,7 +414,7 @@ last-page tile without duplicating that entry in its action list.
 The current declarations and runtime helpers are exported by
 [`src/sdk/index.ts`](../../src/sdk/index.ts). The interface sketches below
 record the original SDK design. Use the entry point for current signatures
-and `npm run sdk:rehearse` to verify the private SDK `0.2.0` package with
+and `npm run sdk:rehearse` to verify the private SDK package with
 independent TypeScript and JavaScript consumers.
 
 Bundled features live in `src/plugins/<feature>/`. Built-ins and examples
@@ -426,7 +426,11 @@ are supplied by FineNotes.
 SDK `0.2.0` requires the Audio sidebar transcription handler and the Ruler
 companion toggle handler. The notebook import archive selector now inspects
 format matches synchronously before inflation, and `null` leaves the host to
-check for a backup. Bundled manifests and examples declare `^0.2.0`.
+check for a backup. SDK `0.2.1` adds the `selection` editing state and the
+`shrink-selection` operation. Selection contributions describe common lasso
+actions using detached state. The host resolves the original selection and
+document before applying any operation. The bundled selection plugin declares
+`^0.2.1`; other bundled manifests and examples accept `^0.2.0`.
 
 SDK version, FineNotes app version, plugin version, settings schema and ink
 schema are independent. At draft stage require a matching tested SDK range;

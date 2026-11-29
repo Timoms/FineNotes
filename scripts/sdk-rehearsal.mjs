@@ -58,7 +58,7 @@ await writeFile(
   join(workspace, "consumer.ts"),
   `
 import { SDK_VERSION, type AudioRecordingHandler, type PluginDefinition,
-  type RulerPointerHandler, type SelectArchiveNotebookFormat } from "${name}";
+  type EditingState, type RulerPointerHandler, type SelectArchiveNotebookFormat } from "${name}";
 const plugin: PluginDefinition = {
   manifest: { id: "example", name: "Example", version: "0.1.0", api: SDK_VERSION, capabilities: [] },
   create: () => ({ activate() {} }),
@@ -68,10 +68,13 @@ const sidebar: AudioRecordingHandler["transcribeFromSidebar"] = (job) => {
 };
 const toggle: RulerPointerHandler["toggle"] = () => {};
 const archive: SelectArchiveNotebookFormat = (matches) => matches("notability") ? "notability" : null;
+const selection: EditingState = { kind: "selection", hasInk: true, inkLocked: false,
+  canPaste: false, showShrink: true, canShrink: true };
 void plugin;
 void sidebar;
 void toggle;
 void archive;
+void selection;
 `,
 );
 execFileSync(

@@ -10,6 +10,14 @@ export type EditingState =
       canBack: boolean;
       canPaste: boolean;
     }
+  | {
+      kind: "selection";
+      hasInk: boolean;
+      inkLocked: boolean;
+      canPaste: boolean;
+      showShrink: boolean;
+      canShrink: boolean;
+    }
   | { kind: "graph"; canEdit: boolean }
   | { kind: "table" }
   | { kind: "comment"; location: "selection" | "page" | "marker"; enabled: boolean }
@@ -26,6 +34,7 @@ export type EditingOperation =
   | "front"
   | "back"
   | "lock"
+  | "shrink-selection"
   | "flip-x"
   | "flip-y"
   | "in-front"

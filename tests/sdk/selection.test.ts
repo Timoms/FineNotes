@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandRegistry } from "../../src/plugin-host/commands";
+import { EditingActionsRegistry } from "../../src/plugin-host/editing-actions";
 import { PluginHost } from "../../src/plugin-host/host";
 import type { PluginSession } from "../../src/plugin-host/host";
 import { Scope } from "../../src/plugin-host/scope";
@@ -21,6 +22,7 @@ import {
 } from "../../src/plugins/selection";
 import type {
   Control,
+  EditingState,
   PluginDefinition,
   SelectionMode,
   SelectionGestureJob,
@@ -317,6 +319,7 @@ describe("production selection plugin", () => {
     let mode: SelectionMode = "freehand";
     let controls: readonly Control[] = [];
     const toolbar = new ToolbarRegistry();
+    const editingActions = new EditingActionsRegistry();
     const commands = new CommandRegistry({ add: () => {}, remove: () => {} }, () => "v");
     const saveMode = vi.fn((_view: string, value: SelectionMode) => (mode = value));
     const select = vi.fn(() => (active = true));
@@ -349,6 +352,7 @@ describe("production selection plugin", () => {
         }),
         ui: uiProvider({
           toolbar,
+          editingActions,
           commands,
           dialogs: { open: () => ({ dispose: () => {} }) },
           notice: () => {},
@@ -364,6 +368,48 @@ describe("production selection plugin", () => {
     });
     await host.start();
     host.openView("v", "document");
+    const menuState: EditingState = {
+      kind: "selection",
+      hasInk: true,
+      inkLocked: true,
+      canPaste: false,
+      showShrink: true,
+      canShrink: false,
+    };
+    const operate = vi.fn();
+    const menuOperations = {
+      lock: operate,
+      cut: operate,
+      copy: operate,
+      duplicate: operate,
+      paste: operate,
+      "shrink-selection": operate,
+      delete: operate,
+    };
+    let selectionCurrent = true;
+    const menu = () =>
+      editingActions.actions("v", menuState, menuOperations, () => selectionCurrent);
+    const actions = menu()!;
+    expect(actions.map((action) => action.id)).toEqual([
+      "lock-ink",
+      "cut",
+      "copy",
+      "duplicate",
+      "paste",
+      "shrink-selection",
+      "delete",
+    ]);
+    expect(actions[0]?.label).toBe("Unlock ink");
+    expect(actions[6]).toMatchObject({ destructive: true, menuGroup: "delete" });
+    actions[4]?.run?.();
+    actions[5]?.run?.();
+    expect(operate).not.toHaveBeenCalled();
+    actions[0]?.run?.();
+    expect(operate).toHaveBeenCalledOnce();
+    selectionCurrent = false;
+    actions[6]?.run?.();
+    expect(operate).toHaveBeenCalledOnce();
+    selectionCurrent = true;
     const finish = vi.fn();
     const job: SelectionGestureJob = {
       current: true,
@@ -495,6 +541,10 @@ describe("production selection plugin", () => {
     expect(saveMode).toHaveBeenCalledWith("v", "lines");
     expect(cards.read()).toBe("lines");
     host.changeViewDocument("v", "other");
+    actions[0]?.run?.();
+    expect(operate).toHaveBeenCalledOnce();
+    const replacementAction = menu()?.find((action) => action.id === "lock-ink");
+    expect(replacementAction).toBeDefined();
     const placed = pasteJob();
     expect(oldPaste(placed)).toBe(false);
     expect(pasteHandler(placed)).toBe(true);
@@ -524,6 +574,9 @@ describe("production selection plugin", () => {
     expect(active).toBe(true);
     expect(release).not.toHaveBeenCalled();
     await host.disable("selection");
+    replacementAction?.run?.();
+    expect(operate).toHaveBeenCalledOnce();
+    expect(menu()).toBeNull();
     oldEdit(editJob);
     expect(copied).toHaveBeenCalledOnce();
     expect(removed).toHaveBeenCalledOnce();

@@ -33,7 +33,7 @@ export class EditingActionsRegistry {
   register(session: PluginSession, item: EditingActionsContribution): Disposable {
     checkContributionId(session.pluginId, item.id);
     if (
-      !["image", "graph", "table", "comment", "task", "link"].includes(item.kind) ||
+      !["image", "selection", "graph", "table", "comment", "task", "link"].includes(item.kind) ||
       typeof item.actions !== "function"
     )
       throw new PluginHostError("InvalidInput", session.pluginId, "Invalid content menu");

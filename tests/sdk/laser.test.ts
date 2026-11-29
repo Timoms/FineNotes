@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandRegistry } from "../../src/plugin-host/commands";
+import { EditingActionsRegistry } from "../../src/plugin-host/editing-actions";
 import { PluginHost } from "../../src/plugin-host/host";
 import { nativeToolProvider } from "../../src/plugin-host/native-tools";
 import { ToolbarRegistry, uiProvider } from "../../src/plugin-host/ui";
@@ -87,6 +88,7 @@ describe("production laser plugin", () => {
         ui: uiProvider({
           toolbar,
           commands,
+          editingActions: new EditingActionsRegistry(),
           dialogs: { open: () => ({ dispose: () => {} }) },
           notice: () => {},
           openOptions: () => ({ dispose: () => {} }),
