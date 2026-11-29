@@ -17,8 +17,8 @@ import type { PageComment } from "../model/document";
 import { DialogKeyboard } from "./dialog-keyboard";
 
 export interface CommentModalActions {
-  /** Save the text: a new comment's, or an edit. */
-  save: (text: string) => void;
+  /** Save a new comment or edit. Omit when showing a read-only comment. */
+  save?: (text: string) => void;
   /** Resolve or reopen; only for an existing comment. */
   resolve?: (resolved: boolean) => void;
   /** Delete; only for an existing comment. */
@@ -65,6 +65,11 @@ export class CommentModal extends Modal {
       },
     });
     field.value = comment?.text ?? "";
+    const saveText = this.actions.save;
+    if (!saveText) {
+      field.readOnly = true;
+      return;
+    }
     this.keyboard.watch(field, field);
 
     const actions = body.createDiv({
@@ -104,7 +109,7 @@ export class CommentModal extends Modal {
     save.addEventListener("click", () => {
       if (!field.value.trim()) return;
       if (comment) this.saveIfChanged(field.value);
-      else this.actions.save(field.value);
+      else saveText(field.value);
       this.close();
     });
     // A new comment is for typing; an existing one is first for reading.
@@ -118,6 +123,6 @@ export class CommentModal extends Modal {
   }
 
   private saveIfChanged(text: string): void {
-    if (this.comment && text.trim() && text.trim() !== this.comment.text) this.actions.save(text);
+    if (this.comment && text.trim() && text.trim() !== this.comment.text) this.actions.save?.(text);
   }
 }

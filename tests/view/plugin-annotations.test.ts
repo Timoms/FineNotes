@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyDocument } from "../../src/model/document";
+import type { PageComment } from "../../src/model/document";
 import { History } from "../../src/model/history";
 import type { Command } from "../../src/model/commands";
 import { Scope } from "../../src/plugin-host/scope";
@@ -14,7 +15,7 @@ const dialog = vi.hoisted(() => ({
   taskSubmit: null as null | ((text: string) => void),
   linkChoose: null as null | ((target: string | null) => void),
   actions: null as null | {
-    save: (text: string) => void;
+    save?: (text: string) => void;
     resolve?: (value: boolean) => void;
     remove?: () => void;
   },
@@ -205,15 +206,15 @@ describe("annotations plugin", () => {
     });
     view.startComment(0, { x: 2, y: 3 });
     view.pluginRevision++;
-    dialog.actions!.save("Stale");
+    dialog.actions!.save!("Stale");
     expect(doc.pages[0]!.comments).toBeUndefined();
     view.startComment(0, { x: 2, y: 3 });
     locked = true;
-    dialog.actions!.save("Locked");
+    dialog.actions!.save!("Locked");
     expect(doc.pages[0]!.comments).toBeUndefined();
     locked = false;
     view.startComment(0, { x: 2, y: 3 });
-    dialog.actions!.save("Saved");
+    dialog.actions!.save!("Saved");
     expect(doc.pages[0]!.comments![0]!.text).toBe("Saved");
     history.undo(doc);
     expect(doc.pages[0]!.comments).toBeUndefined();
@@ -238,11 +239,54 @@ describe("annotations plugin", () => {
     expect(scope.liveCount()).toBe(3);
     scope.dispose();
     expect(dialog.closeCount).toBe(3);
-    dialog.actions!.save("Late comment");
+    dialog.actions!.save!("Late comment");
     dialog.taskSubmit!("Late task");
     dialog.linkChoose!("Late link");
     await Promise.resolve();
     expect(surface.applyCommand).not.toHaveBeenCalled();
     expect(doc.pages[0]!.comments).toBeUndefined();
+  });
+
+  it("keeps existing comments readable without an annotation editing scope", () => {
+    const doc = emptyDocument();
+    const page = doc.pages[0]!;
+    const comment: PageComment = {
+      id: "c1",
+      x: 2,
+      y: 3,
+      text: "Existing note",
+      author: "you",
+      created: 0,
+    };
+    page.comments = [comment];
+    const view = Object.assign(Object.create(InkView.prototype), {
+      surface: { document: doc, applyCommand: vi.fn() },
+      pluginRevision: 0,
+      isProtected: () => false,
+    });
+    view.openComment(0, comment);
+    expect(dialog.actions).toEqual({});
+    const scope = new Scope("annotations");
+    view.openComment(0, comment, scope.asResources());
+    expect(dialog.actions?.save).toBeTypeOf("function");
+    scope.dispose();
+    expect(page.comments).toEqual([comment]);
+  });
+
+  it("does not offer unscoped comment creation after the contribution stops", () => {
+    const doc = emptyDocument();
+    const page = doc.pages[0]!;
+    const press = { pageId: page.id, at: { x: 2, y: 3 }, locked: null };
+    const surface = Object.assign(Object.create(InkSurface.prototype), {
+      doc,
+      pressMenu: press,
+      canPasteHere: () => false,
+      callbacks: { editingActions: () => null, onAddComment: vi.fn() },
+    });
+    expect(surface.pressActions(press).map((action: { id: string }) => action.id)).toEqual([
+      "paste",
+      "text-here",
+      "select-page",
+    ]);
   });
 });

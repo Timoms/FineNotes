@@ -122,4 +122,33 @@ describe("content editing plugins", () => {
     expect(editor!.commit("rad")).toBe(false);
     expect(view.applyGraphEdit).not.toHaveBeenCalled();
   });
+
+  it("exposes graph exploration without exposing an unscoped editor", () => {
+    const doc = emptyDocument();
+    const page = doc.pages[0]!;
+    const graph = makeGraph({
+      id: "g1",
+      x: 1,
+      y: 2,
+      w: 200,
+      h: 100,
+      spec: { expressions: ["x"], xMin: -5, xMax: 5, yMin: -5, yMax: 5 },
+      colors: ["#000000"],
+    });
+    page.graphs = [graph];
+    const selection = { pageId: page.id, strokes: [], images: [], textBoxes: [], graphs: [graph] };
+    const exploreGraph = vi.fn();
+    const surface = Object.assign(Object.create(InkSurface.prototype), {
+      doc,
+      selection,
+      exploreGraph,
+      groupBounds: () => null,
+      callbacks: { editingActions: () => null, onEditGraph: vi.fn() },
+    });
+    const actions = surface.groupActions(selection);
+    expect(actions.some((action: { id: string }) => action.id === "edit-graph")).toBe(false);
+    actions.find((action: { id: string }) => action.id === "explore-graph").run();
+    expect(exploreGraph).toHaveBeenCalledExactlyOnceWith(page.id, graph);
+    expect(page.graphs).toEqual([graph]);
+  });
 });

@@ -3737,11 +3737,18 @@ export class InkView extends TextFileView {
   private openComment(index: number, comment: PageComment, resources?: Resources): void {
     const surface = this.surface;
     const page = surface?.document.pages[index];
-    if (!surface || !page) return;
+    if (!surface || !page?.comments?.includes(comment)) return;
+    if (!resources || this.isProtected()) {
+      this.openScopedDialog(
+        resources,
+        (closed) => new CommentModal(this.app, comment, index + 1, {}, closed),
+      );
+      return;
+    }
     let revision = this.pluginRevision;
     const apply = (command: Command): void => {
       if (
-        resources?.signal.aborted ||
+        resources.signal.aborted ||
         this.surface !== surface ||
         this.pluginRevision !== revision ||
         !surface.document.pages.includes(page) ||

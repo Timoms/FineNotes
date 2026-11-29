@@ -1406,8 +1406,10 @@ The real word checker flagged `helo` and the correction popover offered
 `hello` as its closest word. Semantic selection read the selected stroke IDs
 as `helo`. The real correction action saved the corrected label to an isolated
 store. A fresh store reloaded the training example and suppressed the same
-flag; the notebook was unchanged by correction. The desktop automation did
-not operate the separate text-entry modal. The handwritten link suggestion
+flag; the notebook was unchanged by correction. A later check used the actual
+text-entry dialog. It prefilled and focused `helo`, accepted `hello` on Enter,
+closed, saved exactly one isolated training example and suppressed the flag
+after a fresh store load. The notebook bytes were unchanged. The handwritten link suggestion
 prefilled the real link picker. Selecting another disposable notebook as the
 target created a link, which passed keyboard undo, redo, saving and reload with
 all 28 strokes preserved. A separate isolated learner took 12 synthetic
@@ -1539,13 +1541,31 @@ check passed 278 tests. Full coverage passed 6,337 tests with nine skipped
 Notebook compatibility and SDK boundary checks passed 146 tests. Typecheck,
 lint, review lint, formatting, diff checks, an isolated production build and
 the standalone SDK declaration and JavaScript rehearsal passed.
+The batch is committed as `0846622`.
+
+### M10 Graph and comment read access
+
+Removed duplicate graph edit and comment creation menu handlers. The active
+SDK contributions still invoke the original commands and dialogs with a
+view lifetime. Persisted graphs remain explorable with the graph editor
+disabled, and comment markers still open a read-only comment with annotation
+editing disabled. Protected notebooks also show the comment read-only.
+Existing persisted task, link and table rendering is unchanged.
+
+Three regressions reproduced the unscoped graph editor, comment creation and
+mutable comment when the editing contribution was absent. The focused
+editor, surface and SDK tests passed 226. All 6,340 tests passed with nine
+skipped (coverage 93.76% statements, 87.84% branches, 93.96% functions,
+95.60% lines). Notebook compatibility and SDK boundary checks passed 146
+tests. Typecheck, lint, review lint, formatting, diff checks and an isolated
+production build passed.
 
 ## Pending acceptance
 
-- The real handwriting recognizer, correction action and persisted correction
-  store, semantic selection, handwritten link with undo and redo, and isolated
-  learner were exercised. The native correction dialog input and final
-  learner accuracy notice remain unverified.
+- The real handwriting recognizer, native correction dialog and persisted
+  correction store, semantic selection, handwritten link with undo and redo,
+  and isolated learner were exercised. The final learner accuracy notice
+  remains unverified.
 - Development has verified disposable import outputs, plain and watermarked
   vector exports, and WAV playback. Real OS sharing, on-device audio
   transcription, and microphone permission and recording are unverified.
@@ -1563,8 +1583,9 @@ The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
 Verify its canonical plugin destination before each deployment and confirm
 the active view belongs to the disposable fixture before any UI action.
 
-Next: revisit the native handwriting correction dialog in the foregrounded
-Development window with an isolated correction store.
-Audit remaining graph and comment action fallbacks for real read-only
-consumers and duplicate edit orchestration. Preserve other persisted content
-access, then record the release acceptance matrix and remaining manual gates.
+Next: install the read-access build in Development and exercise disabled
+annotation markers with disposable content. Then move the selection's
+shape-style menu policy (`InkSurface.shapeStyleActions`) into the shape
+plugin. Preserve exact fill, line, corner and arrowhead controls and the
+host's one-command restyle undo and redo. Check image export and finish the
+release acceptance matrix with the remaining manual gates.

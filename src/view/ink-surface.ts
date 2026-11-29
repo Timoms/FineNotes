@@ -9199,6 +9199,11 @@ export class InkSurface {
     if (graphs.length === 1 && selectedCount(sel) === 1) {
       const graph = graphs[0];
       const edit = this.callbacks.onEditGraph;
+      const current = (): boolean =>
+        this.doc === document &&
+        this.sameSelection(sel) &&
+        !!page?.graphs?.includes(graph) &&
+        document.pages.includes(page);
       const contributed = this.callbacks.editingActions?.(
         { kind: "graph", canEdit: !!edit },
         {
@@ -9210,32 +9215,22 @@ export class InkSurface {
             edit?.(sel.pageId, graph, resources);
           },
         },
-        () =>
-          this.sameSelection(sel) && this.doc.pages.some((page) => page.graphs?.includes(graph)),
+        current,
       );
-      const fallback: SelectionAction[] = [
-        {
-          id: "explore-graph",
-          icon: "move",
-          label: "Explore",
-          group: "graph",
-          bar: true,
-          run: () => this.exploreGraph(sel.pageId, graph),
-        },
-      ];
-      if (edit)
-        fallback.push({
-          id: "edit-graph",
-          icon: "function-square",
-          label: "Edit graph",
-          group: "graph",
-          bar: true,
-          run: () => {
-            this.clearSelection();
-            edit(sel.pageId, graph);
+      actions.unshift(
+        ...(contributed ?? [
+          {
+            id: "explore-graph",
+            icon: "move",
+            label: "Explore",
+            group: "graph",
+            bar: true,
+            run: () => {
+              if (current()) this.exploreGraph(sel.pageId, graph);
+            },
           },
-        });
-      actions.unshift(...(contributed ?? fallback));
+        ]),
+      );
     }
     if (sel.strokes.length > 0) {
       const first = sel.strokes[0].color;
@@ -9346,29 +9341,17 @@ export class InkSurface {
     }
     const comment = this.callbacks.onAddComment;
     if (heading && index >= 0 && comment) {
-      const open = (resources?: Resources): void => {
+      const open = (resources: Resources): void => {
         const at = { x: heading.maxX, y: heading.minY };
         this.clearSelection();
-        if (resources) comment(index, at, resources);
-        else comment(index, at);
+        comment(index, at, resources);
       };
       const contributed = this.callbacks.editingActions?.(
         { kind: "comment", location: "selection", enabled: true },
         { comment: open },
         () => this.sameSelection(sel),
       );
-      actions.push(
-        ...(contributed ?? [
-          {
-            id: "comment",
-            icon: "message-square-plus",
-            label: "Comment",
-            group: "turn",
-            submenu: TURN_INTO,
-            run: open,
-          },
-        ]),
-      );
+      if (contributed) actions.push(...contributed);
     }
     // Task last under Turn into.
     actions.push(...this.taskActions(sel, index));
@@ -9545,19 +9528,7 @@ export class InkSurface {
           },
         },
         () => this.pressMenu === press && !!page && this.doc.pages.includes(page),
-      ) ?? [
-        {
-          id: "comment-here",
-          icon: "message-square-plus",
-          label: "Comment",
-          group: "press-text",
-          enabled: this.callbacks.onAddComment !== undefined,
-          run: () => {
-            const box = this.boxForPage(press.pageId);
-            if (box) this.callbacks.onAddComment?.(box.index, press.at);
-          },
-        },
-      ]),
+      ) ?? []),
       {
         id: "select-page",
         icon: "box-select",
