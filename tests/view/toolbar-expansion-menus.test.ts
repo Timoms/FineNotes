@@ -993,4 +993,28 @@ describe("toolbar expansion menus", () => {
     expect(root.hasClass("is-expansion-hidden")).toBe(true);
     expect(toolbar.expansion.close).toHaveBeenCalledOnce();
   });
+
+  it("dismisses expanded options when a press lands outside the notebook host", () => {
+    const { root, toolbar } = make();
+    const host = new Element();
+    const outside = new Element();
+    toolbar.host = host;
+    toolbar.disposers = [];
+    host.append(root);
+    host.append(toolbar.barEl);
+    toolbar.installDismiss();
+    const onDocumentPointer = vi
+      .mocked(host.ownerDocument.addEventListener)
+      .mock.calls.find(([type]) => type === "pointerdown")![1] as (event: unknown) => void;
+
+    onDocumentPointer({ target: outside });
+
+    expect(root.hasClass("is-expansion-hidden")).toBe(true);
+    for (const dispose of toolbar.disposers) dispose();
+    expect(host.ownerDocument.removeEventListener).toHaveBeenCalledWith(
+      "pointerdown",
+      onDocumentPointer,
+      true,
+    );
+  });
 });

@@ -62,12 +62,16 @@ Capture screenshots or timings when a result differs from the expectation.
    inspect page order, ink, images, source vector text and watermark placement.
    Use the native share action to send only the disposable export to an
    authorized local destination and reopen the received file.
-2. Exercise consecutive shape-style changes and undo/redo from the visible
-   selection menu. The enabled and disabled comment-marker check passed in
-   Development on 2026-11-29.
+2. The Shape tool's nested Style controls, state changes and dismissal passed
+   in Development on 2026-11-29. The visible selection menu also passed
+   consecutive style changes, undo and redo. The enabled and disabled
+   comment-marker check passed.
 3. Invoke bundled plugin diagnostics using an authorized clipboard workflow.
    Confirm the copied report contains versions and plugin states without
    notebook content, paths, credentials or raw errors.
+
+Copy Shape Diagnostics passed with an actual clipboard read, an exclusively
+created report, an injected filename collision and an injected write error.
 
 ## SDK 1.0 decision
 

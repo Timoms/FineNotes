@@ -1673,3 +1673,36 @@ The reproducible remaining procedures and evidence requirements are in
 physical device, microphone, configured cloud and native share tests remain
 open. Full production feature parity and SDK 1.0 acceptance depend on those
 outstanding checks.
+
+### Desktop shape acceptance on 2026-11-29
+
+On macOS 27.2.1 arm64 with Obsidian 1.15.1, the Development vault and the
+disposable vector notebook, the visible Shape tool's nested Style menu
+offered and successfully switched all three fill choices, three line choices,
+rounded corners and three arrowhead choices at each end. The original settings
+were restored. The trigger toggled the submenu, Escape closed it and returned
+focus, and a press on the notebook canvas dismissed it.
+
+A press outside the notebook host initially left the menu open. The toolbar
+now also listens for document pointer presses and removes that listener on
+disposal. A regression covers the outside-host press and cleanup. The
+installed development build then closed the visible submenu on that press.
+The visible selection menu applied a dashed line and soft fill consecutively,
+then undid and redid the fill. Undo restored the disposable notebook to its
+original bytes.
+
+Copy Shape Diagnostics created a fresh report containing the exact exported
+diagnostics, and the actual system clipboard matched the report. A simulated
+vault collision caused a retry and a second new report. A simulated write error
+showed the failure notice. An existing disposable report remained unchanged
+through both tests. Existing automated tests cover indexed and reported
+collisions, concurrent writes and exhaustion. As previously recorded,
+`Vault.create` does not provide an atomic exclusive create against an
+independent filesystem writer.
+
+After the fix, 6,345 tests passed with nine skipped and coverage of 93.77%
+statements, 87.83% branches, 93.98% functions and 95.61% lines. The 146
+notebook compatibility and SDK boundary checks passed, along with typecheck,
+lint, review lint, formatting, diff checks and an isolated production build.
+All three installed Development artifacts matched that build byte-for-byte.
+Physical and external-service acceptance remain open.

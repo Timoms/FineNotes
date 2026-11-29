@@ -2894,12 +2894,14 @@ export class Toolbar {
     // Chrome buttons never take focus (`keepFocus`), so after a click focus
     // usually rests on the body, outside the host. Escape must still close.
     const doc = this.host.ownerDocument;
+    doc.addEventListener("pointerdown", onDown, true);
     const onBodyKey = (event: KeyboardEvent): void => {
       if (event.target === doc.body) onKey(event);
     };
     doc.addEventListener("keydown", onBodyKey);
     this.disposers.push(() => {
       this.host.removeEventListener("pointerdown", onDown, true);
+      doc.removeEventListener("pointerdown", onDown, true);
       this.host.removeEventListener("keydown", onKey);
       doc.removeEventListener("keydown", onBodyKey);
     });
