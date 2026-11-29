@@ -1345,6 +1345,21 @@ Tests reproduce the old direct Core call and check detachment, disabled
 callbacks, toolbar state and settings persistence. Focused SDK, surface and
 ruler suites passed 249 tests. Typecheck, changed-file lint, review lint,
 formatting and diff checks passed. No physical pointer test was performed.
+The batch is committed as `975e2d9`.
+
+### M9 Shape and table draft consistency
+
+Preset shapes and tables now carry the same original document, page and host
+content revision as pen drafts. The host checks the token before dispatch,
+before plugin effects and on commit. A stale draft clears the input and preview
+without writing history; a valid browser cancel still finishes the shape as
+before. Disposable regressions cover rectangle and table releases after
+replacement, a revision change and plugin shutdown. Existing completion tests
+also exercise rectangle undo/redo and table undo. Focused suites passed 269
+tests. The full suite passed 6,319 tests with nine skipped and coverage of
+93.76% statements, 87.81% branches, 93.96% functions and 95.59% lines. Full
+lint, review lint, formatting, diff checks and an isolated production build
+passed. The full suite includes notebook compatibility.
 
 ## Pending acceptance
 
@@ -1364,12 +1379,13 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: bind active shape and table presets in `InkSurface.inkDown` to the same
-document, page and revision checks that protect pen drafts. Reproduce release
-after replacement or revision change using disposable fixtures. Verify that
-the original gesture keeps its ordinary cancellation and undo behavior and
-that a revoked gesture leaves no document edit or preview. Continue the
-drawing and SDK parity checks afterward.
+Next: verify ruler toggle and preset drawing in the installed Development build
+using the disposable archive notebook. Then remove the obsolete freehand
+Shape-tool branches in `holdToSnapEnabled`, `snapOnLift` and
+`acceptRecognizedShape`. The Shape tool enters the preset handler on down,
+and a tool switch now invalidates every ink and preset draft. Preserve the
+legacy `auto` preference's rectangle normalization and pen/highlighter
+recognition. Continue SDK boundary and lifecycle checks afterward.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

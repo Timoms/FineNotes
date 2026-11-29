@@ -6106,12 +6106,13 @@ export class InkSurface {
     return true;
   }
 
-  /** Invalidation is different from a browser pointer cancel, which can mean a lift. */
+  /** Discard the current ink or shape draft without treating invalidation as a pointer lift. */
   discardStalePen(): void {
     this.lastLift = null;
     if (!this.inkDraft) return;
     this.inkDraft = null;
     this.pointerInput?.discardStroke();
+    this.shapeDrag = null;
     this.cancelCircleHold();
     if (this.circleDrag) {
       this.circleDrag = false;
@@ -6143,14 +6144,6 @@ export class InkSurface {
   }
 
   private inkDown(box: PageBox, at: Pt, sample: PointerSample): void {
-    if (this.toolState.tool === "shape") {
-      const mode = shapeModeFor(this.toolState);
-      this.routeShapePreset("down", mode, () => {
-        this.shapeDrag = { preset: mode, origin: at, to: at, moved: false };
-        this.showShapeDraft(box);
-      });
-      return;
-    }
     const document = this.doc;
     const page = this.pageAt(box.index);
     if (!page) return;
@@ -6162,6 +6155,18 @@ export class InkSurface {
       hostRevision: this.callbacks.editRevision?.(),
     };
     this.inkDraft = gesture;
+    if (gesture.tool === "shape") {
+      const mode = shapeModeFor(this.toolState);
+      try {
+        this.routeShapePreset("down", mode, () => {
+          this.shapeDrag = { preset: mode, origin: at, to: at, moved: false };
+          this.showShapeDraft(box);
+        });
+      } finally {
+        if (!this.shapeDrag && this.inkDraft === gesture) this.inkDraft = null;
+      }
+      return;
+    }
     let active = true;
     let checked = false;
     let marked = false;
@@ -7094,9 +7099,11 @@ export class InkSurface {
   ): void {
     let active = true;
     let started = false;
+    const draft = this.inkDraft;
+    const current = (): boolean => active && this.inkDraft === draft && !this.rejectStaleInk();
     const invoke = (expected: ShapePresetJob["phase"] | "finish"): void => {
       if (
-        !active ||
+        !current() ||
         started ||
         (expected === "finish" ? phase !== "up" && phase !== "cancel" : phase !== expected)
       )
@@ -7107,7 +7114,7 @@ export class InkSurface {
     try {
       this.callbacks.shapePreset({
         get current() {
-          return active;
+          return current();
         },
         phase,
         mode,
@@ -7122,6 +7129,10 @@ export class InkSurface {
 
   /** Discard a preset preview when its plugin stops. */
   cancelPluginShape(): void {
+    if (this.inkDraft?.tool === "shape") {
+      this.discardStalePen();
+      return;
+    }
     const activeShape = this.activePage !== null && this.gestureTool() === "shape";
     if (!this.shapeDrag && !activeShape) return;
     this.shapeDrag = null;
@@ -7194,6 +7205,8 @@ export class InkSurface {
   }
 
   private finishShapeDrag(box: PageBox): void {
+    if (this.rejectStaleInk()) return;
+    this.inkDraft = null;
     const drag = this.shapeDrag;
     const table = this.tableDragStrokes(box);
     const pts = this.shapeDragGeometry(box);

@@ -601,6 +601,62 @@ describe("plugin eraser routing", () => {
 });
 
 describe("plugin shape preset routing", () => {
+  it.each([
+    ["rect", "replacement", "inkUp"],
+    ["table", "replacement", "inkCancel"],
+    ["rect", "host revision", "inkCancel"],
+    ["table", "host revision", "inkUp"],
+    ["rect", "plugin shutdown", "inkUp"],
+    ["table", "plugin shutdown", "inkCancel"],
+  ] as const)("discards a %s draft after a %s when %s arrives", (mode, change, finish) => {
+    const w = ink(twoPages());
+    const box = boxOf(w.doc, 0);
+    const replacement = twoPages();
+    const discardStroke = vi.fn();
+    let revision = 1;
+    Object.assign(w.surface, {
+      callbacks: {
+        ...(w.surface.callbacks as object),
+        shapePreset: shapePresetGesture,
+        editRevision: () => revision,
+      },
+      toolState: { tool: "shape", shapeMode: mode },
+      activePage: box,
+      shapeDrag: null,
+      textMark: null,
+      pointerInput: { discardStroke },
+      endExplore: vi.fn(),
+      textBoxIds: new IdSequence("t"),
+      dropSelection: vi.fn(),
+      eraseReset: vi.fn(),
+      layout: vi.fn(),
+      flashChrome: vi.fn(),
+      markDrawing: vi.fn(),
+      wetFrame: 0,
+      showShapeDraft: () => {},
+      atFitZoom: () => 1,
+      strokeColor: () => "#000000",
+      strokeSize: () => 2,
+      styleShape: (stroke: Stroke) => stroke,
+    });
+    run(w.surface, "inkDown", box, { x: 10, y: 10 }, {});
+    run(w.surface, "inkMove", box, [{ x: 200, y: 150 }]);
+    expect(w.surface.shapeDrag).not.toBeNull();
+    if (change === "replacement") run(w.surface, "setDocument", replacement);
+    else if (change === "plugin shutdown") run(w.surface, "cancelPluginShape");
+    else revision++;
+    run(w.surface, finish, box, {});
+
+    expect(discardStroke).toHaveBeenCalledOnce();
+    expect(w.surface.shapeDrag).toBeNull();
+    expect(w.surface.activePage).toBeNull();
+    expect(w.history.canUndo()).toBe(false);
+    expect(w.doc.pages[0].strokes).toHaveLength(3);
+    expect(replacement.pages[0].strokes).toHaveLength(3);
+    expect(w.doc.pages[0].tables ?? []).toHaveLength(0);
+    expect(replacement.pages[0].tables ?? []).toHaveLength(0);
+  });
+
   it.each(["inkUp", "inkCancel"])(
     "commits a real rectangle on %s and preserves undo and redo",
     (finish) => {
@@ -665,7 +721,12 @@ describe("plugin shape preset routing", () => {
     (finishPhase) => {
       const finish = vi.fn();
       const show = vi.fn();
+      const doc = twoPages();
+      const box = { index: 0, x: 0, y: 0, width: 100, height: 100 };
       const surface = surfaceWith({
+        doc,
+        activePage: box,
+        editRevision: 0,
         callbacks: { shapePreset: shapePresetGesture },
         toolState: { tool: "shape", shapeMode: "rect" },
         shapeDrag: null,
@@ -674,7 +735,6 @@ describe("plugin shape preset routing", () => {
         atFitZoom: () => 2,
         finishShapeDrag: finish,
       });
-      const box = { index: 0, x: 0, y: 0, width: 100, height: 100 };
       run(surface, "inkDown", box, { x: 10, y: 10 }, {});
       expect(surface.shapeDrag).toMatchObject({ preset: "rect", origin: { x: 10, y: 10 } });
       run(surface, "inkMove", box, [{ x: 30, y: 40 }]);
