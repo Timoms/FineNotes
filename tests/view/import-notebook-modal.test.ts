@@ -194,6 +194,41 @@ describe("notebook import saving", () => {
     expect(Setting.created[0]?.descEl.text).toContain("could not be saved (Read-only vault)");
   });
 
+  it("waits for a detached PDF save to finish after cancellation during attachment staging", async () => {
+    state.pdfResult = result(1);
+    let attach!: (file: TFile) => void;
+    state.saveAttachment.mockReturnValue(
+      new Promise<TFile>((resolve) => {
+        attach = resolve;
+      }),
+    );
+    const { modal, subject, create, trashFile } = setup(
+      () => true,
+      async (job) => {
+        const file = (await job.read(0))!;
+        expect(await file.convertPdf()).toBe(1);
+        void file.savePdf(0);
+        expect(() => job.summary()).toThrow("unavailable");
+        await expect(file.savePdf(0)).rejects.toThrow("unavailable");
+      },
+    );
+    let finished = false;
+    const task = subject
+      .run([{ name: "Lecture.pdf", read: async () => new Uint8Array([1]).buffer }])
+      .then(() => {
+        finished = true;
+      });
+    await vi.waitFor(() => expect(state.saveAttachment).toHaveBeenCalledOnce());
+    modal.onClose();
+    expect(finished).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    attach({ path: "Notes/page-1.png" } as TFile);
+    await task;
+    expect(create).toHaveBeenCalledOnce();
+    expect(trashFile).not.toHaveBeenCalled();
+    expect(notices).toContain("Import stopped. 1 notebook was imported.");
+  });
+
   it("reports a converted notebook that the plugin did not save", async () => {
     state.isPdf = false;
     const { modal, subject, create } = setup(

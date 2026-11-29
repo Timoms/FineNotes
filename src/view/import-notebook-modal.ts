@@ -381,6 +381,7 @@ export class ImportNotebookModal extends Modal {
       descriptions: readonly string[];
       actions: NotebookImportResultActions;
     } | null = null;
+    const pending: { pdfSave: Promise<void> | null } = { pdfSave: null };
     try {
       let running = true;
       const current = (): boolean => running && !this.closed && this.options.current();
@@ -394,7 +395,7 @@ export class ImportNotebookModal extends Modal {
           count: files.length,
           name: (index) => {
             const picked = files[index];
-            if (!current() || !picked || index !== nextFile || reading)
+            if (!current() || !picked || index !== nextFile || reading || pending.pdfSave)
               throw new Error("The import file is unavailable.");
             return picked.name;
           },
@@ -404,7 +405,7 @@ export class ImportNotebookModal extends Modal {
           read: async (index) => {
             if (!current()) return null;
             const picked = files[index];
-            if (!picked || index !== nextFile || reading)
+            if (!picked || index !== nextFile || reading || pending.pdfSave)
               throw new Error("The import file is unavailable.");
             nextFile++;
             reading = true;
@@ -433,17 +434,30 @@ export class ImportNotebookModal extends Modal {
               savePdf: async (resultIndex) => {
                 if (!current()) return;
                 const result = converted?.results[resultIndex];
-                if (phase !== "converted" || !result || resultIndex !== nextResult)
+                if (
+                  phase !== "converted" ||
+                  !result ||
+                  resultIndex !== nextResult ||
+                  pending.pdfSave
+                )
                   throw new Error("The imported notebook is unavailable.");
                 nextResult++;
+                const saving = async (): Promise<void> => {
+                  try {
+                    written.push({ result, file: await this.save(result) });
+                    batch.results.push(result);
+                  } catch (error) {
+                    batch.failures.push({
+                      name: result.title,
+                      reason: `It could not be saved (${errorMessage(error)}).`,
+                    });
+                  }
+                };
+                pending.pdfSave = saving();
                 try {
-                  written.push({ result, file: await this.save(result) });
-                  batch.results.push(result);
-                } catch (error) {
-                  batch.failures.push({
-                    name: result.title,
-                    reason: `It could not be saved (${errorMessage(error)}).`,
-                  });
+                  await pending.pdfSave;
+                } finally {
+                  pending.pdfSave = null;
                 }
               },
               convertNotebook: async (selectSingle, selectArchive, visitBackup, save) => {
@@ -517,7 +531,7 @@ export class ImportNotebookModal extends Modal {
               });
           },
           summary: () => {
-            if (!current()) throw new Error("The import is unavailable.");
+            if (!current() || pending.pdfSave) throw new Error("The import is unavailable.");
             return {
               resultCount: batch.results.length,
               notebooks: written.map(({ result }) => ({
@@ -532,6 +546,7 @@ export class ImportNotebookModal extends Modal {
             const values: unknown = descriptions;
             if (
               !current() ||
+              pending.pdfSave ||
               presentation ||
               typeof heading !== "string" ||
               !Array.isArray(values) ||
@@ -551,6 +566,8 @@ export class ImportNotebookModal extends Modal {
         });
       } finally {
         running = false;
+        // A save that already created attachments must finish before reporting cancellation.
+        if (pending.pdfSave) await pending.pdfSave;
       }
     } finally {
       this.busy = false;

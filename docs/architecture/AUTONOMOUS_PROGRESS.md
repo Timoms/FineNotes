@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: pen shape-hold policy
+## Current batch: PDF import save lifecycle
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1115,7 +1115,7 @@ Obsidian was not running, so desktop and device parity remain open.
 
 ### Pen shape-hold policy
 
-The built-in pen plugin now controls draw-and-hold eligibility through
+Commit `e782c7d` lets the built-in pen plugin control draw-and-hold eligibility through
 `hold-shape`. The surface keeps the hold timer, calibrated samples, geometry
 recognition and preview. It checks eligibility when arming, when the timer
 fires and when lift or cancel completes a hold. A moving hold re-arms without
@@ -1128,6 +1128,22 @@ a pending hold declined by the plugin, plugin disable, the time-critical
 movement call count, and existing notebook save protections. Typecheck,
 lint, review lint, formatting, diff checks and an isolated production build
 passed. Physical hold timing and stylus behavior remain unverified.
+At `e782c7d` the full suite passed 6,281 tests with nine skipped. Coverage
+passed at 93.74% statements, 87.80% branches, 93.93% functions and 95.57%
+lines. Notebook compatibility passed within the suite.
+
+### PDF import save lifecycle
+
+The import modal waits for a PDF save that has already started, even if the
+handler returns without awaiting it. It blocks another file or PDF result
+from starting while that save is pending and publishes the stopped count
+after the write settles. A disposable fixture cancels the dialog while an
+attachment is being staged and verifies that the complete notebook is reported
+and its attachment kept. The existing staged-write rollback remains host-owned.
+
+All 16 import format, workflow and SDK suites passed 268 tests. Typecheck,
+changed-file lint, review lint, formatting, diff checks and an isolated
+production build passed. No live vault was used in these tests.
 
 ## Pending acceptance
 
@@ -1149,10 +1165,11 @@ active window still belongs to Development.
 
 Next: verify concurrent vault writes, reload, close and recovery in a
 disposable Development notebook. Check physical pen feel where a device is
-available. The next independent batch is the M8.5 import parity audit. Compare
-each supported source with its fixture, then check result warnings and
-cancellation when the importer has already staged attachments. Keep parser,
-attachment and vault operations in the host. The remaining roadmap includes the
+available. Next, verify the current import and export paths against the
+Development vault with disposable fixtures and continue the M8.6 export
+lifecycle audit. Start with page-as-template PDF composition in
+`InkView.savePageAsTemplate`; retain host rendering and file storage. The
+remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior.
