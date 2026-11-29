@@ -1479,6 +1479,34 @@ The full suite passed 6,332 tests with nine skipped. Coverage passed
 Notebook compatibility and SDK boundary checks passed 146 tests. Typecheck,
 lint, review lint, formatting, diff checks and an isolated production build
 passed. The build was installed and byte-verified in Development.
+The batch is committed as `e8c251f`.
+
+### M8.4 On-device speech startup and cancellation
+
+The host reserves one local job before checking the model or opening a
+confirmation. Competing starts receive the existing busy notice. Release and
+shutdown invalidate pending checks. Worker cancellation invalidates delayed
+model and runtime reads, and the job checks cancellation before starting
+recognition or writing a result. The worker uses the model store chosen by
+that job, including when settings change while diagnostics or decoding run.
+The distinction between preflight and a running job is preserved, so an
+active transcription may still finish after its notebook view closes.
+
+Focused audio tests passed 85 checks. Full coverage passed with 6,337 tests
+and nine skipped (93.76% statements, 87.84% branches, 93.96% functions and
+95.59% lines). Notebook compatibility and SDK boundary checks passed 146
+tests. Typecheck, lint, review lint, formatting, diff checks and an isolated
+production build passed. The Development vault had no cached speech model,
+so this batch used local fixtures for transcription and cancellation.
+
+### M9 Development pointer and keyboard acceptance
+
+The installed build handled synthetic desktop mouse events in a foregrounded
+disposable PDF-backed notebook. Pen, highlighter, preset shape, rectangular and
+freehand lasso, and eraser passed using the actual input handlers and tool
+shortcuts. A cancelled ordinary lift preserved valid ink, as on WebKit, and
+keyboard undo and redo restored and replayed the stroke. The full drawing
+journeys were undone and saved, preserving the original notebook bytes.
 
 ## Pending acceptance
 
@@ -1503,12 +1531,9 @@ The only authorized live vault is `/Users/theckel/ObsidianTest/Development`.
 Verify its canonical plugin destination before each deployment and confirm
 the active view belongs to the disposable fixture before any UI action.
 
-Next: serialize on-device audio startup in `DeviceTranscriber.start`.
-Create a regression in `tests/view/device-transcriber-lifetime.test.ts`
-with two requests blocked on the model readiness check. Guard the preflight
-and the worker/result boundary against overlap, cancellation and release.
-Then use the foregrounded Development notebook to exercise synthetic
-desktop pointer and keyboard paths. Audit the remaining M9 selection and
-drawing fallbacks for production ownership and parity. Keep host layout,
-input calibration, file transactions and history. Run the release-readiness
-gates after the remaining independently executable changes.
+Next: move the group selection's common editing actions from
+`InkSurface.groupActions` to the bundled selection plugin through the existing
+public editing-action contract. Preserve lock, cut, copy, duplicate, paste,
+shrink and delete presentation and host operations, including order alongside
+other contributions. Test disabled and retained actions against the originating
+selection and document. Continue the M9 and M10 parity audit and quality gates.

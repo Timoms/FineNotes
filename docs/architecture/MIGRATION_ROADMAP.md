@@ -1240,8 +1240,9 @@ playback, replay, recording removal, device-transcription cancellation and
 transcript opening through scoped SDK jobs. The host keeps microphone and
 speech engines, consent, file storage and undo. The latest removal and
 transcript actions check the originating view and recording; removing a
-recording from a notebook does not delete its audio file. Physical recording,
-playback and device transcription remain unverified. See
+recording from a notebook does not delete its audio file. Playback of a
+disposable WAV was verified in Development. Microphone recording and real
+on-device speech transcription remain unverified. See
 `AUTONOMOUS_PROGRESS.md` for individual commits and checks.
 
 Import and export have additional scoped plugin batches covering source and
@@ -1249,17 +1250,19 @@ format choices, conversion and insertion, PDF page selection, progress,
 sharing and result handling. Disposable Development-vault Xournal imports and
 PDF exports were checked. A disposable headless render also showed the built-in
 watermark over a vector PDF backdrop and preserved extractable source text.
-A further headless fixture registered the watermark plugin in an in-memory host
-and checked its export setting and shutdown. The Obsidian dialog, real vault
-storage, later UI changes and real sharing remain unverified.
+The Development PDF dialog produced plain and watermarked A4 vector files in
+the disposable test folder. Both reopened with their original vector text.
+Actual OS share destinations remain unverified.
 
 M9 remains in progress. Pen, eraser, shape, selection and ruler policies now
 have additional scoped plugin jobs. The host retains calibrated input,
 geometry, rendering and history. Shape and table drafts check the source
 document and revision. The Ruler companion entry uses the same plugin-owned
-visibility as the toolbar. Recorded headless scale results are within the
-baseline for erasing and PDF-backed export. Physical pointer and touch
-acceptance remain open.
+visibility as the toolbar. Desktop synthetic mouse and keyboard checks passed
+for pen, highlighter, preset shapes, rectangular and freehand lasso, eraser,
+and undo and redo. Recorded headless scale results are within the baseline
+for erasing and PDF-backed export. Physical stylus and touch acceptance
+remain open.
 
 The approved non-distributive M11 foundation has validated manifests, local
 management, example and template source, and redacted clipboard diagnostics.

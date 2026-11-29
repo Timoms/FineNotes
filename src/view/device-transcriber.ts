@@ -63,9 +63,11 @@ export interface RunningJob {
 }
 
 export class DeviceTranscriber {
-  private client: SpeechClient | null = null;
+  private client: { model: SpeechModelId; worker: SpeechClient } | null = null;
   private current: RunningJob | null = null;
+  private busy = false;
   private cancelled = false;
+  private disposed = false;
   private readonly listeners = new Set<() => void>();
   private notice: Notice | null = null;
   private noticeText: HTMLElement | null = null;
@@ -99,52 +101,53 @@ export class DeviceTranscriber {
 
   /** Transcribe a recording. Resolves once it is done, declined, refused or stopped. */
   async start(job: DeviceJob): Promise<void> {
-    if (job.current && !job.current()) return;
-    if (this.current) {
+    if (this.disposed || job.current?.() === false) return;
+    if (this.busy) {
       new Notice("FineNotes: a recording is already being transcribed on this device.");
       return;
     }
-    const app = this.host.app;
-    const id = this.modelId();
-    const info = speechModelInfo(id);
-    const verdict = lengthVerdict(job.durationMs, id, Platform.isMobile);
-    if (verdict.kind === "too-long") {
-      new Notice(
-        `FineNotes: this recording is longer than ${verdict.limitMinutes} minutes, too long to ` +
-          "transcribe on this device. Use an AI key or your own server (Settings → FineNotes → AI).",
-        12000,
-      );
-      return;
-    }
-    if (verdict.kind === "warn") {
-      const ok = await ConfirmModal.confirm(app, {
-        title: "Transcribe a long recording?",
-        message:
-          `On this device this takes about ${verdict.minutes} minutes and uses battery. ` +
-          "Keep Obsidian open meanwhile; you can go on writing, and stop it at any time.",
-        cta: "Transcribe",
-      });
-      if (!ok || (job.current && !job.current())) return;
-    }
-    const store = this.store(id);
-    await store.check();
-    if (job.current && !job.current()) return;
-    if (store.state.kind !== "ready") {
-      const ok = await ConfirmModal.confirm(app, {
-        title: `Download ${info.label}?`,
-        message:
-          `Transcribing on this device needs the ${info.label} speech model ` +
-          `(${formatSize(totalBytes(store.asset))}), downloaded once from GitHub. It stays in ` +
-          "FineNotes' folder in this vault, so it syncs with it. Nothing you record is sent anywhere.",
-        cta: "Download",
-      });
-      if (!ok || (job.current && !job.current())) return;
-    }
-
+    this.busy = true;
     this.cancelled = false;
-    this.current = { path: job.path, status: "Starting…", percent: 0 };
-    this.showNotice();
     try {
+      const app = this.host.app;
+      const id = this.modelId();
+      const info = speechModelInfo(id);
+      const verdict = lengthVerdict(job.durationMs, id, Platform.isMobile);
+      if (verdict.kind === "too-long") {
+        new Notice(
+          `FineNotes: this recording is longer than ${verdict.limitMinutes} minutes, too long to ` +
+            "transcribe on this device. Use an AI key or your own server (Settings → FineNotes → AI).",
+          12000,
+        );
+        return;
+      }
+      if (verdict.kind === "warn") {
+        const ok = await ConfirmModal.confirm(app, {
+          title: "Transcribe a long recording?",
+          message:
+            `On this device this takes about ${verdict.minutes} minutes and uses battery. ` +
+            "Keep Obsidian open meanwhile; you can go on writing, and stop it at any time.",
+          cta: "Transcribe",
+        });
+        if (!ok || this.cancelled || job.current?.() === false) return;
+      }
+      const store = this.store(id);
+      await store.check();
+      if (this.cancelled || job.current?.() === false) return;
+      if (store.state.kind !== "ready") {
+        const ok = await ConfirmModal.confirm(app, {
+          title: `Download ${info.label}?`,
+          message:
+            `Transcribing on this device needs the ${info.label} speech model ` +
+            `(${formatSize(totalBytes(store.asset))}), downloaded once from GitHub. It stays in ` +
+            "FineNotes' folder in this vault, so it syncs with it. Nothing you record is sent anywhere.",
+          cta: "Download",
+        });
+        if (!ok || this.cancelled || job.current?.() === false) return;
+      }
+
+      this.current = { path: job.path, status: "Starting…", percent: 0 };
+      this.showNotice();
       if (store.state.kind !== "ready") {
         const unsubscribe = store.subscribe(() => this.update(stateText(store.asset, store.state)));
         const ok = await store.download().finally(unsubscribe);
@@ -155,22 +158,31 @@ export class DeviceTranscriber {
       const samples = await decodeForSpeech(await job.read());
       if (this.cancelled) throw new SpeechCancelled();
       const { SpeechClient } = await import("./speech-client");
-      this.client ??= new SpeechClient(async () => {
-        const bytes = await this.store().bytes(store.asset.files[1].name);
-        if (!bytes) throw new Error("the speech recognizer's files are missing");
-        return new TextDecoder().decode(bytes);
-      });
+      if (this.cancelled) throw new SpeechCancelled();
+      if (this.client?.model !== id) {
+        this.client?.worker.dispose();
+        this.client = {
+          model: id,
+          worker: new SpeechClient(async () => {
+            const bytes = await store.bytes(store.asset.files[1].name);
+            if (!bytes) throw new Error("the speech recognizer's files are missing");
+            return new TextDecoder().decode(bytes);
+          }),
+        };
+      }
       this.update("Loading the speech model…");
-      const client = this.client;
+      const client = this.client.worker;
       await client.ensureModel(id, async () => {
         const bytes = await store.bytes();
         if (!bytes) throw new Error("the speech model is missing");
         return bytes;
       });
+      if (this.cancelled) throw new SpeechCancelled();
       const language = speechLanguage(this.host.speechSettings().language);
       const result = await client.transcribe(samples, language, (p) =>
         this.update(`Transcribing on this device… ${p.percent}%`, p.percent),
       );
+      if (this.cancelled) throw new SpeechCancelled();
       if (result.segments.length === 0) {
         new Notice("FineNotes: no speech was heard in this recording.", 8000);
         return;
@@ -179,7 +191,7 @@ export class DeviceTranscriber {
       new Notice(`FineNotes: transcript saved to ${path}.`, 8000);
     } catch (error) {
       if (error instanceof SpeechCancelled || this.cancelled) {
-        new Notice("FineNotes: transcription stopped.");
+        if (this.current && !this.disposed) new Notice("FineNotes: transcription stopped.");
       } else {
         new Notice(
           `FineNotes: transcription on this device failed — ${errorMessage(error)}`,
@@ -187,17 +199,20 @@ export class DeviceTranscriber {
         );
       }
     } finally {
-      this.current = null;
-      this.hideNotice();
-      this.emit();
+      this.busy = false;
+      if (this.current) {
+        this.current = null;
+        this.hideNotice();
+        this.emit();
+      }
     }
   }
 
   /** Stop the running job. */
   cancel(): void {
-    if (!this.current) return;
+    if (!this.busy) return;
     this.cancelled = true;
-    this.client?.cancel();
+    this.client?.worker.cancel();
   }
 
   private update(status: string, percent = this.current?.percent ?? 0): void {
@@ -232,14 +247,13 @@ export class DeviceTranscriber {
   /** Let go of the worker and its model (its files are being removed or replaced). */
   release(): void {
     this.cancel();
-    this.client?.dispose();
+    this.client?.worker.dispose();
     this.client = null;
   }
 
   dispose(): void {
-    this.cancel();
-    this.client?.dispose();
-    this.client = null;
+    this.disposed = true;
+    this.release();
     this.hideNotice();
   }
 }

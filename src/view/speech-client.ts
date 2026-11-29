@@ -41,6 +41,7 @@ export class SpeechClient {
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private idleTimer = 0;
+  private generation = 0;
 
   /** `runtime` gives the whisper.cpp runtime's source (read from the model's folder). */
   constructor(private readonly runtime: () => Promise<string>) {}
@@ -52,7 +53,9 @@ export class SpeechClient {
 
   private async start(): Promise<Worker> {
     if (this.worker) return this.worker;
+    const generation = this.generation;
     const source = await this.runtime();
+    if (generation !== this.generation) throw new SpeechCancelled();
     this.url = URL.createObjectURL(
       new Blob([source, "\n;\n", workerSource], { type: "text/javascript" }),
     );
@@ -86,10 +89,12 @@ export class SpeechClient {
     timeoutMs: number,
     onProgress?: (progress: SpeechProgress) => void,
   ): Promise<SpeechResult> {
+    const generation = this.generation;
     window.clearTimeout(this.idleTimer);
     return this.start().then(
       (worker) =>
         new Promise<SpeechResult>((resolve, reject) => {
+          if (generation !== this.generation) throw new SpeechCancelled();
           const id = this.nextId++;
           const timer =
             timeoutMs > 0
@@ -107,9 +112,13 @@ export class SpeechClient {
   /** Make sure the worker holds model `key`, loading its bytes with `read` if not. */
   async ensureModel(key: string, read: () => Promise<ArrayBuffer>): Promise<void> {
     if (this.worker && this.loaded === key) return;
+    const generation = this.generation;
+    window.clearTimeout(this.idleTimer);
     const model = await read();
+    if (generation !== this.generation) throw new SpeechCancelled();
     this.loaded = "";
     await this.send({ type: "load", model }, [model], LOAD_TIMEOUT_MS);
+    if (generation !== this.generation) throw new SpeechCancelled();
     this.loaded = key;
   }
 
@@ -144,6 +153,7 @@ export class SpeechClient {
 
   /** Terminate the worker, rejecting whatever waits with `error`. */
   private stop(error: Error | null): void {
+    this.generation++;
     window.clearTimeout(this.idleTimer);
     this.worker?.terminate();
     this.worker = null;
