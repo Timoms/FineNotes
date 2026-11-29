@@ -697,7 +697,7 @@ export interface InkSurfaceCallbacks {
   /** Whether highlighter strokes are drawn as straight runs (`ink/straighten.ts`); on when absent. */
   straightenHighlighter?: () => boolean;
   /** Pen plugin decides which pen gestures may run. */
-  penGesturePolicy?: (context: PenGestureContext) => boolean;
+  penGesturePolicy: (context: PenGestureContext) => boolean;
   penStart: (job: PenStartJob) => void;
   /** The eraser plugin routes each dab while the host keeps calibrated geometry. */
   eraserDab: (job: EraserDabJob) => boolean;
@@ -6855,13 +6855,9 @@ export class InkSurface {
   }
 
   private allowPenGesture(kind: PenGestureKind, enabled: boolean): boolean {
-    if (!enabled) return false;
-    const practice = Boolean(this.practice);
     return (
-      this.callbacks.penGesturePolicy?.({ kind, enabled, practice }) ??
-      (enabled &&
-        kind !== "recognized-line" &&
-        (kind === "auto-shape" || kind === "hold-shape" || kind === "circle" ? !practice : true))
+      enabled &&
+      this.callbacks.penGesturePolicy({ kind, enabled, practice: Boolean(this.practice) })
     );
   }
 
@@ -10193,7 +10189,7 @@ export class InkSurface {
     };
     let d: { dx: number; dy: number } | null;
     try {
-      const accepted = this.callbacks.selectionPaste?.(job);
+      const accepted = this.callbacks.selectionPaste(job);
       d = accepted === undefined ? pastePlacement(job) : accepted ? placement.result : null;
     } finally {
       active = false;

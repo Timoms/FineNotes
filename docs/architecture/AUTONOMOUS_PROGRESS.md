@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: local SDK package rehearsal
+## Current status: paused for a diagnostics overwrite risk
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1190,7 +1190,7 @@ and the previous library setting was restored without saving a settings change.
 
 ### Local SDK package rehearsal
 
-`npm run sdk:rehearse` now creates a private SDK package under a new temporary
+`8130cbb` adds `npm run sdk:rehearse`, which creates a private SDK package under a new temporary
 directory. The script bundles only SDK source, emits SDK declarations, compiles
 a TypeScript consumer outside the repository and imports the package by name
 in Node. The package continues to advertise draft SDK 0.1.0. FineNotes remains
@@ -1199,6 +1199,37 @@ added.
 The rehearsal, the three declaration, boundary and template suites (five
 tests), changed-file lint, formatting and diff checks passed. The successful
 artifact was left in its task-owned temporary directory.
+
+### SDK fallback cleanup and Development plugin management
+
+The production surface already receives the pen and selection clipboard
+callbacks in every view. The host no longer duplicates the pen plugin's
+gesture policy in an unreachable fallback. The shared clipboard still works
+when the selection plugin is disabled through the explicit unbound result.
+Five focused suites passed 291 tests. The full suite passed 6,287 tests
+with nine skipped and all coverage thresholds, including notebook
+compatibility. Typecheck, lint, review lint, formatting, diff checks and an
+isolated production build passed.
+
+In Development, the real FineNotes settings controller exposed the
+Selection catalogue row with state, version, SDK range and capabilities.
+Disabling Selection changed its status to disabled; re-enabling restored
+the prior setting and active status. The disposable notebook bytes were
+unchanged. This exercised the native settings controller directly.
+Automated navigation to the nested settings page did not complete.
+
+### Diagnostics overwrite blocker
+
+The user requested a stop for newly discovered silent data loss. The
+`Copy shape diagnostics` command at `src/main.ts:2045` uses the fixed path
+`FineNotes shape diagnostics.md` and calls `vault.modify` for any file found
+there. It neither verifies that the file belongs to FineNotes nor warns
+before replacing it. A disposable fake-vault test added unrelated Markdown
+at that path, supplied a synthetic report through `exportDiagnostics`, and
+ran the registered command. The preservation assertion failed because
+`vault.modify` received the existing file and the replacement report.
+The temporary assertion was removed after recording the reproduction.
+This command was not run in a live vault.
 
 ## Pending acceptance
 
@@ -1220,10 +1251,11 @@ active window still belongs to Development.
 
 Next: verify concurrent vault writes, reload, close and recovery in a
 disposable Development notebook. Check physical pen feel where a device is
-available. Next, verify the Bundled plugins settings rows and restored
-enable/disable state in Development. Continue M10 by auditing remaining
-host compatibility branches against the demonstrated parity and checking
-developer diagnostics for blocked capabilities and dependencies. The
+available. Before further migration, replace the diagnostics overwrite with
+create-only output at an unused path. Reinstall the regression for an
+unrelated Markdown file at the preferred path. Exercise name collisions,
+write failure, the clipboard fallback and unchanged command identity. Then
+continue M10 compatibility cleanup and M11 developer diagnostics. The
 remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
