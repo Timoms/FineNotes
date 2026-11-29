@@ -1,8 +1,23 @@
-import { normalizePath, type Vault } from "obsidian";
+import { normalizePath, type TFile, type Vault } from "obsidian";
 import { availablePath, parentFolder } from "../canvas/image-raster";
 
 /** Reserve output paths across FineNotes views sharing a vault. */
 const pendingPaths = new WeakMap<Vault, Set<string>>();
+const notebookWrites = new WeakMap<Vault, Promise<void>>();
+
+/** Keep notebook name allocation and its staged files together until the write settles. */
+export function withNotebookOutput(vault: Vault, write: () => Promise<TFile>): Promise<TFile> {
+  const pending = notebookWrites.get(vault) ?? Promise.resolve();
+  const result = pending.then(write);
+  notebookWrites.set(
+    vault,
+    result.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return result;
+}
 
 export async function withNewVaultOutput<Result>(
   vault: Vault,

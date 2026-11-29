@@ -1378,6 +1378,26 @@ specification to point to the current declarations and private package
 rehearsal. Six focused suites passed 251 tests, 66 compatibility tests passed,
 and the private package rehearsal, typecheck, lint, review lint, formatting and
 diff checks passed. SDK 1.0 remains open.
+The batch is committed as `ceb90f9`.
+
+### M8.5 Concurrent notebook creation and rollback
+
+The importer and ordinary notebook creation now share an ordered host write
+queue per vault. Name allocation and staged attachments stay inside the same
+operation. A queued import can cancel before staging, and a failed operation
+does not stop later saves. Import rollback checks both the saved path and file
+identity before trashing a staged attachment. The queue does not provide atomic
+create against independent filesystem writers. Disposable tests reproduced
+the same-name race and verified collision handling, queued cancellation, failed
+write recovery and protected replacements. The focused run passed 447 tests,
+including notebook compatibility. The full suite passed 6,324 tests with nine
+skipped, and coverage passed at 93.76% statements, 87.81% branches, 93.96%
+functions and 95.59% lines. Typecheck, lint, review lint, formatting, diff checks
+and an isolated production build passed.
+
+The local Grape model was ready in Development. An exclusively created
+synthetic fixture with 28 strokes was read as `hello world`, `helo world` and
+`[[hel20]]`. This verified real model execution with no cloud request.
 
 ## Pending acceptance
 
@@ -1397,12 +1417,13 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: cover overlapping M8.5 notebook saves and attachment rollback in
-`ImportNotebookModal.save`. Two dialogs can still choose the same target
-before either writes. Verify with disposable fixtures and serialize allocation
-and staging per vault. The on-device handwriting model is ready in Development,
-so exercise real recognition with a generated disposable ink fixture. Then
-finish the SDK lifecycle audit and remaining software acceptance.
+Next: use the disposable Development handwriting fixture to check `helo`,
+apply a correction with an isolated correction store, and verify semantic
+selection and handwritten link results. Audit saved Ask chat writes in
+`src/view/ask-chats-io.ts` and the chat lifetime in `InkView`; a same-path
+overwrite currently has no revision check. Use `Vault.process` and a fresh
+conflict copy for an externally changed chat. Continue SDK stabilization and
+remaining software acceptance afterward.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

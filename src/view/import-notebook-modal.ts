@@ -46,6 +46,7 @@ import { isPdf, readPdf } from "../import/pdf";
 import { readPdfPages } from "./pdf-reading";
 import { FolderSuggestModal } from "./folder-suggest";
 import { measurePdfPages, rasterizePdfFirstPage } from "./pdf-pages";
+import { withNotebookOutput } from "./vault-output";
 
 export interface ImportNotebookOptions {
   current: () => boolean;
@@ -591,10 +592,19 @@ export class ImportNotebookModal extends Modal {
     }
   }
 
-  /** Write one converted notebook and its attachments; returns the notebook file. */
-  private async save(result: ImportResult): Promise<TFile> {
-    const vault = this.app.vault;
+  /** A queued save can cancel safely until it starts staging attachments. */
+  private save(result: ImportResult): Promise<TFile> {
     const dir = normalizeFolder(this.folder);
+    return withNotebookOutput(this.app.vault, () => {
+      if (this.closed || !this.options.current())
+        throw new DOMException("Import cancelled", "AbortError");
+      return this.writeNotebook(result, dir);
+    });
+  }
+
+  /** Write one converted notebook and its attachments; returns the notebook file. */
+  private async writeNotebook(result: ImportResult, dir: string): Promise<TFile> {
+    const vault = this.app.vault;
     const parent = dir ? vault.getFolderByPath(dir) : vault.getRoot();
     const taken = new Set(parent?.children.map((child) => child.name) ?? []);
     const paths = notebookPaths(dir, result.title, "notebook", this.options.ownFolder, taken);
@@ -604,7 +614,7 @@ export class ImportNotebookModal extends Modal {
     const notePath = normalizePath(joinVaultPath(paths.folder, paths.fileName));
     if (paths.attachments) result.doc.folders = { ...paths.attachments };
 
-    const created: TFile[] = [];
+    const created: { file: TFile; path: string }[] = [];
     try {
       const saved = new Map<string, string>();
       for (const attachment of result.attachments) {
@@ -618,7 +628,7 @@ export class ImportNotebookModal extends Modal {
           notePath,
           paths.attachments?.images,
         );
-        created.push(file);
+        created.push({ file, path: file.path });
         saved.set(attachment.name, file.path);
       }
       relinkAttachments(result.doc, saved);
@@ -633,7 +643,8 @@ export class ImportNotebookModal extends Modal {
       return await vault.create(notePath, content);
     } catch (error) {
       const cleanupErrors: string[] = [];
-      for (const file of created.reverse()) {
+      for (const { file, path } of created.reverse()) {
+        if (file.path !== path || vault.getFileByPath(path) !== file) continue;
         try {
           await this.app.fileManager.trashFile(file);
         } catch (cleanupError) {

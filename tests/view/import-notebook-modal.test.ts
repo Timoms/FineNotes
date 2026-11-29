@@ -65,18 +65,29 @@ function result(attachments = 0): ImportResult {
   };
 }
 
+function savedFile(path: string): TFile {
+  return { path, name: path.split("/").at(-1) } as TFile;
+}
+
 function setup(
   current: () => boolean = () => true,
   run: (job: NotebookImportJob) => Promise<void> = runNotebookImport,
   select: (files: readonly NotebookImportCandidate[]) => NotebookImportFileSelection = selectFiles,
 ) {
   const trashFile = vi.fn(async () => undefined);
-  const create = vi.fn(async () => ({ path: "Notes/Lecture.notebook.md" }) as TFile);
+  const files = new Map<string, TFile>();
+  const create = vi.fn(async (path: string, _content: string) => {
+    const file = savedFile(path);
+    files.set(path, file);
+    return file;
+  });
   const open = vi.fn(async () => undefined);
   const getFiles = vi.fn((): TFile[] => []);
+  const getFileByPath = vi.fn((path: string) => files.get(path) ?? null);
   const app = {
     vault: {
-      getFolderByPath: () => ({ children: [] }),
+      getFolderByPath: () => ({ children: [...files.values()] }),
+      getFileByPath,
       getRoot: () => ({ children: [] }),
       getFiles,
       createFolder: vi.fn(async () => undefined),
@@ -92,7 +103,16 @@ function setup(
     ownFolder: false,
     open,
   });
-  return { modal, subject: modal as unknown as Subject, trashFile, create, open, getFiles };
+  return {
+    app,
+    modal,
+    subject: modal as unknown as Subject,
+    trashFile,
+    create,
+    open,
+    getFiles,
+    files,
+  };
 }
 
 beforeEach(() => {
@@ -104,11 +124,55 @@ beforeEach(() => {
 });
 
 describe("notebook import saving", () => {
+  it.each([false, true])(
+    "coordinates overlapping dialogs with second save cancelled = %s",
+    async (cancel) => {
+      const { app, subject, create, files, open } = setup();
+      let current = true;
+      const other = new ImportNotebookModal(app, {
+        current: () => current,
+        run: runNotebookImport,
+        selectFiles,
+        folder: "Notes",
+        ownFolder: false,
+        open,
+      }) as unknown as Subject;
+      const persist = create.getMockImplementation()!;
+      let releaseFirst!: () => void;
+      const writing = new Promise<void>((resolve) => (releaseFirst = resolve));
+      create.mockImplementationOnce(async (path, content) => {
+        await writing;
+        return persist(path, content);
+      });
+      const first = subject.save(result());
+      await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+      const second = other.save(result());
+      await Promise.resolve();
+      current = !cancel;
+      releaseFirst();
+      if (cancel) {
+        await expect(second).rejects.toMatchObject({ name: "AbortError" });
+        await expect(first).resolves.toMatchObject({ path: "Notes/Lecture.notebook.md" });
+        expect(files.size).toBe(1);
+        return;
+      }
+      const saved = await Promise.all([first, second]);
+
+      expect(saved.map((file) => file.path)).toEqual([
+        "Notes/Lecture.notebook.md",
+        "Notes/Lecture 1.notebook.md",
+      ]);
+      expect(files.size).toBe(2);
+    },
+  );
+
   it("trashes attachments when the notebook file cannot be created", async () => {
-    const first = { path: "Notes/page-1.png" } as TFile;
-    const second = { path: "Notes/page-2.png" } as TFile;
+    const first = savedFile("Notes/page-1.png");
+    const second = savedFile("Notes/page-2.png");
     state.saveAttachment.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
-    const { subject, trashFile, create } = setup();
+    const { subject, trashFile, create, files } = setup();
+    files.set(first.path, first);
+    files.set(second.path, second);
     create.mockRejectedValueOnce(new Error("Disk full"));
 
     await expect(subject.save(result(2))).rejects.toThrow("Disk full");
@@ -117,25 +181,61 @@ describe("notebook import saving", () => {
     expect(trashFile).toHaveBeenNthCalledWith(2, first);
   });
 
+  it("continues queued notebook writes after a failed save", async () => {
+    const { subject, create, files } = setup();
+    create.mockRejectedValueOnce(new Error("Disk full"));
+    const failed = subject.save(result());
+    const next = subject.save(result());
+
+    await expect(failed).rejects.toThrow("Disk full");
+    await expect(next).resolves.toMatchObject({ path: "Notes/Lecture.notebook.md" });
+    expect(files.size).toBe(1);
+  });
+
   it("rolls back staged attachments if a later attachment cannot be written", async () => {
-    const first = { path: "Notes/page-1.png" } as TFile;
+    const first = savedFile("Notes/page-1.png");
     state.saveAttachment.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("Disk full"));
-    const { subject, trashFile, create } = setup();
+    const { subject, trashFile, create, files } = setup();
+    files.set(first.path, first);
     await expect(subject.save(result(2))).rejects.toThrow("Disk full");
     expect(trashFile).toHaveBeenCalledExactlyOnceWith(first);
     expect(create).not.toHaveBeenCalled();
   });
 
   it("reports both the write error and any staged-attachment cleanup error", async () => {
-    const first = { path: "Notes/page-1.png" } as TFile;
+    const first = savedFile("Notes/page-1.png");
     state.saveAttachment.mockResolvedValueOnce(first).mockRejectedValueOnce(new Error("Disk full"));
-    const { subject, trashFile, create } = setup();
+    const { subject, trashFile, create, files } = setup();
+    files.set(first.path, first);
     trashFile.mockRejectedValueOnce(new Error("Trash unavailable"));
     await expect(subject.save(result(2))).rejects.toThrow(
       "Disk full Cleanup also failed (Trash unavailable).",
     );
     expect(trashFile).toHaveBeenCalledExactlyOnceWith(first);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("leaves externally replaced or moved attachments alone when the notebook save fails", async () => {
+    const first = savedFile("Notes/page-1.png");
+    const second = savedFile("Notes/page-2.png");
+    const { subject, trashFile, create, files } = setup();
+    files.set(first.path, first);
+    files.set(second.path, second);
+    state.saveAttachment.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const replacement = savedFile(first.path);
+    create.mockImplementationOnce(async () => {
+      files.set(first.path, replacement);
+      files.delete(second.path);
+      (second as { path: string }).path = "Notes/moved.png";
+      files.set(second.path, second);
+      throw new Error("Disk full");
+    });
+
+    await expect(subject.save(result(2))).rejects.toThrow("Disk full");
+
+    expect(trashFile).not.toHaveBeenCalled();
+    expect(files.get(first.path)).toBe(replacement);
+    expect(files.get(second.path)).toBe(second);
   });
 
   it("does not save a PDF when the dialog closes while the file is being read", async () => {
@@ -454,7 +554,7 @@ describe("notebook import saving", () => {
     );
     await row!.button("Open").click();
     expect(open).toHaveBeenCalledOnce();
-    expect(open).toHaveBeenCalledWith({ path: "Notes/Lecture.notebook.md" });
+    expect(open).toHaveBeenCalledWith(savedFile("Notes/Lecture.notebook.md"));
   });
 
   it("allows a result action to open its notebook once, after closing the dialog", async () => {

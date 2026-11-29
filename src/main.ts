@@ -229,6 +229,7 @@ import {
   renameCalculatorHistory,
 } from "./sdk/calculator-engine/calculator-store";
 import { writeSystemText } from "./view/system-clipboard";
+import { withNotebookOutput } from "./view/vault-output";
 import { startAppSmartClip } from "./view/app-smart-clip";
 
 /** How many times the Text tool's hint pill is shown before it stops by itself. */
@@ -2561,22 +2562,21 @@ export default class GoodObsidianPlugin extends Plugin {
   ): Promise<TFile | null> {
     const dir = normalizeFolder(folder ?? this.newNotebookFolder());
     try {
-      const parent = dir ? this.app.vault.getFolderByPath(dir) : this.app.vault.getRoot();
-      const taken = new Set(parent?.children.map((child) => child.name) ?? []);
-      const paths = notebookPaths(dir, title, choices.type, ownFolder, taken);
-      for (const path of paths.folders) {
-        if (!this.app.vault.getFolderByPath(path)) await this.app.vault.createFolder(path);
-      }
-      const name = paths.fileName;
-      const heading = cleanTitle(title) || stripInkSuffix(name);
-      const content = buildInkFile(
-        newNoteBody(heading, new Date().toISOString()),
-        await build(heading, paths.attachments, paths.folder),
-      );
-      const file = await this.app.vault.create(
-        normalizePath(joinVaultPath(paths.folder, name)),
-        content,
-      );
+      const vault = this.app.vault;
+      const file = await withNotebookOutput(vault, async () => {
+        const parent = dir ? vault.getFolderByPath(dir) : vault.getRoot();
+        const taken = new Set(parent?.children.map((child) => child.name) ?? []);
+        const paths = notebookPaths(dir, title, choices.type, ownFolder, taken);
+        for (const path of paths.folders) {
+          if (!vault.getFolderByPath(path)) await vault.createFolder(path);
+        }
+        const heading = cleanTitle(title) || stripInkSuffix(paths.fileName);
+        const content = buildInkFile(
+          newNoteBody(heading, new Date().toISOString()),
+          await build(heading, paths.attachments, paths.folder),
+        );
+        return vault.create(normalizePath(joinVaultPath(paths.folder, paths.fileName)), content);
+      });
       if (!open) return file;
       // Straight into the notebook view, in the current tab, focused.
       const tab = this.app.workspace.getLeaf(false);
