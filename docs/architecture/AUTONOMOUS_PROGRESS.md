@@ -1325,11 +1325,26 @@ suite passed 6,312 tests with nine skipped and coverage of 93.76% statements,
 compatibility tests, typecheck, lint, review lint, formatting, diff checks and
 an isolated production build passed. The verified build was deployed and byte
 compared only in Development.
+Commit `73468b1` records the change. The real Development export from the
+disposable archive notebook produced a 24,767-byte PDF and no partial file.
+PDFKit reopened and rendered one 448.78 × 580.74 pt page with the expected red
+stroke. The imported notebook's bytes stayed unchanged. Real sharing and a
+live watermark overlay on a PDF backdrop remain open.
 
 The Node v26.13.0 scale run measured erase at 0.8 and 2.4 ms (50 and 200 pages),
 within the 0.8–0.9 and 2.3–2.5 ms baseline ranges. The 100-page PDF-backed
 export took 11,010 ms and produced 3.5 MB with 2.8 MB peak heap, within the
 recorded 10,833–11,070 ms baseline. This is a headless result.
+
+### M9 Ruler companion ownership
+
+The pen companion's ruler toggle now calls the scoped ruler plugin. The
+plugin reads visibility and sets the next value through its existing public
+service, so a ruler shown from the companion is hidden when its owner stops.
+Tests reproduce the old direct Core call and check detachment, disabled
+callbacks, toolbar state and settings persistence. Focused SDK, surface and
+ruler suites passed 249 tests. Typecheck, changed-file lint, review lint,
+formatting and diff checks passed. No physical pointer test was performed.
 
 ## Pending acceptance
 
@@ -1349,11 +1364,12 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: route the pen companion's ruler toggle through the view-scoped ruler
-plugin in `InkView.runCompanionAction`. The existing direct toggle bypasses
-the ruler plugin's visibility ownership, so a ruler opened that way can stay
-visible after disable. Verify disposal, stale bindings and unchanged notebook
-bytes. Then finish drawing and SDK parity work and the Development PDF check.
+Next: bind active shape and table presets in `InkSurface.inkDown` to the same
+document, page and revision checks that protect pen drafts. Reproduce release
+after replacement or revision change using disposable fixtures. Verify that
+the original gesture keeps its ordinary cancellation and undo behavior and
+that a revoked gesture leaves no document edit or preview. Continue the
+drawing and SDK parity checks afterward.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

@@ -10,20 +10,48 @@ describe("SDK ruler adapter", () => {
       surface: { cancelPluginRulerPointer },
     });
     const first = view.registerRulerPointer(() => true, {
+      toggle: () => {},
       start: () => "drag",
       move: () => {},
       finish: () => {},
+      touch: () => {},
     });
     const second = view.registerRulerPointer(() => true, {
+      toggle: () => {},
       start: () => "guide",
       move: () => {},
       finish: () => {},
+      touch: () => {},
     });
     first.dispose();
     expect(cancelPluginRulerPointer).not.toHaveBeenCalled();
     second.dispose();
     second.dispose();
     expect(cancelPluginRulerPointer).toHaveBeenCalledOnce();
+  });
+
+  it("routes the pen companion toggle only through the current ruler binding", () => {
+    const toggle = vi.fn();
+    const nativeToggle = vi.fn();
+    const current = vi.fn(() => true);
+    const view = Object.assign(Object.create(InkView.prototype), {
+      surface: { toggleRuler: nativeToggle, cancelPluginRulerPointer: vi.fn() },
+      plugin: { pluginToolbar: { has: () => true } },
+    }) as InstanceType<typeof InkView>;
+    const binding = view.registerRulerPointer(current, {
+      toggle,
+      start: () => "guide",
+      move: () => {},
+      finish: () => {},
+      touch: () => {},
+    });
+    view["runCompanionAction"]("ruler");
+    current.mockReturnValue(false);
+    view["runCompanionAction"]("ruler");
+    binding.dispose();
+    view["runCompanionAction"]("ruler");
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(nativeToggle).not.toHaveBeenCalled();
   });
 
   it("uses the existing instrument and settings persistence without editing a notebook", () => {

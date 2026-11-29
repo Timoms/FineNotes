@@ -179,6 +179,10 @@ describe("production ruler plugin", () => {
     expect(route({ hit: false, inkTool: true, active: false })).toBe("guide");
     expect(route({ hit: false, inkTool: false, active: false })).toBe("free");
     expect(route({ hit: false, inkTool: false, active: true })).toBe("drag");
+    handler.toggle();
+    expect(snapshot.visible).toBe(true);
+    handler.toggle();
+    expect(snapshot.visible).toBe(false);
     const item = toolbar.get("ruler/button")!;
     expect(item.legacyToolbarId).toBe("ruler");
     expect(item.hideInPractice).toBe(true);
@@ -217,9 +221,10 @@ describe("production ruler plugin", () => {
     expect(hide.closeOnRun).toBe(true);
     hide.run();
     expect(snapshot.visible).toBe(false);
-    item.run("v");
+    handler.toggle();
     expect(snapshot.visible).toBe(true);
     await host.disable("ruler");
+    handler.toggle();
     expect(route({ hit: true, inkTool: true, active: false })).toBe("free");
     const findObstruction = vi.fn(() => 0);
     const stopBefore = vi.fn();

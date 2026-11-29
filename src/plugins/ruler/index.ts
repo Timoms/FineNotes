@@ -60,6 +60,7 @@ export function rulerPlugin(): PluginDefinition {
         const ruler = context.service("ruler");
         context.onView((view) => {
           ruler.registerPointer(view, {
+            toggle: () => ruler.setVisible(view, !ruler.read(view).visible),
             start: rulerPointerRoute,
             move: rulerPointerMove,
             finish: rulerPointerFinish,

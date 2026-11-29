@@ -44,12 +44,16 @@ export function rulerProvider(ports: RulerPorts): (session: PluginSession) => Ru
     return {
       registerPointer: (view, handler) => {
         check(view);
+        const toggle = session.guard(() => handler.toggle());
         const start = session.guard((context: RulerPointerContext) => handler.start(context));
         const move = session.guard((job: RulerMoveJob) => handler.move(job));
         const finish = session.guard((job: RulerFinishJob) => handler.finish(job));
         const touch = session.guard((job: RulerTouchJob) => handler.touch(job));
         return view.resources.add(
           ports.registerPointer(view.id, () => session.isCurrent(view), {
+            toggle: () => {
+              if (session.isCurrent(view)) toggle();
+            },
             start: (context) => (session.isCurrent(view) ? (start(context) ?? "free") : "free"),
             move: (job) => {
               if (session.isCurrent(view)) move(job);

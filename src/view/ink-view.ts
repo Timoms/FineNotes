@@ -2466,9 +2466,8 @@ export class InkView extends TextFileView {
     }
     if (action === "stickers" || action === "sticky" || action === "color") return;
     if (action === "ruler") {
-      if (!this.plugin.pluginToolbar.has("ruler/button")) return;
-      const active = this.surface?.toggleRuler() ?? false;
-      this.toolbar?.setRulerActive(active);
+      const binding = this.rulerPointer;
+      if (binding?.current()) binding.handler.toggle();
       return;
     }
     if (this.isProtected()) return;

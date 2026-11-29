@@ -1442,6 +1442,8 @@ export interface RulerTouchJob {
 }
 
 export interface RulerPointerHandler {
+  /** Toggle the instrument from the pen companion menu. */
+  toggle(): void;
   start(context: RulerPointerContext): RulerPointerRoute;
   move(job: RulerMoveJob): void;
   finish(job: RulerFinishJob): void;
