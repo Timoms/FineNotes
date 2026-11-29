@@ -1,6 +1,6 @@
 # Autonomous migration progress
 
-## Current batch: pen rejoin and notebook save integrity
+## Current status: migration paused for a closing-save race
 
 The starting checkout was clean at `73b4ebf`. The M8.2 plugin migration and
 the previous full quality-gate results are recorded in `MIGRATION_ROADMAP.md`.
@@ -1039,6 +1039,27 @@ passed. Two earlier full runs hit time limits in unchanged large-file,
 declaration or geometry tests under higher concurrency. Desktop Obsidian and
 physical Pencil behavior were not exercised in this batch.
 
+### Closing-save blocker found when resuming from `d74869a`
+
+The user authorized drawing migration to resume within the Obsidian vault
+queue's consistency boundary, with a stop for any newly discovered silent data
+loss. A disposable fixture reproduced such a loss during view close. No live
+vault or drawing code was changed.
+
+In the revision-checked write fixture in `tests/view/ink-view-file.test.ts`,
+set an initial body edit, then use `delay` to set a second body edit and call
+`requestBodySave()` inside the pending vault callback. Call `onClose()` and
+assert that the persisted body contains the second edit. At `d74869a` the
+assertion failed because only the first edit was on disk. There was no notice.
+The temporary assertion was removed after reproducing the failure.
+
+`InkView.writeFile` clears the view after a closing save if the encoder's page
+edit count is unchanged. The text layer's input handler continues to update
+`noteBody` and calls `requestBodySave`, which does not advance that count.
+Closing can therefore clear the later body edit and invalidate the queued save.
+The vault compare still protects the external revision, so this is a separate
+loss of a local edit within the same view.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -1057,11 +1078,14 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify concurrent vault writes and reload/close behavior in a disposable
-Development notebook, then check physical pen feel and rejoin timing where a
-device is available. Keep further drawing-engine migration paused until this
-integrity fix has been reviewed against the documented storage boundary. The
-remaining roadmap includes the
+Next: address the closing-save blocker before any further drawing migration.
+Reinstate the fixture described above as a passing regression. Track body edits
+alongside page edits in the save snapshot and ensure unload saves the newer
+revision before clearing or destroying the view. Keep the existing in-transaction
+external conflict check and add delayed close and replacement coverage.
+After that, verify concurrent vault writes and reload/close behavior in a
+disposable Development notebook and check physical pen feel where a device is
+available. The remaining roadmap includes the
 import parity audit and lifecycle and SDK stabilization audit, then
 continue the M8.6 export audit and remaining M8.4 audio orchestration, including
 sidebar lifecycle and remaining behavior; then migrate remaining selection paste decisions where they belong to the selection tool, preserving shared
