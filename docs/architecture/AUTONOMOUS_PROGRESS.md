@@ -1652,3 +1652,24 @@ notebooks on the authorized devices, and use synthetic data for provider
 checks with existing user-authorized configuration. Record the device, OS,
 stylus and exact results in this journal before closing the matching gate.
 Review the stable SDK freeze after those gates pass.
+
+### Final release review on 2026-11-29
+
+The checkout at `5a58f2d` passed 6,344 tests with nine skipped. Coverage
+passed at 93.77% statements, 87.83% branches, 93.98% functions and 95.61%
+lines. The 146 notebook compatibility and SDK boundary checks, private package
+rehearsal, typecheck, lint, review lint, formatting and isolated production
+build passed. The built `main.js`, `manifest.json` and `styles.css` matched
+the canonical Development installation byte-for-byte. The Development host
+reported 36 active bundled plugins.
+
+In a visible Development window, a disposable comment marker opened an
+editable dialog with annotations enabled and a read-only dialog after disable.
+Re-enabling the plugin and undoing the test restored the notebook byte-for-byte.
+The template README's stale SDK version was corrected to 0.2.2.
+
+The reproducible remaining procedures and evidence requirements are in
+`RELEASE_ACCEPTANCE.md`. The visible shape-style menu, system clipboard,
+physical device, microphone, configured cloud and native share tests remain
+open. Full production feature parity and SDK 1.0 acceptance depend on those
+outstanding checks.
