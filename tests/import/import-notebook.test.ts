@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { unzipSync, zipSync } from "fflate";
 import { importNotebooks } from "./import-with-plugin";
 import { IMPORT_EXTENSIONS, relinkAttachments } from "../../src/import/import-notebook";
@@ -15,8 +15,8 @@ import { note, point } from "./saber-builders";
 import { rmOld } from "./remarkable-builders";
 import { buildSupernote } from "./supernote-builders";
 import { freenotes } from "./freenotes-builders";
-import { visitBackup } from "../../src/plugins/notebook-import";
-import type { NotebookImportBackup } from "../../src/sdk";
+import { selectArchiveFormat, visitBackup } from "../../src/plugins/notebook-import";
+import type { ArchiveNotebookFormat, NotebookImportBackup } from "../../src/sdk";
 
 const PAGE = "11111111-0000-0000-0000-00000000000A";
 
@@ -114,6 +114,31 @@ describe("importNotebooks", () => {
     expect(held.current).toBe(false);
     await held.importPacked(0);
     expect(batch.results).toHaveLength(1);
+  });
+
+  it("probes the backup, each packed archive and each package folder once through the SDK", async () => {
+    const packed = zip({
+      "Packed.goodnotes": goodnotes("Packed"),
+      "Unpacked.note/Session.plist": keyedArchive({
+        $class: "NoteTakingSession",
+        name: "Unpacked",
+        richText: {},
+      }),
+    });
+    const decisions: Array<ArchiveNotebookFormat | null> = [];
+    let retained!: (format: ArchiveNotebookFormat) => boolean;
+    const batch = await importNotebooks(packed, "Backup.zip", {
+      selectArchive: (matches) => {
+        retained = matches;
+        const choice = selectArchiveFormat(matches);
+        decisions.push(choice);
+        return choice;
+      },
+    });
+    expect(decisions).toEqual([null, "goodnotes", "notability"]);
+    expect(batch.results.map((item) => item.title)).toEqual(["Packed", "Unpacked"]);
+    expect(batch.failures).toEqual([]);
+    expect(retained("notability")).toBe(false);
   });
 
   it("reports files it cannot use instead of throwing", async () => {
@@ -359,6 +384,25 @@ describe("importNotebooks, one notebook at a time", () => {
       "The PDF's page sizes could not be read, so its pages may be out of place.",
     ]);
   });
+});
+
+it("stops measuring archive PDFs when the job is cancelled", async () => {
+  const note = zip({
+    "Slides/Session.plist": keyedArchive({ $class: "NoteTakingSession", richText: {} }),
+    "Slides/PDFs/one.pdf": PDF,
+    "Slides/PDFs/two.pdf": PDF,
+  });
+  let cancelled = false;
+  const measurePdf = vi.fn(async () => {
+    cancelled = true;
+    return [{ width: 960, height: 540 }];
+  });
+  const batch = await importNotebooks(note, "Slides.note", {
+    measurePdf,
+    cancelled: () => cancelled,
+  });
+  expect(measurePdf).toHaveBeenCalledOnce();
+  expect(batch).toEqual({ results: [], failures: [] });
 });
 
 describe("importNotebooks: PDFs placed as pictures", () => {

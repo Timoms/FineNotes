@@ -9,6 +9,7 @@ export type SelectSingleNotebookFormat = (
 /** Archive formats, identified by host-owned entry inspection. */
 export type ArchiveNotebookFormat =
   "template" | "goodnotes" | "freenotes" | "saber" | "remarkable" | "notability";
+/** Inspect an archive's format matches synchronously. Null leaves the host to check for a backup. */
 export type SelectArchiveNotebookFormat = (
   matches: (format: ArchiveNotebookFormat) => boolean,
 ) => ArchiveNotebookFormat | null;

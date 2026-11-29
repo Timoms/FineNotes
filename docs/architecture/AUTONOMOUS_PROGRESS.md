@@ -1286,6 +1286,28 @@ passed. Typecheck, lint, review lint, formatting, diff checks and an isolated
 production build passed. No device recording, speech model run or cloud
 request was made.
 
+The verified build at `266e1ee` was deployed only to Development. A generated
+one-second silent WAV played through the real Audio sidebar and reopened the
+player. The sidebar dispatched one on-device selection to a stub. With a
+synthetic configured provider, the destination menu opened; its native menu
+items were not verified through the desktop CLI. The disposable notebook's
+bytes stayed unchanged. No recording, model run or cloud request was made.
+
+### M8.5 Archive dispatch and cancellation
+
+The existing public selector now chooses the archive reader before full
+inflation for a single notebook, a packed backup entry or an unpacked package
+folder. The host inspects file names and only reads entry data during a
+reMarkable probe. Backup ordering and the existing package candidates stay in
+place. The host validates the selector result and expires its probe after use.
+Cancelling Notability import during PDF measurement prevents later measurement
+and conversion. Focused importer, modal and SDK suites passed 279 tests. The
+full suite passed 6,307 tests with nine skipped and coverage of 93.76%
+statements, 87.81% branches, 93.96% functions and 95.59% lines. Sixty-six
+focused notebook compatibility tests passed, as did typecheck, lint, review
+lint, formatting, diff checks and an isolated production build. Real archive
+dispatch beyond the prior disposable Xournal check remains unverified.
+
 ## Pending acceptance
 
 - Exercise a correction, semantic selection and handwritten links with suitable
@@ -1304,12 +1326,11 @@ The configured `.deploy-target` points to its plugin directory; recheck its
 canonical destination before each deployment. Before UI actions, verify the
 active window still belongs to Development.
 
-Next: verify the Development Audio sidebar with a disposable recording file.
-Then eliminate the duplicate M8.5 archive classification in
-`src/import/import-notebook.ts`: let the existing SDK selector decide which
-archive reader to use before full inflation, keeping backup ordering,
-content-based format detection and cancellation. Continue export, drawing
-and SDK parity work after focused importer and compatibility tests.
+Next: reproduce collisions between two PDF exports to the same target in
+`tests/view/ink-view-pdf-export.test.ts`. Reserve streamed staging and final
+paths and composed output paths in the host. Verify that cleanup only removes
+the partial file created by that export. Then exercise a disposable archive
+and PDF export in Development, and continue drawing and SDK parity work.
 Then audit remaining ruler accessory workflows and shape recognition. Preserve calibrated geometry and prevent
 interrupted gestures from creating ink. Preserve all
 selection modes, Smart Clip, protection, history and calibrated input. Preserve calibrated

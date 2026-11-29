@@ -219,6 +219,7 @@ async function fromBytes(
     batch.failures.push({ name: fileName, reason: `It could not be read (${errorText(error)}).` });
     return;
   }
+  if (options.cancelled?.()) return;
   if (single) {
     let result: ImportResult;
     try {
@@ -267,32 +268,9 @@ async function collect(
   depth: number,
   options: ImportOptions,
 ): Promise<void> {
-  // Whether this zip is itself one notebook: the readers decide from names alone.
-  const index: Files = new Map(names.map((name) => [name, EMPTY]));
-  // A reMarkable document is told by its `.content` file's JSON, so that one is read.
-  const remarkable =
-    names.some((name) => name.endsWith(".content")) &&
-    safely(() => isRemarkableDocument(readEntries(bytes, (n) => n.endsWith(".content"))));
-  if (
-    isTemplatePackage(index) ||
-    isGoodnotes(index) ||
-    isNotability(index) ||
-    isSaberArchive(index) ||
-    isFreenotes(index) ||
-    remarkable
-  ) {
-    if (options.cancelled?.()) return;
-    let files: Files;
-    try {
-      files = readEntries(bytes, () => true);
-    } catch (e) {
-      batch.failures.push({ name: fileName, reason: `It could not be read (${errorText(e)}).` });
-      return;
-    }
-    await convert(files, fileName, batch, options);
-    return;
-  }
-  if (depth >= MAX_NESTING) return;
+  const read = (keep: (name: string) => boolean): Files => readEntries(bytes, keep);
+  if (await importArchive(names, read, fileName, batch, options)) return;
+  if (depth >= MAX_NESTING || options.cancelled?.()) return;
 
   // A backup: notebooks packed inside as files, or as unzipped package folders.
   // PDFs inside a backup need pdf.js; they are left for the dialog's own PDF path.
@@ -340,23 +318,20 @@ async function collect(
       working = true;
       try {
         const prefix = `${folder}/`;
-        let files: Files;
-        try {
-          const entries = readEntries(bytes, (n) => n.startsWith(prefix) && !n.endsWith("/"));
-          files = new Map([...entries].map(([n, data]) => [n.slice(prefix.length), data]));
-        } catch (e) {
-          batch.failures.push({ name: folder, reason: `It could not be read (${errorText(e)}).` });
-          return;
-        }
-        if (
-          isGoodnotes(files) ||
-          isNotability(files) ||
-          isSaberArchive(files) ||
-          isFreenotes(files) ||
-          safely(() => isRemarkableDocument(files))
-        ) {
-          await convert(files, folder, batch, options);
-        }
+        const member = (name: string): boolean => name.startsWith(prefix) && !name.endsWith("/");
+        const relative = (name: string): string => name.slice(prefix.length);
+        const readFolder = (keep: (name: string) => boolean): Files => {
+          const entries = readEntries(bytes, (name) => member(name) && keep(relative(name)));
+          return new Map([...entries].map(([name, data]) => [relative(name), data]));
+        };
+        await importArchive(
+          names.filter(member).map(relative),
+          readFolder,
+          folder,
+          batch,
+          options,
+          true,
+        );
       } finally {
         working = false;
       }
@@ -371,8 +346,66 @@ async function collect(
   }
 }
 
+/** Let the plugin choose a reader before inflating the selected notebook. */
+async function importArchive(
+  names: readonly string[],
+  read: (keep: (name: string) => boolean) => Files,
+  fileName: string,
+  batch: ImportBatch,
+  options: ImportOptions,
+  packageFolder = false,
+): Promise<boolean> {
+  if (options.cancelled?.()) return true;
+  const entries: Files = new Map(names.map((name) => [name, EMPTY]));
+  const isContent = (name: string): boolean => name.endsWith(".content");
+  const checks: Record<Exclude<ArchiveNotebookFormat, "template">, () => boolean> = {
+    goodnotes: () => isGoodnotes(entries),
+    freenotes: () => isFreenotes(entries),
+    saber: () => isSaberArchive(entries),
+    // Only reMarkable needs entry data to identify its format.
+    remarkable: () => names.some(isContent) && safely(() => isRemarkableDocument(read(isContent))),
+    notability: () => isNotability(entries),
+  };
+  const tested = new Map<ArchiveNotebookFormat, boolean>();
+  let choosing = true;
+  const matches = (format: ArchiveNotebookFormat): boolean => {
+    if (!choosing || options.cancelled?.()) return false;
+    if (!tested.has(format)) {
+      const matched =
+        format === "template"
+          ? isTemplatePackage(entries) &&
+            (!packageFolder || (Object.keys(checks) as (keyof typeof checks)[]).some(matches))
+          : checks[format]?.() === true;
+      tested.set(format, matched);
+    }
+    return tested.get(format) === true;
+  };
+  try {
+    let selected: ArchiveNotebookFormat | null;
+    try {
+      selected = options.selectArchive(matches);
+      if (options.cancelled?.()) return true;
+      if (selected === null) return false;
+      if (!matches(selected)) throw new Error("Invalid import archive selection");
+    } finally {
+      choosing = false;
+    }
+    await convert(
+      selected,
+      read(() => true),
+      fileName,
+      batch,
+      options,
+    );
+  } catch (error) {
+    batch.failures.push({ name: fileName, reason: `It could not be read (${errorText(error)}).` });
+  }
+  return true;
+}
+
 /** Convert one notebook's entries and hand the result over. */
 async function convert(
+  selected: ArchiveNotebookFormat,
   files: Files,
   fileName: string,
   batch: ImportBatch,
@@ -381,17 +414,6 @@ async function convert(
   const title = baseName(fileName);
   let result: ImportResult;
   try {
-    const tests: Record<ArchiveNotebookFormat, () => boolean> = {
-      template: () => isTemplatePackage(files),
-      goodnotes: () => isGoodnotes(files),
-      freenotes: () => isFreenotes(files),
-      saber: () => isSaberArchive(files),
-      remarkable: () => safely(() => isRemarkableDocument(files)),
-      notability: () => isNotability(files),
-    };
-    const matches = (format: ArchiveNotebookFormat): boolean => tests[format]?.() === true;
-    const selected = options.selectArchive(matches);
-    if (!selected || !matches(selected)) throw new Error("Invalid import archive selection");
     if (selected === "template") {
       result = readTemplatePackage(files, title || "Template");
     } else if (selected === "goodnotes") {
@@ -406,6 +428,7 @@ async function convert(
       const sizes = new Map<string, readonly PdfPageSize[]>();
       if (options.measurePdf) {
         for (const pdf of notabilityPdfFiles(files)) {
+          if (options.cancelled?.()) return;
           try {
             sizes.set(pdf.name, await options.measurePdf(pdf.bytes));
           } catch {
@@ -413,6 +436,7 @@ async function convert(
           }
         }
       }
+      if (options.cancelled?.()) return;
       result = readNotability(files, title, sizes);
     }
   } catch (e) {
