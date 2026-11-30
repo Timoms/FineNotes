@@ -1727,3 +1727,20 @@ lines. No Development vault deployment or desktop UI test was performed.
 The existing bundled-plugin list no longer displays raw lifecycle error text,
 which can contain private request details. The list and settings migration are
 otherwise unchanged; M12 remains open.
+
+### M12.1 registry list, desktop acceptance pending
+
+The Plugins page now takes rows from the runtime host, including reference
+plugins, groups declared categories, displays capability badges and uses
+plugin lifecycle controls. Legacy tool pages remain available. Reference
+plugins can be enabled individually while preserving the old preview default.
+No settings-provider gear is present because no provider contract exists yet.
+Most bundled manifests do not yet declare icon or category metadata.
+
+The focused tests, full suite (6,346 passed, nine skipped), coverage,
+typecheck, lint, review lint, formatting and isolated build passed. An initial
+parallel coverage run timed out in the SDK declaration test; the standalone
+rerun passed. The build was deployed to the Development vault. Desktop
+acceptance is incomplete: after Hot Reload, computer-use actions repeatedly
+returned `noWindowsAvailable`, so the new page, search, toggles and narrow
+layout were not verified in the running application. M12.1 remains open.

@@ -15885,3 +15885,24 @@ body.is-mobile .finenotes-x-smart-clip-action {
     inset 0 1px 0 rgb(255 255 255 / 55%),
     0 4px 12px color-mix(in srgb, var(--interactive-accent) 26%, transparent) !important;
 }
+.finenotes-x-plugin-icon {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-end: 0.5em;
+}
+
+.finenotes-x-plugin-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.finenotes-x-plugin-badge {
+  border-radius: var(--radius-s);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--font-smallest);
+  padding: 1px 6px;
+  overflow-wrap: anywhere;
+}

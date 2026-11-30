@@ -1462,9 +1462,7 @@ describe("settings sections", () => {
       desc?: string;
       items?: Array<{ type?: string; name?: string; desc?: string }>;
     }>;
-    const root = definitions.find(
-      (item) => item.type === "page" && item.name === "Tools & plugins",
-    );
+    const root = definitions.find((item) => item.type === "page" && item.name === "Plugins");
     expect(root).toBeDefined();
     expect(root?.desc).toBeUndefined();
     expect(root?.items?.map((item) => item.name)).toEqual([
@@ -1775,12 +1773,11 @@ describe("bundled plugin settings", () => {
         items?: Array<{ name: string; desc?: string; control?: { key: string } }>;
       }>;
     }>;
-    const root = definitions.find((item) => item.name === "Tools & plugins");
-    const page = root?.items?.find((item) => item.name === "Bundled plugins");
-    expect(page?.items).toHaveLength(1);
+    const root = definitions.find((item) => item.name === "Plugins");
+    const page = root?.items?.find((item) => item.name === undefined);
+    expect(page?.items).toHaveLength(2);
     expect(page?.items?.[0]).toMatchObject({
       name: "Audio",
-      control: { key: "bundled-plugin:audio" },
     });
     expect(page?.items?.[0].desc).toContain("active");
     expect(page?.items?.[0].desc).not.toContain("private credential");

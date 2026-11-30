@@ -1718,7 +1718,9 @@ describe("bundled plugin management", () => {
     expect(plugin.pluginHost?.status("audio")?.state).toBe("disabled");
     expect(registered.saved.at(-1)?.disabledBundledPlugins).toEqual(["audio"]);
     await expect(plugin.setBundledPluginEnabled("missing", true)).rejects.toThrow("Unknown");
-    await expect(plugin.setBundledPluginEnabled("reference-pen", true)).rejects.toThrow("Unknown");
+    await plugin.setBundledPluginEnabled("reference-pen", true);
+    expect(plugin.pluginHost?.status("reference-pen")?.state).toBe("active");
+    expect(plugin.settings.disabledBundledPlugins).toContain("reference-ruler");
   });
 
   it("serializes rapid changes to the same plugin", async () => {

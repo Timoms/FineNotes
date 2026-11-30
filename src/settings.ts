@@ -641,25 +641,55 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
     const tools = this.toolOptionsGroup();
     if (!("type" in tools) || tools.type !== "page") return groups;
     const pages = tools.items ?? [];
-    const statuses =
-      this.plugin.pluginHost
-        ?.statuses()
-        .filter((status) => !REFERENCE_PLUGIN_IDS.includes(status.id)) ?? [];
-    if (statuses.length > 0) {
-      pages.push({
-        type: "page",
-        name: "Bundled plugins",
-        desc: "Enable built-in features and inspect their status.",
-        items: statuses.map((status) => ({
+    const statuses = this.plugin.pluginHost?.statuses() ?? [];
+    const categories = new Map<string, typeof statuses>();
+    for (const status of statuses) {
+      const category = status.category ?? "Other plugins";
+      const entries = categories.get(category) ?? [];
+      entries.push(status);
+      categories.set(category, entries);
+    }
+    const pluginGroups: SettingDefinitionItem[] = [...categories.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([heading, entries]) => ({
+        type: "group",
+        heading,
+        items: entries.map((status) => ({
           name: status.name,
           desc:
-            `${status.id} · ${status.state} · version ${status.version} · SDK ${status.api} · capabilities: ${status.capabilities.join(", ") || "none"}` +
+            [status.description, status.author, status.state, `version ${status.version}`]
+              .filter(Boolean)
+              .join(" · ") +
+            (status.dependencies?.length
+              ? ` · Dependencies: ${status.dependencies.map((dependency) => dependency.id).join(", ")}`
+              : "") +
             (status.error ? " · See plugin diagnostics for details" : ""),
-          control: { type: "toggle", key: `bundled-plugin:${status.id}` },
+          aliases: [
+            status.id,
+            ...(status.capabilities ?? []),
+            ...(status.category ? [status.category] : []),
+          ],
           disabled: status.state === "blocked",
+          render: (setting) => {
+            if (status.icon) {
+              const icon = setting.nameEl.createSpan({ cls: "finenotes-x-plugin-icon" });
+              setIcon(icon, status.icon);
+              setting.nameEl.prepend(icon);
+            }
+            const badges = setting.descEl.createDiv({ cls: "finenotes-x-plugin-badges" });
+            for (const capability of status.capabilities) {
+              badges.createSpan({ cls: "finenotes-x-plugin-badge", text: capability });
+            }
+            const key = `bundled-plugin:${status.id}`;
+            setting.addToggle((toggle) => {
+              toggle.setValue(this.getControlValue(key) === true);
+              toggle.setDisabled(status.state === "blocked");
+              toggle.toggleEl.setAttribute("aria-label", `Enable ${status.name}`);
+              toggle.onChange(async (value) => this.setControlValue(key, value));
+            });
+          },
         })),
-      });
-    }
+      }));
     const route = (row: SettingDefinition): string | undefined => {
       const key = "control" in row ? row.control?.key : undefined;
       if (
@@ -708,7 +738,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         return false;
       });
     }
-    tools.items = pages;
+    tools.items = [...pluginGroups, ...pages];
     return [
       ...this.topRows(),
       tools,
@@ -1035,13 +1065,17 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         },
       ];
     });
-    return { type: "page", name: "Tools & plugins", items: pages };
+    return { type: "page", name: "Plugins", items: pages };
   }
 
   override getControlValue(key: string): unknown {
     if (key.startsWith("bundled-plugin:"))
-      return !this.plugin.settings.disabledBundledPlugins?.includes(
-        key.slice("bundled-plugin:".length),
+      return (
+        !this.plugin.settings.disabledBundledPlugins?.includes(
+          key.slice("bundled-plugin:".length),
+        ) &&
+        (!REFERENCE_PLUGIN_IDS.includes(key.slice("bundled-plugin:".length)) ||
+          this.plugin.settings.referencePlugins === true)
       );
     return shownValue(this.plugin.settings, key);
   }

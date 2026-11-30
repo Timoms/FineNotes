@@ -1994,10 +1994,14 @@ export default class GoodObsidianPlugin extends Plugin {
 
   private async applyBundledPluginEnabled(id: string, enabled: boolean): Promise<void> {
     const host = this.pluginHost;
-    if (!host?.status(id) || REFERENCE_PLUGIN_IDS.includes(id))
-      throw new Error("Unknown bundled plugin.");
+    if (!host?.status(id)) throw new Error("Unknown bundled plugin.");
     const previous = this.settings.disabledBundledPlugins;
+    const previousReference = this.settings.referencePlugins;
     const disabled = new Set(previous ?? []);
+    if (REFERENCE_PLUGIN_IDS.includes(id) && enabled && !previousReference) {
+      for (const referenceId of REFERENCE_PLUGIN_IDS) disabled.add(referenceId);
+      this.settings.referencePlugins = true;
+    }
     if (enabled) disabled.delete(id);
     else disabled.add(id);
     this.settings.disabledBundledPlugins = [...disabled];
@@ -2005,6 +2009,7 @@ export default class GoodObsidianPlugin extends Plugin {
       await this.saveSettings();
     } catch (error) {
       this.settings.disabledBundledPlugins = previous;
+      this.settings.referencePlugins = previousReference;
       throw error;
     }
     if (enabled) await host.enable(id);
@@ -2017,7 +2022,7 @@ export default class GoodObsidianPlugin extends Plugin {
     const host = this.pluginHost;
     if (!host) return;
     for (const id of REFERENCE_PLUGIN_IDS) {
-      if (enabled) await host.enable(id);
+      if (enabled && !this.settings.disabledBundledPlugins?.includes(id)) await host.enable(id);
       else await host.disable(id);
     }
   }
