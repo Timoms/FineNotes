@@ -1883,3 +1883,9 @@ The disabled-plugin regression verifies style fields and hint state survive
 edits and reopening, and rejects invalid font sizes. Focused text, provider and
 settings tests passed (87 passed, four skipped), as did typecheck. Desktop
 verification remains pending. Next: Shape, including `penAutoShape` ownership.
+The full sequential quality gates passed: 6,357 tests, nine skipped, coverage
+thresholds, both linters, formatting and isolated production build. Shape is in
+progress: `penAutoShape` is a pen gesture persisted by the toolbar, while
+`shapeStyle` also contains arrowheads that must survive edits to other fields.
+No Shape code has been changed yet. Next: expose these preferences with their
+existing semantics and ensure edits retain arrowheads and notify open views.
