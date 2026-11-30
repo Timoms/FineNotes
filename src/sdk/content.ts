@@ -1,6 +1,6 @@
 import type { CalculatorPreference } from "./calculator";
 import type { Disposable, Point, ViewContext, EraserMode, EraserFilter } from "./types";
-import type { SelectionMode } from "./types";
+import type { SelectionMode, TextStyle } from "./types";
 
 // ---------------------------------------------------------------- content
 
@@ -122,6 +122,9 @@ export interface PreferenceMap {
   eraserSize: number;
   eraserFilter: EraserFilter;
   lassoMode: SelectionMode;
+  textStyle: TextStyle;
+  textToolPinned: boolean;
+  textDragSize: boolean;
   lassoFilter: Record<
     "handwriting" | "images" | "shapes" | "arrows" | "textBoxes" | "tables" | "graphs",
     boolean

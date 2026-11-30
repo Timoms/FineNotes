@@ -1471,7 +1471,6 @@ describe("settings sections", () => {
       "Ruler",
       "Pen",
       "Smart Clip",
-      "Text box",
       "Shapes",
       "Record audio",
       "Colorwheel",

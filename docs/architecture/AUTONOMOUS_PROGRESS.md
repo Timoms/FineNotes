@@ -1873,3 +1873,13 @@ acceptance or Development deployment was performed for these five groups.
 Dev notebook checksum remains unchanged. M12 remains open; resume at queue
 entry 8, Text. Keep saved text-style fields and internal hint state intact,
 move the existing text options and remove their Core rows after focused parity.
+
+### M12 execution queue: text
+
+Text owns the existing drag-sizing, pinning, font-size and bold controls through
+its provider. The duplicate Core Text box page and writing row were removed.
+The provider retains the legacy preference keys, default decoder and help text.
+The disabled-plugin regression verifies style fields and hint state survive
+edits and reopening, and rejects invalid font sizes. Focused text, provider and
+settings tests passed (87 passed, four skipped), as did typecheck. Desktop
+verification remains pending. Next: Shape, including `penAutoShape` ownership.

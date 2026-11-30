@@ -396,6 +396,61 @@ function textOptions(text: TextService, view: ViewContext): readonly Control[] {
 /** Production text options; editing, preview rollback and history belong to the host. */
 export function textPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Text preferences are unavailable");
+        return [
+          {
+            kind: "toggle",
+            id: "drag-size",
+            label: "Drag to size text boxes",
+            read: () => preferences.get("textDragSize"),
+            change: (value) => preferences.set("textDragSize", value),
+          },
+          {
+            kind: "note",
+            id: "drag-description",
+            text: "With the Text tool, drag on the page to draw a new text box's size. Off, every new box fits its text as you type. A tap makes a box either way.",
+          },
+          {
+            kind: "toggle",
+            id: "pinned",
+            label: "Keep Text active after insertion",
+            read: () => preferences.get("textToolPinned"),
+            change: (value) => preferences.set("textToolPinned", value),
+          },
+          {
+            kind: "note",
+            id: "pin-description",
+            text: "Create several text boxes without selecting Text again.",
+          },
+          {
+            kind: "number",
+            id: "font-size",
+            label: "Font size",
+            hint: "Size in page pixels for new text boxes.",
+            min: 8,
+            max: 96,
+            step: 1,
+            read: () => preferences.get("textStyle").fontSize,
+            change: (fontSize) => {
+              if (!Number.isFinite(fontSize) || fontSize < 8 || fontSize > 96)
+                throw new Error("Invalid font size");
+              return preferences.set("textStyle", { ...preferences.get("textStyle"), fontSize });
+            },
+          },
+          {
+            kind: "toggle",
+            id: "bold",
+            label: "Bold",
+            read: () => preferences.get("textStyle").bold === true,
+            change: (bold) =>
+              preferences.set("textStyle", { ...preferences.get("textStyle"), bold }),
+          },
+        ];
+      },
+    },
     manifest: {
       id: "text",
       name: "Text",
@@ -403,7 +458,7 @@ export function textPlugin(): PluginDefinition {
       icon: "type",
       version: "1.0.0",
       api: "^0.2.0",
-      capabilities: ["nativeTools", "text", "ui"],
+      capabilities: ["nativeTools", "text", "ui", "preferences"],
     },
     create: () => ({
       activate: (context) => {

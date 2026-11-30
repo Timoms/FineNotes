@@ -8,8 +8,56 @@ import { imagesPlugin } from "../../src/plugins/images";
 import { notebookExportPlugin } from "../../src/plugins/notebook-export";
 import { eraserPlugin } from "../../src/plugins/eraser";
 import { selectionPlugin } from "../../src/plugins/selection";
+import { textPlugin } from "../../src/plugins/text";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("preserves text style and hint state when editing disabled-plugin settings", async () => {
+  const saved: Record<string, unknown> = {
+    textStyle: { color: "#123456", fontSize: 28, italic: true, font: "serif" },
+    textDragSize: true,
+    textToolPinned: false,
+    textHintShown: 3,
+    textHintDismissed: true,
+  };
+  const host = new PluginHost({
+    definitions: [textPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("text");
+  const size = page.controls.find((control) => control.id === "font-size");
+  const bold = page.controls.find((control) => control.id === "bold");
+  if (size?.kind !== "number" || bold?.kind !== "toggle") throw new Error("Missing text controls");
+  expect(size.read()).toBe(28);
+  await size.change(35);
+  await bold.change(true);
+  expect(saved.textStyle).toMatchObject({
+    color: "#123456",
+    fontSize: 35,
+    italic: true,
+    font: "serif",
+    bold: true,
+  });
+  expect(saved).toMatchObject({ textHintShown: 3, textHintDismissed: true, textDragSize: true });
+  expect(() => size.change(500)).toThrow();
+  await page.dispose();
+  const reopened = await host.openSettings("text");
+  const persisted = reopened.controls.find((control) => control.id === "font-size");
+  if (persisted?.kind !== "number") throw new Error("Missing font size");
+  expect(persisted.read()).toBe(35);
+  await reopened.dispose();
+  await host.dispose();
+});
 
 it("preserves legacy selection filters and defaults newly supported content to included", async () => {
   const saved: Record<string, unknown> = {

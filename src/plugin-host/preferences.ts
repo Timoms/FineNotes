@@ -9,6 +9,7 @@
 import { parseCalculatorData } from "../sdk/calculator-engine/calculator-store";
 import { DEFAULT_ERASER_SIZE } from "../constants";
 import { lassoFilterOf } from "../canvas/lasso";
+import { sanitizeTextStyle } from "../model/text-style";
 import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
@@ -32,6 +33,29 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  textStyle: {
+    plugin: "text",
+    writable: true,
+    decode: sanitizeTextStyle,
+    accepts: (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Number.isFinite((value as { fontSize?: unknown }).fontSize) &&
+      typeof (value as { color?: unknown }).color === "string",
+  },
+  textToolPinned: {
+    plugin: "text",
+    writable: true,
+    decode: (value) => value === true,
+    accepts: (value) => typeof value === "boolean",
+  },
+  textDragSize: {
+    plugin: "text",
+    writable: true,
+    decode: (value) => value === true,
+    accepts: (value) => typeof value === "boolean",
+  },
   lassoMode: {
     plugin: "selection",
     writable: true,

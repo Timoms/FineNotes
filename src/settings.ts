@@ -56,7 +56,6 @@ import {
 import { SIZES } from "./constants";
 import { parseRulerSettings } from "./view/ruler";
 import { readShapeToolStyle } from "./model/shape-style";
-import { sanitizeTextStyle } from "./model/text-style";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
 import type GoodObsidianPlugin from "./main";
 import { REFERENCE_PLUGIN_IDS } from "./plugins";
@@ -707,7 +706,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         ["Saved pens", "Back to the pen"].includes(row.name)
       )
         return "Pen";
-      if (key === "textDragSize") return "Text box";
       if (key === "recordingsFolder") return "Record audio";
       if (key === "chatsFolder") return "AI";
       if (row.name === "Custom colors") return "Colorwheel";
@@ -853,7 +851,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       this.plugin.settings.ruler = parseRulerSettings({ ...ruler(), ...patch });
       persist();
     };
-    const text = () => sanitizeTextStyle(this.plugin.settings.textStyle);
     const shape = () => readShapeToolStyle(this.plugin.settings.shapeStyle);
     const shared = (id: ToolbarItemId): SettingDefinition[] => {
       switch (id) {
@@ -866,34 +863,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
               "handwritingCleanup",
               "Clean up handwriting",
               "Gently reduces sampling wobble while preserving stroke shape.",
-            ),
-          ];
-        case "text":
-          return [
-            toggle("textDragSize", "Drag to size text boxes", DESC.textDragSize),
-            toggle(
-              "textToolPinned",
-              "Keep Text active after insertion",
-              "Create several text boxes without selecting Text again.",
-            ),
-            drawnRow("Font size", "Size in page pixels for new text boxes.", (setting) => {
-              setting.addSlider((control) =>
-                control
-                  .setLimits(8, 96, 1)
-                  .setValue(text().fontSize)
-                  .onChange((fontSize) => {
-                    this.plugin.settings.textStyle = { ...text(), fontSize };
-                    persist();
-                  }),
-              );
-            }),
-            switchRow(
-              "Bold",
-              () => text().bold === true,
-              (bold) => {
-                this.plugin.settings.textStyle = { ...text(), bold };
-                persist();
-              },
             ),
           ];
         case "shape":
@@ -1202,15 +1171,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
           "fingers",
           "tap",
         ]),
-        this.info(
-          toggle("textDragSize", "Drag to size text boxes", "", [
-            "text",
-            "text box",
-            "size",
-            "drag",
-          ]),
-          DESC.textDragSize,
-        ),
         this.info(
           drawnRow("Custom colors", "", (s) => this.drawCustomColors(s), ["palette"]),
           DESC.customColors,
