@@ -11,6 +11,8 @@ export function pageStructurePlugin(): PluginDefinition {
     manifest: {
       id: "page-structure",
       name: "Page structure",
+      category: "Pages",
+      icon: "layers",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

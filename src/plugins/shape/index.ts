@@ -238,6 +238,8 @@ export function shapePlugin(): PluginDefinition {
     manifest: {
       id: "shape",
       name: "Shapes",
+      category: "Drawing",
+      icon: "shapes",
       version: "1.0.0",
       api: "^0.2.2",
       capabilities: ["nativeTools", "shape", "ui"],

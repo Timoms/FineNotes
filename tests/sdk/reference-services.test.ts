@@ -1570,6 +1570,15 @@ describe("notebook furniture UI", () => {
 });
 
 describe("reference plugins", () => {
+  it("supplies presentation metadata for every bundled plugin", () => {
+    const plugins = bundledPlugins({ releaseNotes: () => "" });
+    expect(plugins).toHaveLength(36);
+    for (const { manifest } of plugins) {
+      expect(manifest.category?.trim()).toBeTruthy();
+      expect(manifest.icon?.trim()).toBeTruthy();
+    }
+  });
+
   it("are bundled, and listed as the reference set", () => {
     const ids = bundledPlugins({ releaseNotes: () => "" }).map(
       (definition) => definition.manifest.id,

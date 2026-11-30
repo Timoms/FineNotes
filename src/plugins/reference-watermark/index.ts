@@ -209,6 +209,8 @@ export function referenceWatermarkPlugin(): PluginDefinition {
     manifest: {
       id: WATERMARK_PLUGIN_ID,
       name: "Reference watermark",
+      category: "Developer examples",
+      icon: "stamp",
       version: "0.1.0",
       api: "^0.2.0",
       capabilities: ["commands", "ui", "decorations", "storage", "documentStorage"],

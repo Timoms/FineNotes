@@ -32,6 +32,8 @@ export function audioPlugin(): PluginDefinition {
     manifest: {
       id: "audio",
       name: "Audio",
+      category: "Recognition and AI",
+      icon: "audio-lines",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["audio", "commands"],

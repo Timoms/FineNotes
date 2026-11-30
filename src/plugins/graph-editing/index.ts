@@ -31,6 +31,8 @@ export function graphEditingPlugin(): PluginDefinition {
     manifest: {
       id: "graph-editing",
       name: "Graph editing",
+      category: "Content",
+      icon: "chart-no-axes-combined",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui"],

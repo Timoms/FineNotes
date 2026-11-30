@@ -184,6 +184,8 @@ export function notebookImportPlugin(): PluginDefinition {
     manifest: {
       id: "notebook-import",
       name: "Notebook import",
+      category: "Notebook",
+      icon: "file-input",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["notebookImport"],

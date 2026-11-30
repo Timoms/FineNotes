@@ -68,6 +68,8 @@ export function eraserPlugin(): PluginDefinition {
     manifest: {
       id: "eraser",
       name: "Eraser",
+      category: "Drawing",
+      icon: "eraser",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["nativeTools", "eraser", "ui"],

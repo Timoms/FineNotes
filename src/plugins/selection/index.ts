@@ -192,6 +192,8 @@ export function selectionPlugin(): PluginDefinition {
     manifest: {
       id: "selection",
       name: "Selection",
+      category: "Drawing",
+      icon: "mouse-pointer-2",
       version: "1.0.0",
       api: "^0.2.1",
       capabilities: ["nativeTools", "selection", "ui"],

@@ -6,6 +6,8 @@ export function laserPlugin(): PluginDefinition {
     manifest: {
       id: "laser",
       name: "Laser pointer",
+      category: "Drawing",
+      icon: "pointer",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["nativeTools", "ui"],

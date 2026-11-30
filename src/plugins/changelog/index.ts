@@ -17,6 +17,8 @@ export function changelogPlugin(releaseNotes: () => string): PluginDefinition {
     manifest: {
       id: "changelog",
       name: "Changelog",
+      category: "Utilities",
+      icon: "history",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["commands", "ui"],

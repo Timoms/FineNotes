@@ -6,6 +6,8 @@ export function pageTabsPlugin(): PluginDefinition {
     manifest: {
       id: "page-tabs",
       name: "Page tabs",
+      category: "Pages",
+      icon: "panel-right",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

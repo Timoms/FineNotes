@@ -6,6 +6,8 @@ export function pageTransferPlugin(): PluginDefinition {
     manifest: {
       id: "page-transfer",
       name: "Page transfer",
+      category: "Pages",
+      icon: "files",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

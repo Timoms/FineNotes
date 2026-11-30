@@ -6,6 +6,8 @@ export function pageFurniturePlugin(): PluginDefinition {
     manifest: {
       id: "page-furniture",
       name: "Page furniture",
+      category: "Pages",
+      icon: "layout-template",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

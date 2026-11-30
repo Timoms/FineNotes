@@ -6,6 +6,8 @@ export function imagesPlugin(): PluginDefinition {
     manifest: {
       id: "images",
       name: "Images and scans",
+      category: "Content",
+      icon: "image",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "content", "commands"],

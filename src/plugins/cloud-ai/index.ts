@@ -7,6 +7,8 @@ export function cloudAiPlugin(): PluginDefinition {
     manifest: {
       id: "cloud-ai",
       name: "Cloud AI",
+      category: "Recognition and AI",
+      icon: "sparkles",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["cloudAi", "commands", "document"],

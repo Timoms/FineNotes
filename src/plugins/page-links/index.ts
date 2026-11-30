@@ -6,6 +6,8 @@ export function pageLinksPlugin(): PluginDefinition {
     manifest: {
       id: "page-links",
       name: "Page links",
+      category: "Pages",
+      icon: "link",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui", "commands"],

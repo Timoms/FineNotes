@@ -11,6 +11,8 @@ export function pageClearingPlugin(): PluginDefinition {
     manifest: {
       id: "page-clearing",
       name: "Clear page",
+      category: "Pages",
+      icon: "trash-2",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

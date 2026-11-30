@@ -45,6 +45,8 @@ export function handwritingPlugin(): PluginDefinition {
     manifest: {
       id: "handwriting",
       name: "Handwriting",
+      category: "Recognition and AI",
+      icon: "scan-text",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["commands", "handwriting", "ui", "document"],

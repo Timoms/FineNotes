@@ -324,6 +324,8 @@ export function penPlugin(): PluginDefinition {
     manifest: {
       id: "pen",
       name: "Pen",
+      category: "Drawing",
+      icon: "pen-tool",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["nativeTools", "pen", "ui"],

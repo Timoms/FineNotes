@@ -5,6 +5,8 @@ export function assistancePlugin(): PluginDefinition {
     manifest: {
       id: "assistance",
       name: "Assistance",
+      category: "Utilities",
+      icon: "help-circle",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "assistance"],

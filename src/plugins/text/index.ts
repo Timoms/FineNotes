@@ -399,6 +399,8 @@ export function textPlugin(): PluginDefinition {
     manifest: {
       id: "text",
       name: "Text",
+      category: "Drawing",
+      icon: "type",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["nativeTools", "text", "ui"],

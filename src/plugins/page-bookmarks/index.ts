@@ -11,6 +11,8 @@ export function pageBookmarksPlugin(): PluginDefinition {
     manifest: {
       id: "page-bookmarks",
       name: "Page bookmarks",
+      category: "Pages",
+      icon: "bookmark",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

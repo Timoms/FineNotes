@@ -92,6 +92,8 @@ export function pageTemplatesPlugin(): PluginDefinition {
     manifest: {
       id: "page-templates",
       name: "Page templates",
+      category: "Pages",
+      icon: "file-plus",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "document", "templates", "commands", "preferences"],

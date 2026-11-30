@@ -1744,3 +1744,21 @@ rerun passed. The build was deployed to the Development vault. Desktop
 acceptance is incomplete: after Hot Reload, computer-use actions repeatedly
 returned `noWindowsAvailable`, so the new page, search, toggles and narrow
 layout were not verified in the running application. M12.1 remains open.
+
+### M12.1 desktop follow-up
+
+On 2026-11-30 computer use reconnected to Obsidian's open Development vault;
+the Obsidian vault registry resolves that vault to
+`/Users/theckel/ObsidianTest/Development`. The Plugins page showed capability
+badges, and the Changelog toggle changed its status to disabled and back to
+active. Obsidian settings search returned Handwriting and its plugin page.
+All 36 manifests now supply categories and icons; after deployment the page
+showed multiple category headings and visible icons. The settings window at
+its observed width displayed these rows without clipping. A drag did not resize
+the window, so a narrower layout has not been verified. Settings-provider
+gears and the remaining M12 migration are still outstanding.
+
+During the UI session, a stale accessibility index selected the notebook area
+instead of the command palette; typed shortcut characters changed tool state
+and made Undo available. Undo was invoked immediately. The notebook's original
+bytes were not recorded, so exact restoration was not verified.

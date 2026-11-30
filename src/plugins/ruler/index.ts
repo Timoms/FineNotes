@@ -51,6 +51,8 @@ export function rulerPlugin(): PluginDefinition {
     manifest: {
       id: "ruler",
       name: "Ruler",
+      category: "Drawing",
+      icon: "ruler",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ruler", "ui"],

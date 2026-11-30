@@ -80,6 +80,8 @@ export function notebookExportPlugin(): PluginDefinition {
     manifest: {
       id: "notebook-export",
       name: "Notebook export",
+      category: "Notebook",
+      icon: "file-output",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["notebookExport"],

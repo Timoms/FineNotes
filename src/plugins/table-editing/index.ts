@@ -67,6 +67,8 @@ export function tableEditingPlugin(): PluginDefinition {
     manifest: {
       id: "table-editing",
       name: "Table editing",
+      category: "Content",
+      icon: "table",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui"],

@@ -141,6 +141,8 @@ export function referenceRulerPlugin(): PluginDefinition {
     manifest: {
       id: RULER_PLUGIN_ID,
       name: "Reference ruler",
+      category: "Developer examples",
+      icon: "ruler",
       version: "0.1.0",
       api: "^0.2.0",
       capabilities: ["commands", "ui", "overlays"],

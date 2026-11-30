@@ -23,6 +23,8 @@ export function calculatorPlugin(): PluginDefinition {
     manifest: {
       id: CALCULATOR_PLUGIN_ID,
       name: "Calculator",
+      category: "Utilities",
+      icon: "calculator",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "calculator", "preferences"],

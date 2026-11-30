@@ -6,6 +6,8 @@ export function insertionPlugin(): PluginDefinition {
     manifest: {
       id: "insertion",
       name: "Insertion",
+      category: "Content",
+      icon: "plus",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "pickers"],

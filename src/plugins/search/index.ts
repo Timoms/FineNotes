@@ -5,6 +5,8 @@ export function searchPlugin(): PluginDefinition {
     manifest: {
       id: "search",
       name: "Notebook search",
+      category: "Recognition and AI",
+      icon: "search",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["commands", "search"],

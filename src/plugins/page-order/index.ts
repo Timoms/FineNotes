@@ -6,6 +6,8 @@ export function pageOrderPlugin(): PluginDefinition {
     manifest: {
       id: "page-order",
       name: "Page order",
+      category: "Pages",
+      icon: "arrow-up-down",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

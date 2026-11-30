@@ -145,6 +145,8 @@ export function referencePenPlugin(): PluginDefinition {
     manifest: {
       id: PEN_PLUGIN_ID,
       name: "Reference pen",
+      category: "Developer examples",
+      icon: "pen-tool",
       version: "0.1.0",
       api: "^0.2.0",
       capabilities: ["commands", "ui", "tools", "storage"],

@@ -11,6 +11,8 @@ export function pageContentsPlugin(): PluginDefinition {
     manifest: {
       id: "page-contents",
       name: "Page contents",
+      category: "Pages",
+      icon: "list",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["document", "ui"],

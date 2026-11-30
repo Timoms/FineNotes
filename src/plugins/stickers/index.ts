@@ -35,6 +35,8 @@ export function stickersPlugin(): PluginDefinition {
     manifest: {
       id: STICKERS_PLUGIN_ID,
       name: "Stickers",
+      category: "Content",
+      icon: "smile",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "content", "preferences"],

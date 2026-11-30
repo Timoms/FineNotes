@@ -40,6 +40,8 @@ export function mathSymbolsPlugin(): PluginDefinition {
     manifest: {
       id: MATH_SYMBOLS_PLUGIN_ID,
       name: "Math symbols",
+      category: "Utilities",
+      icon: "sigma",
       version: "1.0.0",
       api: "^0.2.0",
       capabilities: ["ui", "pickers"],
