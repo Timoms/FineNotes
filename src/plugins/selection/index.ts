@@ -189,6 +189,49 @@ export function pasteSelection(job: SelectionPasteJob): boolean {
 /** Selection options; hit testing, transforms and undo remain host-owned. */
 export function selectionPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Selection preferences are unavailable");
+        const filters = [
+          "handwriting",
+          "images",
+          "shapes",
+          "arrows",
+          "textBoxes",
+          "tables",
+          "graphs",
+        ] as const;
+        return [
+          {
+            kind: "select",
+            id: "method",
+            label: "Selection method",
+            hint: "Lasso is one of the selection methods.",
+            choices: [
+              { id: "freehand", label: "Lasso" },
+              { id: "rect", label: "Rectangle" },
+              { id: "lines", label: "Ruled lines" },
+              { id: "single", label: "Single element" },
+            ],
+            read: () => preferences.get("lassoMode"),
+            change: (value) => {
+              const mode = MODES.find((mode) => mode === value);
+              if (!mode) throw new Error("Invalid selection method");
+              return preferences.set("lassoMode", mode);
+            },
+          },
+          ...filters.map((key) => ({
+            kind: "toggle" as const,
+            id: key,
+            label: `Include ${key === "textBoxes" ? "text boxes" : key}`,
+            read: () => preferences.get("lassoFilter")[key],
+            change: (enabled: boolean) =>
+              preferences.set("lassoFilter", { ...preferences.get("lassoFilter"), [key]: enabled }),
+          })),
+        ];
+      },
+    },
     manifest: {
       id: "selection",
       name: "Selection",
@@ -196,7 +239,7 @@ export function selectionPlugin(): PluginDefinition {
       icon: "mouse-pointer-2",
       version: "1.0.0",
       api: "^0.2.1",
-      capabilities: ["nativeTools", "selection", "ui"],
+      capabilities: ["nativeTools", "selection", "ui", "preferences"],
     },
     create: () => ({
       activate: (context) => {

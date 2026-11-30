@@ -55,7 +55,6 @@ import {
 } from "obsidian";
 import { SIZES } from "./constants";
 import { parseRulerSettings } from "./view/ruler";
-import { lassoFilterOf } from "./canvas/lasso";
 import { readShapeToolStyle } from "./model/shape-style";
 import { sanitizeTextStyle } from "./model/text-style";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
@@ -867,38 +866,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
               "handwritingCleanup",
               "Clean up handwriting",
               "Gently reduces sampling wobble while preserving stroke shape.",
-            ),
-          ];
-        case "select":
-          return [
-            dropdown("lassoMode", "Selection method", "Lasso is one of the selection methods.", {
-              freehand: "Lasso",
-              rect: "Rectangle",
-              lines: "Ruled lines",
-              single: "Single element",
-            }),
-            ...(
-              [
-                "handwriting",
-                "images",
-                "shapes",
-                "arrows",
-                "textBoxes",
-                "tables",
-                "graphs",
-              ] as const
-            ).map((key) =>
-              switchRow(
-                `Include ${key === "textBoxes" ? "text boxes" : key}`,
-                () => lassoFilterOf(this.plugin.settings.lassoFilter)[key],
-                (enabled) => {
-                  this.plugin.settings.lassoFilter = {
-                    ...lassoFilterOf(this.plugin.settings.lassoFilter),
-                    [key]: enabled,
-                  };
-                  persist();
-                },
-              ),
             ),
           ];
         case "text":

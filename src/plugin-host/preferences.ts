@@ -8,6 +8,7 @@
 
 import { parseCalculatorData } from "../sdk/calculator-engine/calculator-store";
 import { DEFAULT_ERASER_SIZE } from "../constants";
+import { lassoFilterOf } from "../canvas/lasso";
 import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
@@ -31,6 +32,25 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  lassoMode: {
+    plugin: "selection",
+    writable: true,
+    decode: (value) =>
+      value === "rect" || value === "lines" || value === "single" ? value : "freehand",
+    accepts: (value) =>
+      value === "freehand" || value === "rect" || value === "lines" || value === "single",
+  },
+  lassoFilter: {
+    plugin: "selection",
+    writable: true,
+    decode: lassoFilterOf,
+    accepts: (value) =>
+      typeof value === "object" &&
+      value !== null &&
+      Object.entries(lassoFilterOf({})).every(
+        ([key]) => typeof (value as Record<string, unknown>)[key] === "boolean",
+      ),
+  },
   eraserMode: {
     plugin: "eraser",
     writable: true,

@@ -1850,3 +1850,13 @@ disabled access, preserved values, edits and invalid numeric writes, alongside
 the existing eraser behavior tests and settings navigation checks. Typecheck
 passed. Desktop acceptance is still pending. The exact next pending group is
 Selection (`lassoMode`, `lassoFilter`), followed by Text.
+
+### M12 execution queue: selection
+
+Selection now provides its selection method and seven content filters through
+the SDK. The Core Select options page is removed. A regression opens settings
+while disabled with legacy partial filters, preserves explicit false values,
+defaults newer content types to included, and verifies edits. Existing
+selection and settings regressions and typecheck passed. Desktop acceptance
+remains pending. The exact next pending group is Text (`textStyle`,
+`textToolPinned`, `textDragSize` and internal hint state).

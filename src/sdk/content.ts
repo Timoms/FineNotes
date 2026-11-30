@@ -1,5 +1,6 @@
 import type { CalculatorPreference } from "./calculator";
 import type { Disposable, Point, ViewContext, EraserMode, EraserFilter } from "./types";
+import type { SelectionMode } from "./types";
 
 // ---------------------------------------------------------------- content
 
@@ -120,6 +121,11 @@ export interface PreferenceMap {
   eraserMode: EraserMode;
   eraserSize: number;
   eraserFilter: EraserFilter;
+  lassoMode: SelectionMode;
+  lassoFilter: Record<
+    "handwriting" | "images" | "shapes" | "arrows" | "textBoxes" | "tables" | "graphs",
+    boolean
+  >;
 }
 
 export type PreferenceKey = keyof PreferenceMap;

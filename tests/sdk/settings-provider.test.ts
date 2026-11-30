@@ -7,8 +7,48 @@ import { calculatorPlugin } from "../../src/plugins/calculator";
 import { imagesPlugin } from "../../src/plugins/images";
 import { notebookExportPlugin } from "../../src/plugins/notebook-export";
 import { eraserPlugin } from "../../src/plugins/eraser";
+import { selectionPlugin } from "../../src/plugins/selection";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("preserves legacy selection filters and defaults newly supported content to included", async () => {
+  const saved: Record<string, unknown> = {
+    lassoMode: "lines",
+    lassoFilter: { handwriting: false },
+  };
+  const host = new PluginHost({
+    definitions: [selectionPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("selection");
+  const [method, ink, images] = page.controls;
+  if (method.kind !== "select" || ink.kind !== "toggle" || images.kind !== "toggle")
+    throw new Error("Missing selection controls");
+  expect(method.read()).toBe("lines");
+  expect(ink.read()).toBe(false);
+  expect(images.read()).toBe(true);
+  await images.change(false);
+  await method.change("rect");
+  expect(saved.lassoMode).toBe("rect");
+  expect(saved.lassoFilter).toMatchObject({
+    handwriting: false,
+    images: false,
+    shapes: true,
+    graphs: true,
+  });
+  await page.dispose();
+  await host.dispose();
+});
 
 it("preserves eraser settings while disabled and rejects invalid sizes", async () => {
   const saved: Record<string, unknown> = {

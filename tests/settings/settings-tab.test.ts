@@ -1469,7 +1469,6 @@ describe("settings sections", () => {
       "AI",
       "Radial menu",
       "Ruler",
-      "Select",
       "Pen",
       "Smart Clip",
       "Text box",
