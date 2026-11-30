@@ -1476,7 +1476,6 @@ describe("settings sections", () => {
       "Smart Clip",
       "Text box",
       "Shapes",
-      "Stickers",
       "Insert image",
       "Insert PDF",
       "Record audio",
@@ -1738,6 +1737,14 @@ describe("Smart Clip setting", () => {
 });
 
 describe("bundled plugin settings", () => {
+  it("leaves sticker and template preferences to their plugin providers", () => {
+    const keys = rows(makeTab(makePlugin(), false).tab).map(({ def }) =>
+      "control" in def ? def.control?.key : undefined,
+    );
+    expect(keys).not.toContain("stickerFolder");
+    expect(keys).not.toContain("templateFolder");
+    expect(keys).not.toContain("templateGalleryUrl");
+  });
   it("shows local status and routes toggles to the lifecycle manager", async () => {
     const plugin = makePlugin();
     const change = vi.fn(async () => {});

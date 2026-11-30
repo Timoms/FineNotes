@@ -98,6 +98,8 @@ export function pageTemplatesPlugin(): PluginDefinition {
             kind: "text",
             id: "folder",
             label: "Templates folder",
+            placeholder: "FineNotesX templates",
+            hint: "Generated papers and imported paper templates are kept in the Papers subfolder.",
             read: () => preferences.get("templateFolder"),
             change: (value) =>
               preferences.set(
@@ -112,6 +114,8 @@ export function pageTemplatesPlugin(): PluginDefinition {
             kind: "text",
             id: "gallery",
             label: "Template gallery",
+            placeholder: "FineNotes' own gallery",
+            hint: "Empty uses FineNotes' gallery. Or enter the address of another gallery's JSON index.",
             read: () => preferences.get("templateGalleryUrl"),
             change: (value) => preferences.set("templateGalleryUrl", value.trim()),
           },

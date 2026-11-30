@@ -54,7 +54,6 @@ import {
   setIcon,
 } from "obsidian";
 import { SIZES } from "./constants";
-import { DEFAULT_STICKER_FOLDER } from "./sdk/stickers";
 import { parseRulerSettings } from "./view/ruler";
 import { lassoFilterOf } from "./canvas/lasso";
 import { readShapeToolStyle } from "./model/shape-style";
@@ -723,7 +722,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       )
         return "Pen";
       if (key === "textDragSize") return "Text box";
-      if (key === "stickerFolder") return "Stickers";
       if (key === "imagesFolder") return "Insert image";
       if (key === "recordingsFolder") return "Record audio";
       if (key === "exportsFolder") return "Export as PDF";
@@ -1034,14 +1032,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
                 persist();
               },
             ),
-          ];
-        case "stickers":
-          return [
-            controlRow("Sticker collections folder", "One subfolder per sticker collection.", {
-              type: "text",
-              key: "stickerFolder",
-              placeholder: DEFAULT_STICKER_FOLDER,
-            }),
           ];
         case "record":
           return [
@@ -1657,33 +1647,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
             "attachments",
           ]),
           "A folder named after the notebook, holding it and the folders its pictures, recordings, transcripts, AI chats and exports go in. Off: just the notebook file. Notebooks you already have stay as they are.",
-        ),
-        this.info(
-          controlRow(
-            "Sticker collections folder",
-            "",
-            { type: "text", key: "stickerFolder", placeholder: DEFAULT_STICKER_FOLDER },
-            ["sticker", "collection", "folder"],
-          ),
-          "Where your own stickers live, one folder per collection. Stickers you save from a selection go into “My stickers” there.",
-        ),
-        this.info(
-          controlRow(
-            "Templates folder",
-            "",
-            { type: "text", key: "templateFolder", placeholder: "FineNotesX templates" },
-            ["template", "folder", "share"],
-          ),
-          "Where notebook templates live. Generated papers and imported paper templates are kept in its Papers subfolder.",
-        ),
-        this.info(
-          controlRow(
-            "Template gallery",
-            "",
-            { type: "text", key: "templateGalleryUrl", placeholder: "FineNotes' own gallery" },
-            ["template", "gallery", "community", "share"],
-          ),
-          "Where Browse template gallery looks. Empty: FineNotes' own gallery on GitHub. Or the address of another gallery's index (a JSON file listing templates).",
         ),
         this.info(
           toggle("showNewNotebookInContextMenu", "New notebook in the right-click menu", "", [

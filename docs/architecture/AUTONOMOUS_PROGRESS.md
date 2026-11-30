@@ -1813,3 +1813,19 @@ coverage thresholds met; focused preference tests, typecheck, formatting and
 an isolated production build passed. The earlier parallel run exposed the two
 obsolete read-only assertions, which now verify owned writes and denied access
 from other plugins. Its SDK declaration timeout did not recur sequentially.
+
+### Sticker and template legacy UI removal
+
+Removed the duplicate Core sticker-folder control and tool subpage, plus the
+Core template folder/gallery controls. Their plugin-owned providers retain the
+original explanatory text and placeholders. A settings regression ensures
+these legacy keys are no longer exposed by Core definitions. Development UI
+verification opened both provider gears and observed the existing values
+(`FineNotes stickers`, `FineNotes templates`, empty custom gallery) unchanged.
+The template dialog displayed without clipping at the observed window size.
+No notebook content was edited. The remaining drawing, recognition, AI, audio
+and other settings groups and final root structure are still pending; this
+entry does not mark M12 complete.
+Validation passed: 6,351 tests with nine skipped, coverage thresholds,
+typecheck, lint, review lint, formatting, diff checks and an isolated production
+build. The original Dev notebook checksum is unchanged.

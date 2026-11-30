@@ -41,6 +41,8 @@ export function stickersPlugin(): PluginDefinition {
             kind: "text",
             id: "folder",
             label: "Sticker collections folder",
+            placeholder: "FineNotesX stickers",
+            hint: "Where your own stickers live, one folder per collection. Stickers saved from a selection go into My stickers there.",
             read: () => preferences.get("stickerFolder"),
             change: (value) =>
               preferences.set(

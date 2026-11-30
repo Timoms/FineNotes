@@ -1,5 +1,10 @@
 # M12 settings inventory
 
+Migration status: Stickers and Page Templates now provide folder/gallery
+controls through the settings SDK; their duplicate Core controls have been
+removed and the replacements inspected in Development. Existing storage keys
+remain as compatibility paths. Other rows below remain the migration checklist.
+
 This is the pre-migration inventory. Names below are existing persisted keys,
 not a proposal to change the notebook format. Ownership is the intended owner;
 some values are currently read or written by host services. Settings embedded in
