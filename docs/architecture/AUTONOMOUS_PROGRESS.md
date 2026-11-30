@@ -1706,3 +1706,18 @@ notebook compatibility and SDK boundary checks passed, along with typecheck,
 lint, review lint, formatting, diff checks and an isolated production build.
 All three installed Development artifacts matched that build byte-for-byte.
 Physical and external-service acceptance remain open.
+
+### M12 initial inventory and metadata batch, 2026-11-30
+
+`M12_SETTINGS_INVENTORY.md` records existing keys, proposed ownership and
+the current persistence boundaries. Plugin manifests can now supply optional
+description, icon, author and category; the catalogue validates these fields
+and the host exposes them in status snapshots. No settings have been migrated
+and the existing settings UI and lifecycle controls are unchanged. M12 remains
+open: settings providers, unified UI, plugin migrations, persistence and
+desktop acceptance have not been implemented or verified.
+
+The full suite passed (6,346 tests; nine skipped), as did typecheck, both lint
+checks, formatting, coverage thresholds and an isolated production build.
+Coverage was 93.77% statements, 87.82% branches, 93.98% functions and 95.61%
+lines. No Development vault deployment or desktop UI test was performed.
