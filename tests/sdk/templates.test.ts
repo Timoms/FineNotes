@@ -716,7 +716,7 @@ describe("templates capability", () => {
 });
 
 describe("template preferences", () => {
-  it("lets the page templates plugin read, never write, the template folder and gallery address", async () => {
+  it("lets only the page templates plugin edit its folder and gallery address", async () => {
     const settings: Record<string, unknown> = { templateFolder: "Paper", templateGalleryUrl: 7 };
     const write = vi.fn(async () => {});
     const services: PreferenceService[] = [];
@@ -737,13 +737,14 @@ describe("template preferences", () => {
     const [templates, other] = services;
     expect(templates!.get("templateFolder")).toBe("Paper");
     expect(templates!.get("templateGalleryUrl")).toBe("");
-    await expect(templates!.set("templateFolder", "Elsewhere")).rejects.toEqual(
-      expect.objectContaining({ code: "ReadOnly" }),
-    );
+    await templates!.set("templateFolder", "Elsewhere");
+    expect(write).toHaveBeenCalledWith("templateFolder", "Elsewhere");
     expect(() => other!.get("templateFolder")).toThrow(
       expect.objectContaining({ code: "PermissionDenied" }),
     );
-    expect(write).not.toHaveBeenCalled();
+    await expect(other!.set("templateFolder", "Elsewhere")).rejects.toMatchObject({
+      code: "PermissionDenied",
+    });
     await host.dispose();
   });
 });

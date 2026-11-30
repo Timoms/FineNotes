@@ -594,7 +594,8 @@ describe("content, preferences and companion palette services", () => {
 
     expect(preferences.get("stickerFolder")).toBe("FineNotesX stickers");
     expect(preferences.get("stickerFavorites")).toEqual([]);
-    await expect(preferences.set("stickerFolder", "Elsewhere")).rejects.toEqual(code("ReadOnly"));
+    await preferences.set("stickerFolder", "Elsewhere");
+    expect(t.settings.stickerFolder).toBe("Elsewhere");
     await expect(preferences.set("stickerFavorites", [1] as unknown as string[])).rejects.toEqual(
       invalid,
     );

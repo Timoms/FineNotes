@@ -99,18 +99,18 @@ export interface ContentService {
 // ------------------------------------------------------------ preferences
 
 /**
- * FineNotes settings a built-in plugin may use. They stay where they are in
- * the settings file and the settings tab; the host reserves each key for one
- * plugin and decides whether it may write it.
+ * FineNotes settings a built-in plugin may use. Legacy keys remain in the settings file
+ * while plugin-owned providers edit them through reserved access. The host
+ * reserves each key for one plugin and validates writes.
  */
 export interface PreferenceMap {
-  /** The stickers library folder. Read only: the settings tab changes it. */
+  /** The stickers library folder, editable by its plugin settings provider. */
   stickerFolder: string;
   /** Favourite sticker ids, in order: `builtin:<id>` or `file:<vault path>`. */
   stickerFavorites: readonly string[];
-  /** The vault folder of My templates and saved notebook templates. Read only. */
+  /** The vault folder of My templates and saved notebook templates. */
   templateFolder: string;
-  /** The template gallery index's address; empty is FineNotes' own gallery. Read only. */
+  /** The template gallery index's address; empty is FineNotes' own gallery. */
   templateGalleryUrl: string;
   /** The calculator's switches, every notebook's history and its windows' places. */
   calculator: CalculatorPreference;

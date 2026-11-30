@@ -1808,3 +1808,8 @@ for compatibility with current feature consumers. A regression verifies
 editing/reopening sticker preferences while disabled without resetting the
 existing folder or favourites. Legacy UI removal and desktop acceptance of
 this group remain pending. M12.3 is not complete.
+The sequential full coverage run passed 6,350 tests with nine skipped and
+coverage thresholds met; focused preference tests, typecheck, formatting and
+an isolated production build passed. The earlier parallel run exposed the two
+obsolete read-only assertions, which now verify owned writes and denied access
+from other plugins. Its SDK declaration timeout did not recur sequentially.

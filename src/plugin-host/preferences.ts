@@ -32,9 +32,9 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
   stickerFolder: {
     plugin: "stickers",
-    writable: false,
+    writable: true,
     decode: (stored) => stickerFolderOf(stored),
-    accepts: () => false,
+    accepts: (value) => typeof value === "string" && value.length <= 4096,
   },
   stickerFavorites: {
     plugin: "stickers",
@@ -45,18 +45,18 @@ export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<
       value.length <= 10000 &&
       value.every((item) => typeof item === "string" && item.length <= 4096),
   },
-  // The template backends read these themselves; the plugin may only look.
+  // Template backends retain these legacy keys while the plugin owns editing.
   templateFolder: {
     plugin: "page-templates",
-    writable: false,
+    writable: true,
     decode: storedString,
-    accepts: () => false,
+    accepts: (value) => typeof value === "string" && value.length <= 4096,
   },
   templateGalleryUrl: {
     plugin: "page-templates",
-    writable: false,
+    writable: true,
     decode: storedString,
-    accepts: () => false,
+    accepts: (value) => typeof value === "string" && value.length <= 4096,
   },
   // Read back through the store's parser: anything stored, or written, comes out well formed.
   calculator: {

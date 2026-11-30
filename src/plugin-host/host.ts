@@ -228,7 +228,13 @@ export class PluginHost {
           manifest: {
             ...definition.manifest,
             dependencies: [],
-            capabilities: ["storage", ...(view ? ["documentStorage" as const] : [])],
+            capabilities: [
+              "storage",
+              ...(definition.manifest.capabilities.includes("preferences")
+                ? ["preferences" as const]
+                : []),
+              ...(view ? ["documentStorage" as const] : []),
+            ],
           },
           create: () => ({
             activate: async (context) => {
@@ -237,6 +243,9 @@ export class PluginHost {
                 controls = await provider.open({
                   resources: context.resources,
                   storage: context.service("storage"),
+                  preferences: definition.manifest.capabilities.includes("preferences")
+                    ? context.service("preferences")
+                    : undefined,
                   document: documentView
                     ? { view: documentView, storage: context.service("documentStorage") }
                     : null,

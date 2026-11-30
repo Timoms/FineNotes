@@ -1,8 +1,41 @@
 import { expect, it, vi } from "vitest";
 import { PluginHost } from "../../src/plugin-host/host";
 import { storageProvider } from "../../src/plugin-host/storage";
+import { preferenceProvider } from "../../src/plugin-host/preferences";
+import { stickersPlugin } from "../../src/plugins/stickers";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("edits existing sticker preferences while disabled without resetting favourites", async () => {
+  const saved = { stickerFolder: "Existing stickers", stickerFavorites: ["builtin:star"] };
+  const host = new PluginHost({
+    definitions: [stickersPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key as keyof typeof saved],
+        write: async (key, value) => {
+          Object.assign(saved, { [key]: value });
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const first = await host.openSettings("stickers");
+  const folder = first.controls[0];
+  if (folder.kind !== "text") throw new Error("Missing folder control");
+  expect(folder.read()).toBe("Existing stickers");
+  await folder.change(" New stickers/ ");
+  await first.dispose();
+  const second = await host.openSettings("stickers");
+  const reopened = second.controls[0];
+  if (reopened.kind !== "text") throw new Error("Missing folder control");
+  expect(reopened.read()).toBe("New stickers");
+  expect(saved.stickerFavorites).toEqual(["builtin:star"]);
+  await second.dispose();
+  await host.dispose();
+});
 
 it("opens disabled-plugin settings, persists values and revokes writes on close", async () => {
   const saved = new Map<string, JsonValue>();

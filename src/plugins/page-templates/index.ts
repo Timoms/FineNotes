@@ -89,6 +89,35 @@ function coverOptions(
 
 export function pageTemplatesPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Template preferences are unavailable");
+        return [
+          {
+            kind: "text",
+            id: "folder",
+            label: "Templates folder",
+            read: () => preferences.get("templateFolder"),
+            change: (value) =>
+              preferences.set(
+                "templateFolder",
+                value
+                  .trim()
+                  .replace(/\\/g, "/")
+                  .replace(/^\/+|\/+$/g, ""),
+              ),
+          },
+          {
+            kind: "text",
+            id: "gallery",
+            label: "Template gallery",
+            read: () => preferences.get("templateGalleryUrl"),
+            change: (value) => preferences.set("templateGalleryUrl", value.trim()),
+          },
+        ];
+      },
+    },
     manifest: {
       id: "page-templates",
       name: "Page templates",

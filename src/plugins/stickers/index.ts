@@ -32,6 +32,28 @@ const PICKER_CLASS = "finenotes-x-plugin-picker";
 
 export function stickersPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Sticker preferences are unavailable");
+        return [
+          {
+            kind: "text",
+            id: "folder",
+            label: "Sticker collections folder",
+            read: () => preferences.get("stickerFolder"),
+            change: (value) =>
+              preferences.set(
+                "stickerFolder",
+                value
+                  .trim()
+                  .replace(/\\/g, "/")
+                  .replace(/^\/+|\/+$/g, ""),
+              ),
+          },
+        ];
+      },
+    },
     manifest: {
       id: STICKERS_PLUGIN_ID,
       name: "Stickers",

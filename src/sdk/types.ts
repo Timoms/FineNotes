@@ -1633,6 +1633,8 @@ export interface PluginDefinition {
 export interface PluginSettingsContext {
   readonly resources: Resources;
   readonly storage: StorageService;
+  /** Compatibility access to this plugin's reserved preferences, when declared. */
+  readonly preferences?: PreferenceService;
   /** Available only when opening settings for a notebook. */
   readonly document: { view: ViewContext; storage: DocumentStorageService } | null;
 }
