@@ -654,7 +654,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
           name: status.name,
           desc:
             `${status.id} · ${status.state} · version ${status.version} · SDK ${status.api} · capabilities: ${status.capabilities.join(", ") || "none"}` +
-            (status.error instanceof Error ? ` · ${status.error.message}` : ""),
+            (status.error ? " · See plugin diagnostics for details" : ""),
           control: { type: "toggle", key: `bundled-plugin:${status.id}` },
           disabled: status.state === "blocked",
         })),

@@ -1753,6 +1753,7 @@ describe("bundled plugin settings", () => {
             version: "1.0.0",
             api: "^0.2.0",
             capabilities: ["audio"],
+            error: new Error("private credential"),
           },
           {
             id: "reference-pen",
@@ -1782,6 +1783,7 @@ describe("bundled plugin settings", () => {
       control: { key: "bundled-plugin:audio" },
     });
     expect(page?.items?.[0].desc).toContain("active");
+    expect(page?.items?.[0].desc).not.toContain("private credential");
     expect(tab.getControlValue("bundled-plugin:audio")).toBe(true);
     await tab.setControlValue("bundled-plugin:audio", false);
     expect(change).toHaveBeenCalledWith("audio", false);

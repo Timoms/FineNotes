@@ -1721,3 +1721,9 @@ The full suite passed (6,346 tests; nine skipped), as did typecheck, both lint
 checks, formatting, coverage thresholds and an isolated production build.
 Coverage was 93.77% statements, 87.82% branches, 93.98% functions and 95.61%
 lines. No Development vault deployment or desktop UI test was performed.
+
+### M12 settings error display
+
+The existing bundled-plugin list no longer displays raw lifecycle error text,
+which can contain private request details. The list and settings migration are
+otherwise unchanged; M12 remains open.
