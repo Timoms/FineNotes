@@ -1,5 +1,5 @@
 import type { CalculatorPreference } from "./calculator";
-import type { Disposable, Point, ViewContext } from "./types";
+import type { Disposable, Point, ViewContext, EraserMode, EraserFilter } from "./types";
 
 // ---------------------------------------------------------------- content
 
@@ -117,6 +117,9 @@ export interface PreferenceMap {
   calculatorInkHeight: number;
   imagesFolder: string;
   exportsFolder: string;
+  eraserMode: EraserMode;
+  eraserSize: number;
+  eraserFilter: EraserFilter;
 }
 
 export type PreferenceKey = keyof PreferenceMap;

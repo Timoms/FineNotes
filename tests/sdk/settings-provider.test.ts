@@ -6,8 +6,43 @@ import { stickersPlugin } from "../../src/plugins/stickers";
 import { calculatorPlugin } from "../../src/plugins/calculator";
 import { imagesPlugin } from "../../src/plugins/images";
 import { notebookExportPlugin } from "../../src/plugins/notebook-export";
+import { eraserPlugin } from "../../src/plugins/eraser";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("preserves eraser settings while disabled and rejects invalid sizes", async () => {
+  const saved: Record<string, unknown> = {
+    eraserMode: "ruled",
+    eraserSize: 37,
+    eraserFilter: "pen",
+  };
+  const host = new PluginHost({
+    definitions: [eraserPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("eraser");
+  const [mode, size, filter] = page.controls;
+  if (mode.kind !== "select" || size.kind !== "number" || filter.kind !== "select")
+    throw new Error("Missing eraser controls");
+  expect([mode.read(), size.read(), filter.read()]).toEqual(["ruled", 37, "pen"]);
+  await mode.change("stroke");
+  await filter.change("all");
+  await size.change(48);
+  await expect(size.change(Number.NaN)).rejects.toMatchObject({ code: "InvalidInput" });
+  expect(saved).toEqual({ eraserMode: "stroke", eraserSize: 48, eraserFilter: "all" });
+  await page.dispose();
+  await host.dispose();
+});
 
 it("changes calculator preferences without discarding history or window state", async () => {
   const saved: Record<string, unknown> = {

@@ -1840,3 +1840,13 @@ removed. Focused tests verify disabled access, folder preservation and editing,
 calculator history/window preservation and invalid height rejection. The
 combined focused suite and typecheck passed. Desktop acceptance remains pending
 for these groups. The next queue entry is Eraser.
+
+### M12 execution queue: eraser
+
+Eraser now defines mode, diameter and filter controls through its public
+settings provider. Existing persisted keys and defaults are retained; the
+duplicate Core tool settings page is removed. Focused regressions cover
+disabled access, preserved values, edits and invalid numeric writes, alongside
+the existing eraser behavior tests and settings navigation checks. Typecheck
+passed. Desktop acceptance is still pending. The exact next pending group is
+Selection (`lassoMode`, `lassoFilter`), followed by Text.

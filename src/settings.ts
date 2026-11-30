@@ -901,28 +901,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
               ),
             ),
           ];
-        case "eraser":
-        case "eraser-stroke":
-        case "eraser-line":
-          return [
-            dropdown("eraserMode", "Default eraser", "", {
-              standard: "Standard eraser",
-              stroke: "Whole stroke eraser",
-              ruled: "Line eraser",
-            }),
-            controlRow("Eraser size", "Diameter in page pixels.", {
-              type: "slider",
-              key: "eraserSize",
-              min: 4,
-              max: 80,
-              step: 1,
-            }),
-            dropdown("eraserFilter", "Erase", "Pictures and text boxes are never erased.", {
-              all: "Pen and highlighter",
-              pen: "Pen only",
-              highlighter: "Highlighter only",
-            }),
-          ];
         case "text":
           return [
             toggle("textDragSize", "Drag to size text boxes", DESC.textDragSize),

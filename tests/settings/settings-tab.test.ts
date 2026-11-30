@@ -1471,7 +1471,6 @@ describe("settings sections", () => {
       "Ruler",
       "Select",
       "Pen",
-      "Standard eraser",
       "Smart Clip",
       "Text box",
       "Shapes",

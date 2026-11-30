@@ -65,6 +65,54 @@ export function eraseGesture(job: EraserGestureJob): void {
 /** Eraser options; hit testing, stroke edits and undo remain host-owned. */
 export function eraserPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Eraser preferences are unavailable");
+        return [
+          {
+            kind: "select",
+            id: "mode",
+            label: "Default eraser",
+            choices: MODES.map(({ mode, label }) => ({ id: mode, label })),
+            read: () => preferences.get("eraserMode"),
+            change: (value) => {
+              const mode = MODES.find((mode) => mode.mode === value)?.mode;
+              if (!mode) throw new Error("Invalid eraser mode");
+              return preferences.set("eraserMode", mode);
+            },
+          },
+          {
+            kind: "number",
+            id: "size",
+            label: "Eraser size",
+            hint: "Diameter in page pixels.",
+            min: 4,
+            max: 80,
+            step: 1,
+            read: () => preferences.get("eraserSize"),
+            change: (value) => preferences.set("eraserSize", value),
+          },
+          {
+            kind: "select",
+            id: "filter",
+            label: "Erase",
+            hint: "Pictures and text boxes are never erased.",
+            choices: [
+              { id: "all", label: "Pen and highlighter" },
+              { id: "pen", label: "Pen only" },
+              { id: "highlighter", label: "Highlighter only" },
+            ],
+            read: () => preferences.get("eraserFilter"),
+            change: (value) => {
+              if (value !== "all" && value !== "pen" && value !== "highlighter")
+                throw new Error("Invalid eraser filter");
+              return preferences.set("eraserFilter", value);
+            },
+          },
+        ];
+      },
+    },
     manifest: {
       id: "eraser",
       name: "Eraser",
@@ -72,7 +120,7 @@ export function eraserPlugin(): PluginDefinition {
       icon: "eraser",
       version: "1.0.0",
       api: "^0.2.0",
-      capabilities: ["nativeTools", "eraser", "ui"],
+      capabilities: ["nativeTools", "eraser", "ui", "preferences"],
     },
     create: () => ({
       activate: (context) => {
