@@ -43,6 +43,7 @@ import { PLUGIN_PAGE_URL } from "./model/update-check";
 import {
   type App,
   Menu,
+  Notice,
   Platform,
   PluginSettingTab,
   type Setting,
@@ -103,6 +104,7 @@ import {
 import { SHORTCUT_GROUPS, shortcutText } from "./model/shortcuts";
 import { ApiKeyModal } from "./ui/api-key-modal";
 import { ConfirmModal } from "./ui/confirm-modal";
+import { PluginDialogModal } from "./ui/plugin-dialog";
 import { ShortcutsModal } from "./ui/shortcuts-modal";
 import {
   type AssetState,
@@ -687,6 +689,39 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
               toggle.toggleEl.setAttribute("aria-label", `Enable ${status.name}`);
               toggle.onChange(async (value) => this.setControlValue(key, value));
             });
+            if (status.hasSettings) {
+              setting.addExtraButton((button) =>
+                button
+                  .setIcon("settings")
+                  .setTooltip(`${status.name} settings`)
+                  .onClick(() => {
+                    const view = this.plugin.activePluginSettingsView();
+                    if (status.settingsScope === "document") {
+                      if (view) void this.openPluginSettings(status.id, status.name, view);
+                      else new Notice("Open a notebook to edit these settings.");
+                    } else if (status.settingsScope === "both" && view) {
+                      new Menu()
+                        .addItem((item) =>
+                          item.setTitle("Global settings").onClick(() => {
+                            void this.openPluginSettings(status.id, status.name);
+                          }),
+                        )
+                        .addItem((item) =>
+                          item.setTitle("Notebook settings").onClick(() => {
+                            void this.openPluginSettings(status.id, status.name, view);
+                          }),
+                        )
+                        .showAtPosition(
+                          {
+                            x: button.extraSettingsEl.getBoundingClientRect().left,
+                            y: button.extraSettingsEl.getBoundingClientRect().bottom,
+                          },
+                          button.extraSettingsEl.ownerDocument,
+                        );
+                    } else void this.openPluginSettings(status.id, status.name);
+                  }),
+              );
+            }
           },
         })),
       }));
@@ -746,6 +781,48 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         (group) => !("type" in group) || group.type !== "group" || group.items?.length,
       ),
     ];
+  }
+
+  private async openPluginSettings(id: string, name: string, view?: string): Promise<void> {
+    const host = this.plugin.pluginHost;
+    if (!host) return;
+    try {
+      const session = await host.openSettings(id, view);
+      let closed = false;
+      const modal = new PluginDialogModal(
+        this.app,
+        this.plugin,
+        `${name} settings`,
+        session.controls,
+        (callback) =>
+          (...args) => {
+            if (closed || session.signal.aborted) return undefined;
+            try {
+              const result = callback(...args);
+              if (result instanceof Promise)
+                return result.catch(() => {
+                  new Notice("Could not save plugin settings.");
+                  return undefined;
+                }) as typeof result;
+              return result;
+            } catch {
+              new Notice("Could not update plugin settings.");
+              return undefined;
+            }
+          },
+        () => {
+          closed = true;
+          session.signal.removeEventListener("abort", close);
+          void session.dispose();
+        },
+      );
+      const close = () => modal.close();
+      session.signal.addEventListener("abort", close, { once: true });
+      modal.open();
+    } catch {
+      // Provider errors may contain credentials; the UI shows only a generic message.
+      new Notice("Could not open plugin settings.");
+    }
   }
 
   /** Add the toolbar glyph to native page links after Obsidian renders them. */

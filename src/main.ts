@@ -1992,6 +1992,10 @@ export default class GoodObsidianPlugin extends Plugin {
     return change;
   }
 
+  activePluginSettingsView(): ViewHandle | undefined {
+    return this.app.workspace.getActiveViewOfType(InkView)?.pluginView ?? undefined;
+  }
+
   private async applyBundledPluginEnabled(id: string, enabled: boolean): Promise<void> {
     const host = this.pluginHost;
     if (!host?.status(id)) throw new Error("Unknown bundled plugin.");

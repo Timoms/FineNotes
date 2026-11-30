@@ -206,6 +206,26 @@ function settingControls(
 
 export function referenceWatermarkPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "both",
+      open: async ({ storage, document }) => {
+        const global = await storage.open("settings", DEFAULT_WATERMARK, decodeWatermark);
+        if (!document) return settingControls(global);
+        const local = await document.storage.open(
+          document.view,
+          "settings",
+          DEFAULT_WATERMARK,
+          decodeWatermark,
+        );
+        return settingControls(
+          {
+            get: () => (local.hasOverride ? local.get() : global.get()),
+            set: (value) => local.setUndoable(value, local.revision),
+          },
+          local,
+        );
+      },
+    },
     manifest: {
       id: WATERMARK_PLUGIN_ID,
       name: "Reference watermark",

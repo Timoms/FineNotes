@@ -1625,7 +1625,22 @@ export interface FineNotesPlugin {
 /** An entry of the plugin catalogue: the manifest plus a way to make instances. */
 export interface PluginDefinition {
   manifest: PluginManifest;
+  /** Independent of feature activation; the host owns this page's lifetime. */
+  settings?: PluginSettingsProvider;
   create(): FineNotesPlugin;
+}
+
+export interface PluginSettingsContext {
+  readonly resources: Resources;
+  readonly storage: StorageService;
+  /** Available only when opening settings for a notebook. */
+  readonly document: { view: ViewContext; storage: DocumentStorageService } | null;
+}
+
+/** Shared Control definitions include standard inputs, sections and controlled mounts. */
+export interface PluginSettingsProvider {
+  scope: "global" | "document" | "both";
+  open(context: PluginSettingsContext): readonly Control[] | Promise<readonly Control[]>;
 }
 import type { AssistanceService, MenuRow, PickerService, PreviewChoice } from "./pickers";
 import type { ContentService, PreferenceService } from "./content";

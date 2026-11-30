@@ -1762,3 +1762,31 @@ During the UI session, a stale accessibility index selected the notebook area
 instead of the command palette; typed shortcut characters changed tool state
 and made Undo available. Undo was invoked immediately. The notebook's original
 bytes were not recorded, so exact restoration was not verified.
+
+### M12.2 integrity inspection and provider implementation
+
+Read-only inspection identified `Dev/Dev.notebook.md` as the affected file:
+1,510 bytes, SHA-256
+`af717888043f53b199f97b17ffee79913eb774890c5551e63ba37e428d48c79f`.
+The vault has no Git repository and no second matching notebook filename was
+found. No earlier checksum or exact fixture match was established; restoration
+is unproven. The notebook was not overwritten or restored speculatively.
+
+The draft provider contract, independent settings host lifetime, automatic gear
+and Reference Watermark provider are implemented. A regression verifies access
+while disabled, persistence across settings sessions and revocation on close.
+Document navigation, full UI acceptance and the preference migration remain
+open. No further notebook UI interaction was performed for this batch.
+
+The SDK now also waits for asynchronous document controls and revokes document
+sessions when the source view changes. The dedicated empty fixture
+`FineNotes Disposable M122 20261130.notebook.md` was created exclusively and
+opened before subsequent UI interaction. The original Dev notebook checksum
+remained unchanged from the inspection above. The running Plugins page showed
+the Reference Watermark gear and global/notebook scope menu. Full control
+rendering, saving, reload and narrow-layout acceptance were not observed. A
+scope-menu document-target fix was deployed after the initial UI attempt.
+Typecheck, lint and review lint passed. Desktop acceptance remains open.
+The final sequential coverage run passed 6,349 tests with nine skipped and
+coverage thresholds satisfied. Formatting and the isolated production build
+also passed. The parallel run's SDK declaration timeout did not recur.

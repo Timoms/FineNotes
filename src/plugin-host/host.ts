@@ -21,6 +21,7 @@
 import { isPluginHostError, PluginHostError } from "../sdk/errors";
 import type {
   Capability,
+  Control,
   Disposable,
   DocumentHandle,
   FineNotesPlugin,
@@ -48,6 +49,8 @@ export type PluginState =
   | "failed";
 
 export interface PluginStatus {
+  readonly hasSettings: boolean;
+  readonly settingsScope?: "global" | "document" | "both";
   readonly id: PluginId;
   readonly name: string;
   readonly state: PluginState;
@@ -199,6 +202,85 @@ interface HostView {
 }
 
 export class PluginHost {
+  private readonly settingsSessions = new Map<Disposable, ViewHandle>();
+  /** Settings sessions are independent of a feature's enabled state. */
+  async openSettings(id: PluginId, viewId?: ViewHandle) {
+    const view = viewId === undefined ? undefined : this.views.get(viewId);
+    const definition = this.records.get(id)?.definition;
+    const provider = definition?.settings;
+    if (
+      this.closed ||
+      !definition ||
+      !provider ||
+      (viewId !== undefined && !view) ||
+      (provider.scope === "document" && !view)
+    ) {
+      throw new PluginHostError("Unsupported", id, "Settings are unavailable in this context");
+    }
+    let controls: readonly Control[] = [];
+    let opening: Promise<void> | undefined;
+    let signal: AbortSignal | undefined;
+    const settingsHost = new PluginHost({
+      ...this.options,
+      isEnabled: () => true,
+      definitions: [
+        {
+          manifest: {
+            ...definition.manifest,
+            dependencies: [],
+            capabilities: ["storage", ...(view ? ["documentStorage" as const] : [])],
+          },
+          create: () => ({
+            activate: async (context) => {
+              signal = context.resources.signal;
+              const open = async (documentView?: ViewContext) => {
+                controls = await provider.open({
+                  resources: context.resources,
+                  storage: context.service("storage"),
+                  document: documentView
+                    ? { view: documentView, storage: context.service("documentStorage") }
+                    : null,
+                });
+              };
+              if (view)
+                context.onView((documentView) => {
+                  opening = open(documentView);
+                  return opening;
+                });
+              else await open();
+            },
+          }),
+        },
+      ],
+    });
+    const lifetime = this.root.add({
+      dispose: () => {
+        this.settingsSessions.delete(lifetime);
+        void settingsHost.dispose();
+      },
+    });
+    if (view) this.settingsSessions.set(lifetime, view.id);
+    if (view) settingsHost.openView(view.id, view.document);
+    await settingsHost.start();
+    try {
+      await opening;
+    } catch {
+      lifetime.dispose();
+      throw new PluginHostError("ProviderFailure", id, "Could not open plugin settings");
+    }
+    if (settingsHost.status(id)?.state !== "active") {
+      lifetime.dispose();
+      throw new PluginHostError("ProviderFailure", id, "Could not open plugin settings");
+    }
+    return {
+      controls,
+      signal: signal!,
+      dispose: async () => {
+        lifetime.dispose();
+        await settingsHost.dispose();
+      },
+    };
+  }
   private readonly records = new Map<PluginId, PluginRecord>();
   private readonly views = new Map<ViewHandle, HostView>();
   private readonly root = new Scope("finenotes");
@@ -388,6 +470,7 @@ export class PluginHost {
    * advance the epoch and bind again.
    */
   changeViewDocument(id: ViewHandle, document: DocumentHandle): void {
+    for (const [session, view] of this.settingsSessions) if (view === id) session.dispose();
     const view = this.views.get(id);
     if (!view) return;
     this.releaseView(id);
@@ -399,6 +482,7 @@ export class PluginHost {
   }
 
   closeView(id: ViewHandle): void {
+    for (const [session, view] of this.settingsSessions) if (view === id) session.dispose();
     if (!this.views.has(id)) return;
     this.releaseView(id);
     for (const record of this.records.values()) {
@@ -421,6 +505,8 @@ export class PluginHost {
       : [];
     return {
       id: manifest.id,
+      hasSettings: record.definition.settings !== undefined,
+      settingsScope: record.definition.settings?.scope,
       name: typeof manifest.name === "string" ? manifest.name : manifest.id,
       state: record.state,
       version: typeof manifest.version === "string" ? manifest.version : "",
