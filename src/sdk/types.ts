@@ -92,6 +92,12 @@ export interface PluginDependency {
 export interface PluginManifest {
   id: PluginId;
   name: string;
+  /** Presentation supplied by the plugin, never derived from its id. */
+  description?: string;
+  /** Obsidian icon name. */
+  icon?: string;
+  author?: string;
+  category?: string;
   /** The plugin's own version, `major.minor.patch`. */
   version: string;
   /** Accepted SDK versions, e.g. `^0.2.0`. */

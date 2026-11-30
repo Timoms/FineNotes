@@ -54,6 +54,11 @@ export interface PluginStatus {
   readonly version: string;
   readonly api: string;
   readonly capabilities: readonly Capability[];
+  readonly description?: string;
+  readonly icon?: string;
+  readonly author?: string;
+  readonly category?: string;
+  readonly dependencies?: PluginManifest["dependencies"];
   readonly error?: unknown;
 }
 
@@ -421,6 +426,11 @@ export class PluginHost {
       version: typeof manifest.version === "string" ? manifest.version : "",
       api: typeof manifest.api === "string" ? manifest.api : "",
       capabilities,
+      ...(typeof manifest.description === "string" ? { description: manifest.description } : {}),
+      ...(typeof manifest.icon === "string" ? { icon: manifest.icon } : {}),
+      ...(typeof manifest.author === "string" ? { author: manifest.author } : {}),
+      ...(typeof manifest.category === "string" ? { category: manifest.category } : {}),
+      ...(Array.isArray(manifest.dependencies) ? { dependencies: manifest.dependencies } : {}),
       ...(record.error === undefined ? {} : { error: record.error }),
     };
   }

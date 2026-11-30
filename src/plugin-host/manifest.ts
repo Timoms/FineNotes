@@ -33,6 +33,12 @@ export function manifestProblem(
     return invalid(`Plugin id "${id}" must be lowercase words joined by "-"`);
   if (typeof manifest.name !== "string" || manifest.name.trim() === "")
     return invalid("The plugin needs a name");
+  for (const field of ["description", "icon", "author", "category"] as const) {
+    const value: unknown = manifest[field];
+    if (value !== undefined && (typeof value !== "string" || value.trim() === "")) {
+      return invalid(`The plugin ${field} must be a non-empty string`);
+    }
+  }
   const capabilities: unknown = manifest.capabilities;
   if (
     !Array.isArray(capabilities) ||

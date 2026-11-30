@@ -127,6 +127,22 @@ describe("catalogue checks", () => {
     expect(codes([manifest({ id: "pen" }), manifest({ id: "ruler-tool" })])).toEqual({});
   });
 
+  it("validates optional plugin presentation metadata", () => {
+    expect(
+      codes([
+        manifest({
+          id: "pen",
+          description: "Draw",
+          icon: "pen",
+          author: "FineNotes",
+          category: "Drawing",
+        }),
+        manifest({ id: "bad-icon", icon: "  " }),
+        manifest({ id: "bad-author", author: 42 as unknown as string }),
+      ]),
+    ).toEqual({ "bad-icon": "InvalidInput", "bad-author": "InvalidInput" });
+  });
+
   it("rejects a plugin targeting the previous draft before activation", () => {
     expect(codes([manifest({ id: "previous-sdk", api: "^0.1.0" })])).toEqual({
       "previous-sdk": "IncompatibleApi",
