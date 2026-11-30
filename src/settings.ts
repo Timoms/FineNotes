@@ -57,7 +57,6 @@ import { SIZES } from "./constants";
 import { parseRulerSettings } from "./view/ruler";
 import { lassoFilterOf } from "./canvas/lasso";
 import { readShapeToolStyle } from "./model/shape-style";
-import { parseCalculatorData } from "./sdk/calculator-engine/calculator-store";
 import { sanitizeTextStyle } from "./model/text-style";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
 import type GoodObsidianPlugin from "./main";
@@ -549,12 +548,6 @@ const FOLDER_NOTE =
 /** Advanced: where notebooks without a folder of their own save each kind of file. */
 const FOLDER_ROWS = [
   [
-    "imagesFolder",
-    "Folder for pictures and PDFs",
-    "Inserted, pasted, scanned and generated pictures, and imported PDFs.",
-    "Obsidian's attachment folder",
-  ],
-  [
     "recordingsFolder",
     "Folder for recordings",
     "Audio recorded with the microphone button.",
@@ -571,12 +564,6 @@ const FOLDER_ROWS = [
     "Folder for AI chats",
     "Ask AI conversations you save.",
     "AI chats, next to the notebook",
-  ],
-  [
-    "exportsFolder",
-    "Folder for PDF exports",
-    "PDFs made with the share button.",
-    "Next to the notebook",
   ],
 ] as const;
 
@@ -722,9 +709,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       )
         return "Pen";
       if (key === "textDragSize") return "Text box";
-      if (key === "imagesFolder") return "Insert image";
       if (key === "recordingsFolder") return "Record audio";
-      if (key === "exportsFolder") return "Export as PDF";
       if (key === "chatsFolder") return "AI";
       if (row.name === "Custom colors") return "Colorwheel";
       return undefined;
@@ -871,39 +856,8 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
     };
     const text = () => sanitizeTextStyle(this.plugin.settings.textStyle);
     const shape = () => readShapeToolStyle(this.plugin.settings.shapeStyle);
-    const calculator = () => parseCalculatorData(this.plugin.settings.calculator);
     const shared = (id: ToolbarItemId): SettingDefinition[] => {
       switch (id) {
-        case "calculator":
-          return [
-            choice(
-              "Angle units",
-              { deg: "Degrees", rad: "Radians" },
-              () => calculator().prefs.angle,
-              (angle) => {
-                const data = calculator();
-                data.prefs.angle = angle;
-                this.plugin.saveCalculator(data);
-                this.plugin.refreshToolOptions();
-              },
-            ),
-            switchRow(
-              "Exact fractions",
-              () => calculator().prefs.fractions,
-              (fractions) => {
-                const data = calculator();
-                data.prefs.fractions = fractions;
-                this.plugin.saveCalculator(data);
-                this.plugin.refreshToolOptions();
-              },
-            ),
-            controlRow(
-              "Inserted handwriting height",
-              "Height in millimetres for calculator expressions and answers inserted as strokes.",
-              { type: "slider", key: "calculatorInkHeight", min: 4, max: 16, step: 0.5 },
-              ["answer size", "stroke size", "8 mm"],
-            ),
-          ];
         case "pen":
           return [
             toggle("drawAndHold", "Hold to make shapes", DESC.drawAndHold),
@@ -1038,23 +992,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
             controlRow("Folder for recordings", "Audio recordings.", {
               type: "text",
               key: "recordingsFolder",
-              placeholder: "Next to the notebook",
-            }),
-          ];
-        case "share":
-          return [
-            controlRow("Folder for PDF exports", "Exported PDFs.", {
-              type: "text",
-              key: "exportsFolder",
-              placeholder: "Next to the notebook",
-            }),
-          ];
-        case "image":
-        case "pdf":
-          return [
-            controlRow("Folder for pictures and PDFs", "Inserted media.", {
-              type: "text",
-              key: "imagesFolder",
               placeholder: "Next to the notebook",
             }),
           ];

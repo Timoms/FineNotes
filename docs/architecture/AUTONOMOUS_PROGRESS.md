@@ -1829,3 +1829,14 @@ entry does not mark M12 complete.
 Validation passed: 6,351 tests with nine skipped, coverage thresholds,
 typecheck, lint, review lint, formatting, diff checks and an isolated production
 build. The original Dev notebook checksum is unchanged.
+
+### M12 execution queue: calculator, images and export
+
+Added `M12_EXECUTION_QUEUE.md` to track every remaining inventory group.
+Calculator now supplies angle units, exact fractions and inserted ink height
+through its provider; Images and Notebook Export supply their attachment-folder
+preferences. Existing keys are retained and their Core controls/navigation are
+removed. Focused tests verify disabled access, folder preservation and editing,
+calculator history/window preservation and invalid height rejection. The
+combined focused suite and typecheck passed. Desktop acceptance remains pending
+for these groups. The next queue entry is Eraser.

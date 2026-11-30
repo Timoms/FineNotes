@@ -1467,7 +1467,6 @@ describe("settings sections", () => {
     expect(root?.desc).toBeUndefined();
     expect(root?.items?.map((item) => item.name)).toEqual([
       "AI",
-      "Calculator",
       "Radial menu",
       "Ruler",
       "Select",
@@ -1476,10 +1475,7 @@ describe("settings sections", () => {
       "Smart Clip",
       "Text box",
       "Shapes",
-      "Insert image",
-      "Insert PDF",
       "Record audio",
-      "Export as PDF",
       "Colorwheel",
     ]);
     expect(root?.items?.every((item) => item.type === "page" && item.desc === undefined)).toBe(

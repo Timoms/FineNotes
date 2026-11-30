@@ -1087,6 +1087,7 @@ export default class GoodObsidianPlugin extends Plugin {
           write: async (key, value) => {
             Object.assign(this.settings, { [key]: value });
             await this.saveSettings();
+            this.refreshToolOptions();
           },
         }),
         storage: storageProvider({

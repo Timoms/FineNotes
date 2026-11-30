@@ -3,8 +3,86 @@ import { PluginHost } from "../../src/plugin-host/host";
 import { storageProvider } from "../../src/plugin-host/storage";
 import { preferenceProvider } from "../../src/plugin-host/preferences";
 import { stickersPlugin } from "../../src/plugins/stickers";
+import { calculatorPlugin } from "../../src/plugins/calculator";
+import { imagesPlugin } from "../../src/plugins/images";
+import { notebookExportPlugin } from "../../src/plugins/notebook-export";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("changes calculator preferences without discarding history or window state", async () => {
+  const saved: Record<string, unknown> = {
+    calculatorInkHeight: 11,
+    calculator: {
+      prefs: { angle: "deg", fractions: true, base: 16, tab: "bases" },
+      history: { "Saved.notebook.md": { entries: [{ expr: "1+1", result: "2" }], at: 123 } },
+      windows: { "Saved.notebook.md": { x: 10, y: 20, w: 320, h: 240 } },
+    },
+  };
+  const host = new PluginHost({
+    definitions: [calculatorPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("calculator");
+  const angle = page.controls[0];
+  const height = page.controls[2];
+  if (angle.kind !== "select" || height.kind !== "number")
+    throw new Error("Missing calculator controls");
+  expect(height.read()).toBe(11);
+  await angle.change("rad");
+  const before = JSON.parse(JSON.stringify(saved.calculator));
+  expect(before.history["Saved.notebook.md"].entries).toHaveLength(1);
+  expect(before.windows["Saved.notebook.md"].x).toBe(10);
+  const fractions = page.controls[1];
+  if (fractions.kind !== "toggle") throw new Error("Missing fractions control");
+  await fractions.change(false);
+  expect(saved.calculator).toMatchObject({
+    ...before,
+    prefs: { ...before.prefs, fractions: false },
+  });
+  await expect(height.change(99)).rejects.toMatchObject({ code: "InvalidInput" });
+  expect(saved.calculatorInkHeight).toBe(11);
+  await page.dispose();
+  await host.dispose();
+});
+
+it.each([
+  ["images", imagesPlugin, "imagesFolder"],
+  ["notebook-export", notebookExportPlugin, "exportsFolder"],
+] as const)("preserves and edits the %s folder while disabled", async (id, definition, key) => {
+  const saved: Record<string, unknown> = { [key]: "Existing folder" };
+  const host = new PluginHost({
+    definitions: [definition()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (name) => saved[name],
+        write: async (name, value) => {
+          saved[name] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings(id);
+  const folder = page.controls[0];
+  if (folder.kind !== "text") throw new Error("Missing folder setting");
+  expect(folder.read()).toBe("Existing folder");
+  await folder.change("New folder/");
+  expect(saved[key]).toBe("New folder");
+  await page.dispose();
+  await host.dispose();
+});
 
 it("edits existing sticker preferences while disabled without resetting favourites", async () => {
   const saved = { stickerFolder: "Existing stickers", stickerFavorites: ["builtin:star"] };

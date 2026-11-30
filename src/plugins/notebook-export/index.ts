@@ -77,6 +77,29 @@ export const pdfExportHandler: PdfExportHandler = {
 
 export function notebookExportPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Export preferences are unavailable");
+        return [
+          {
+            kind: "text",
+            id: "folder",
+            label: "Folder for PDF exports",
+            hint: "For notebooks without their own folder. Leave empty to save next to the notebook.",
+            read: () => preferences.get("exportsFolder"),
+            change: (value) =>
+              preferences.set(
+                "exportsFolder",
+                value
+                  .trim()
+                  .replace(/\\/g, "/")
+                  .replace(/^\/+|\/+$/g, ""),
+              ),
+          },
+        ];
+      },
+    },
     manifest: {
       id: "notebook-export",
       name: "Notebook export",
@@ -84,7 +107,7 @@ export function notebookExportPlugin(): PluginDefinition {
       icon: "file-output",
       version: "1.0.0",
       api: "^0.2.0",
-      capabilities: ["notebookExport"],
+      capabilities: ["notebookExport", "preferences"],
     },
     create: () => ({
       activate(context) {

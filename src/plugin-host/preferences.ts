@@ -30,6 +30,26 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  calculatorInkHeight: {
+    plugin: "calculator",
+    writable: true,
+    decode: (value) =>
+      typeof value === "number" && Number.isFinite(value) ? Math.min(16, Math.max(4, value)) : 8,
+    accepts: (value) =>
+      typeof value === "number" && Number.isFinite(value) && value >= 4 && value <= 16,
+  },
+  imagesFolder: {
+    plugin: "images",
+    writable: true,
+    decode: storedString,
+    accepts: (value) => typeof value === "string" && value.length <= 4096,
+  },
+  exportsFolder: {
+    plugin: "notebook-export",
+    writable: true,
+    decode: storedString,
+    accepts: (value) => typeof value === "string" && value.length <= 4096,
+  },
   stickerFolder: {
     plugin: "stickers",
     writable: true,

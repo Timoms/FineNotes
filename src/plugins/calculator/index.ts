@@ -20,6 +20,56 @@ export const CALCULATOR_PLUGIN_ID = "calculator";
 
 export function calculatorPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Calculator preferences are unavailable");
+        return [
+          {
+            kind: "select",
+            id: "angle",
+            label: "Angle units",
+            choices: [
+              { id: "deg", label: "Degrees" },
+              { id: "rad", label: "Radians" },
+            ],
+            read: () => preferences.get("calculator").prefs.angle,
+            change: (value) => {
+              if (value !== "deg" && value !== "rad") throw new Error("Invalid angle unit");
+              const data = preferences.get("calculator");
+              return preferences.set("calculator", {
+                ...data,
+                prefs: { ...data.prefs, angle: value },
+              });
+            },
+          },
+          {
+            kind: "toggle",
+            id: "fractions",
+            label: "Exact fractions",
+            read: () => preferences.get("calculator").prefs.fractions,
+            change: (fractions) => {
+              const data = preferences.get("calculator");
+              return preferences.set("calculator", {
+                ...data,
+                prefs: { ...data.prefs, fractions },
+              });
+            },
+          },
+          {
+            kind: "number",
+            id: "ink-height",
+            label: "Inserted handwriting height",
+            hint: "Height in millimetres for calculator expressions and answers inserted as strokes.",
+            min: 4,
+            max: 16,
+            step: 0.5,
+            read: () => preferences.get("calculatorInkHeight"),
+            change: (value) => preferences.set("calculatorInkHeight", value),
+          },
+        ];
+      },
+    },
     manifest: {
       id: CALCULATOR_PLUGIN_ID,
       name: "Calculator",

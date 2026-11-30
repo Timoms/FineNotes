@@ -114,6 +114,9 @@ export interface PreferenceMap {
   templateGalleryUrl: string;
   /** The calculator's switches, every notebook's history and its windows' places. */
   calculator: CalculatorPreference;
+  calculatorInkHeight: number;
+  imagesFolder: string;
+  exportsFolder: string;
 }
 
 export type PreferenceKey = keyof PreferenceMap;
