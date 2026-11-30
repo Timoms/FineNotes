@@ -699,25 +699,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
                     if (status.settingsScope === "document") {
                       if (view) void this.openPluginSettings(status.id, status.name, view);
                       else new Notice("Open a notebook to edit these settings.");
-                    } else if (status.settingsScope === "both" && view) {
-                      new Menu()
-                        .addItem((item) =>
-                          item.setTitle("Global settings").onClick(() => {
-                            void this.openPluginSettings(status.id, status.name);
-                          }),
-                        )
-                        .addItem((item) =>
-                          item.setTitle("Notebook settings").onClick(() => {
-                            void this.openPluginSettings(status.id, status.name, view);
-                          }),
-                        )
-                        .showAtPosition(
-                          {
-                            x: button.extraSettingsEl.getBoundingClientRect().left,
-                            y: button.extraSettingsEl.getBoundingClientRect().bottom,
-                          },
-                          button.extraSettingsEl.ownerDocument,
-                        );
                     } else void this.openPluginSettings(status.id, status.name);
                   }),
               );
@@ -793,7 +774,26 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         this.app,
         this.plugin,
         `${name} settings`,
-        session.controls,
+        [
+          ...(host.status(id)?.settingsScope === "both" && this.plugin.activePluginSettingsView()
+            ? [
+                {
+                  kind: "action" as const,
+                  id: "settings-scope",
+                  label: view ? "Global settings" : "Notebook settings",
+                  run: () => {
+                    modal.close();
+                    void this.openPluginSettings(
+                      id,
+                      name,
+                      view ? undefined : this.plugin.activePluginSettingsView(),
+                    );
+                  },
+                },
+              ]
+            : []),
+          ...session.controls,
+        ],
         (callback) =>
           (...args) => {
             if (closed || session.signal.aborted) return undefined;

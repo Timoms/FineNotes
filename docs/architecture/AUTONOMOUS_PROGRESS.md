@@ -1790,3 +1790,21 @@ Typecheck, lint and review lint passed. Desktop acceptance remains open.
 The final sequential coverage run passed 6,349 tests with nine skipped and
 coverage thresholds satisfied. Formatting and the isolated production build
 also passed. The parallel run's SDK declaration timeout did not recur.
+
+### M12 acceptance follow-up and initial legacy preference providers
+
+The gear now opens settings directly; a host-rendered action switches between
+global and notebook settings. In Development, global text persisted across a
+plugin reload. A disposable notebook companion override saved and reopened.
+Both forms opened while Reference Watermark was disabled. Its original enabled
+state and global `ENTWURF` text were restored. Every control was reachable by
+scrolling at the observed dialog size; a smaller window remains untested.
+Dev notebook SHA-256 remained unchanged from the inspection above.
+
+Stickers and Page Templates now supply provider controls for their existing
+folder/gallery preferences. The settings context exposes reserved preferences
+only when the manifest declares that capability. Writes retain legacy keys
+for compatibility with current feature consumers. A regression verifies
+editing/reopening sticker preferences while disabled without resetting the
+existing folder or favourites. Legacy UI removal and desktop acceptance of
+this group remain pending. M12.3 is not complete.
