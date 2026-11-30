@@ -1860,3 +1860,16 @@ defaults newer content types to included, and verifies edits. Existing
 selection and settings regressions and typecheck passed. Desktop acceptance
 remains pending. The exact next pending group is Text (`textStyle`,
 `textToolPinned`, `textDragSize` and internal hint state).
+
+### M12 sprint checkpoint
+
+Final sequential gates for this checkpoint passed: 6,356 tests with nine
+skipped, coverage thresholds (93.72% statements, 87.75% branches, 93.96%
+functions, 95.57% lines), typecheck, lint, review lint, formatting, diff checks
+and isolated production build. The full suite includes notebook compatibility
+and SDK boundary checks. The initial concurrent build/test run timed out only
+in SDK declaration compilation; the sequential run passed. No new desktop
+acceptance or Development deployment was performed for these five groups.
+Dev notebook checksum remains unchanged. M12 remains open; resume at queue
+entry 8, Text. Keep saved text-style fields and internal hint state intact,
+move the existing text options and remove their Core rows after focused parity.
