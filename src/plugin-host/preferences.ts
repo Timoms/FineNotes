@@ -35,6 +35,24 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  drawAndHold: {
+    plugin: "pen",
+    writable: true,
+    decode: (value) => (typeof value === "boolean" ? value : true),
+    accepts: (value) => typeof value === "boolean",
+  },
+  pressureWidth: {
+    plugin: "pen",
+    writable: true,
+    decode: (value) => value === true,
+    accepts: (value) => typeof value === "boolean",
+  },
+  handwritingCleanup: {
+    plugin: "pen",
+    writable: true,
+    decode: (value) => value === true,
+    accepts: (value) => typeof value === "boolean",
+  },
   ruler: {
     plugin: "ruler",
     writable: true,

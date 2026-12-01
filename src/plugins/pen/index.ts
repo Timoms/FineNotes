@@ -321,6 +321,50 @@ function penOptions(pen: PenService, view: ViewContext): readonly Control[] {
 /** Pen menus and presets; the host retains the handwriting pipeline. */
 export function penPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Pen preferences are unavailable");
+        return [
+          {
+            kind: "toggle",
+            id: "hold",
+            label: "Hold to make shapes",
+            read: () => preferences.get("drawAndHold"),
+            change: (value) => preferences.set("drawAndHold", value),
+          },
+          {
+            kind: "note",
+            id: "hold-help",
+            text: "Draw a rough line, circle or polygon in one stroke and keep the pen still at the end: it snaps to a clean shape, which you can still resize and rotate before lifting.",
+          },
+          {
+            kind: "toggle",
+            id: "pressure",
+            label: "Pressure-sensitive pens",
+            read: () => preferences.get("pressureWidth"),
+            change: (value) => preferences.set("pressureWidth", value),
+          },
+          {
+            kind: "note",
+            id: "pressure-help",
+            text: "Fountain and Brush pens respond to pressure; Ball pen stays even. Off, every pen draws one even width.",
+          },
+          {
+            kind: "toggle",
+            id: "cleanup",
+            label: "Clean up handwriting",
+            read: () => preferences.get("handwritingCleanup"),
+            change: (value) => preferences.set("handwritingCleanup", value),
+          },
+          {
+            kind: "note",
+            id: "cleanup-help",
+            text: "Gently reduces sampling wobble while preserving stroke shape.",
+          },
+        ];
+      },
+    },
     manifest: {
       id: "pen",
       name: "Pen",
@@ -328,7 +372,7 @@ export function penPlugin(): PluginDefinition {
       icon: "pen-tool",
       version: "1.0.0",
       api: "^0.2.0",
-      capabilities: ["nativeTools", "pen", "ui"],
+      capabilities: ["nativeTools", "pen", "ui", "preferences"],
     },
     create: () => ({
       activate: (context) => {

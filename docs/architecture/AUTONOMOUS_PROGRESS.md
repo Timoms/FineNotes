@@ -1914,3 +1914,16 @@ coverage thresholds, typecheck, lint, review lint, formatting and isolated
 production build. No Development UI checks were performed in this batch.
 The next action is to migrate the Pen page, saved-pen editor and highlighter
 options while preserving gesture state and open notebook refresh behavior.
+
+### M12 execution queue: pen provider started
+
+The Pen provider now exposes hold-to-shape, pressure and handwriting cleanup
+using reserved legacy preferences. Pressure writes call the existing redraw
+path for open notebooks; other preference writes retain the existing refresh
+path. A focused regression verifies disabled-plugin access, persistence and
+saved-pen preservation. Pen, provider and settings tests passed (90 passed,
+four skipped), as did typecheck. The existing controls remain until complete
+parity is established. The exact next action is to migrate pen cursor, barrel
+button, highlighter opacity/straightening, saved-pen editing and other Pen
+preferences, then remove duplicates and test open-view updates. Queue entry 11
+remains in progress; no desktop acceptance was performed in this batch.

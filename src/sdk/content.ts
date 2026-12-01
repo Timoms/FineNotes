@@ -133,6 +133,9 @@ export interface PreferenceMap {
   };
   penAutoShape: boolean;
   ruler: RulerSettings;
+  drawAndHold: boolean;
+  pressureWidth: boolean;
+  handwritingCleanup: boolean;
   lassoFilter: Record<
     "handwriting" | "images" | "shapes" | "arrows" | "textBoxes" | "tables" | "graphs",
     boolean

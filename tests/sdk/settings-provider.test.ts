@@ -11,8 +11,45 @@ import { selectionPlugin } from "../../src/plugins/selection";
 import { textPlugin } from "../../src/plugins/text";
 import { shapePlugin } from "../../src/plugins/shape";
 import { rulerPlugin } from "../../src/plugins/ruler";
+import { penPlugin } from "../../src/plugins/pen";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("keeps pen settings available and persistent while disabled", async () => {
+  const saved: Record<string, unknown> = {
+    drawAndHold: false,
+    pressureWidth: true,
+    handwritingCleanup: false,
+    savedPens: [{ name: "Preserve" }],
+  };
+  const host = new PluginHost({
+    definitions: [penPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("pen");
+  const pressure = page.controls.find((control) => control.id === "pressure");
+  if (pressure?.kind !== "toggle") throw new Error("Missing pressure control");
+  expect(pressure.read()).toBe(true);
+  await pressure.change(false);
+  await page.dispose();
+  const reopened = await host.openSettings("pen");
+  const persisted = reopened.controls.find((control) => control.id === "pressure");
+  if (persisted?.kind !== "toggle") throw new Error("Missing pressure control");
+  expect(persisted.read()).toBe(false);
+  expect(saved.savedPens).toEqual([{ name: "Preserve" }]);
+  await reopened.dispose();
+  await host.dispose();
+});
 
 it("keeps ruler calibration when editing settings while disabled", async () => {
   const saved: Record<string, unknown> = {

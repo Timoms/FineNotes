@@ -1085,6 +1085,10 @@ export default class GoodObsidianPlugin extends Plugin {
         preferences: preferenceProvider({
           read: (key) => this.settings[key],
           write: async (key, value) => {
+            if (key === "pressureWidth") {
+              await this.setPressureWidth(value === true);
+              return;
+            }
             Object.assign(this.settings, { [key]: value });
             await this.saveSettings();
             this.refreshToolOptions();
