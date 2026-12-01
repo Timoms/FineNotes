@@ -7,6 +7,7 @@ import type {
   PluginDefinition,
   ViewContext,
 } from "../../sdk";
+import { savedPenControls } from "./saved-pens";
 
 export function startPen(job: PenStartJob): void {
   if (job.current && !job.textMark() && job.current) job.beginInk();
@@ -323,9 +324,11 @@ export function penPlugin(): PluginDefinition {
   return {
     settings: {
       scope: "global",
-      open: ({ preferences }) => {
+      open: (context) => {
+        const { preferences } = context;
         if (!preferences) throw new Error("Pen preferences are unavailable");
         return [
+          savedPenControls(context),
           {
             kind: "toggle",
             id: "hold",
@@ -348,7 +351,7 @@ export function penPlugin(): PluginDefinition {
           {
             kind: "note",
             id: "pressure-help",
-            text: "Fountain and Brush pens respond to pressure; Ball pen stays even. Off, every pen draws one even width.",
+            text: "Turn this on to tell the pens apart: the Fountain pen gets wider the harder you press, the Brush pen swells and tapers much more, and the Ball pen stays even. Off, every pen draws one even width, which is the smoothest to write with.",
           },
           {
             kind: "toggle",

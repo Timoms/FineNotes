@@ -1631,12 +1631,33 @@ export interface PluginDefinition {
 }
 
 export interface PluginSettingsContext {
+  readonly ui?: SettingsUi;
   readonly resources: Resources;
   readonly storage: StorageService;
   /** Compatibility access to this plugin's reserved preferences, when declared. */
   readonly preferences?: PreferenceService;
   /** Available only when opening settings for a notebook. */
   readonly document: { view: ViewContext; storage: DocumentStorageService } | null;
+}
+
+/** Host-rendered specialized settings dialogs. Their handles belong to page resources. */
+export interface SettingsUi {
+  recentColors(recent: readonly string[], color: string): readonly string[];
+  editPen(options: {
+    pen: PenPreset;
+    index: number | null;
+    pens: readonly PenPreset[];
+    highlighterAlpha: number;
+    recent: readonly string[];
+    palette: readonly string[];
+    onCustomColor?: (color: string) => void;
+    onSave: (pen: PenPreset) => void;
+  }): Disposable;
+  confirm(options: { title: string; message: string; cta: string; warning?: boolean }): {
+    answer: Promise<boolean>;
+    dispose(): void;
+  };
+  notice(message: string): void;
 }
 
 /** Shared Control definitions include standard inputs, sections and controlled mounts. */

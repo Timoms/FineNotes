@@ -22,6 +22,7 @@ import { isPluginHostError, PluginHostError } from "../sdk/errors";
 import type {
   Capability,
   Control,
+  SettingsUi,
   Disposable,
   DocumentHandle,
   FineNotesPlugin,
@@ -113,6 +114,7 @@ export type ServiceProviders = {
 };
 
 export interface PluginHostOptions {
+  settingsUi?: SettingsUi;
   definitions: readonly PluginDefinition[];
   services: ServiceProviders;
   /** Every error the host catches, for diagnostics and user feedback. */
@@ -241,6 +243,7 @@ export class PluginHost {
               signal = context.resources.signal;
               const open = async (documentView?: ViewContext) => {
                 controls = await provider.open({
+                  ui: this.options.settingsUi,
                   resources: context.resources,
                   storage: context.service("storage"),
                   preferences: definition.manifest.capabilities.includes("preferences")

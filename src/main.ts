@@ -223,6 +223,7 @@ import changelogMd from "../CHANGELOG.md";
 import { type PenInks } from "./model/pen-inks";
 import { type PenStabilization, penStabilizationOf } from "./model/pen-stabilization";
 import { type SavedPen, savedPensOf } from "./model/saved-pens";
+import { settingsDialogs } from "./ui/plugin-settings";
 import {
   type CalculatorData,
   parseCalculatorData,
@@ -687,6 +688,7 @@ export default class GoodObsidianPlugin extends Plugin {
       return view;
     };
     const host = new PluginHost({
+      settingsUi: settingsDialogs(this.app),
       definitions: bundledPlugins({ releaseNotes: () => releasedChangelog(changelogMd) }),
       services: {
         notebookExport: notebookExportProvider((view, current, handler) =>
@@ -1095,6 +1097,8 @@ export default class GoodObsidianPlugin extends Plugin {
             }
             Object.assign(this.settings, { [key]: value });
             await this.saveSettings();
+            if (key === "savedPens")
+              for (const view of this.openNotebooks()) view.refreshSavedPens();
             this.refreshToolOptions();
           },
         }),

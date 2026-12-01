@@ -13,6 +13,7 @@ import { lassoFilterOf } from "../canvas/lasso";
 import { sanitizeTextStyle } from "../model/text-style";
 import { readShapeToolStyle } from "../model/shape-style";
 import { parseRulerSettings } from "../view/ruler";
+import { savedPensOf, savedPenOf } from "../model/saved-pens";
 import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
@@ -36,6 +37,23 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  savedPens: {
+    plugin: "pen",
+    writable: true,
+    decode: savedPensOf,
+    accepts: (value) =>
+      Array.isArray(value) && value.length <= 8 && value.every((pen) => savedPenOf(pen) !== null),
+  },
+  lastPen: { plugin: "pen", writable: false, decode: savedPenOf, accepts: () => false },
+  recentColors: {
+    plugin: "pen",
+    writable: true,
+    decode: stringList,
+    accepts: (value) =>
+      Array.isArray(value) &&
+      value.every((color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)),
+  },
+  customColors: { plugin: "pen", writable: false, decode: stringList, accepts: () => false },
   penCursor: {
     plugin: "pen",
     writable: true,
@@ -259,7 +277,17 @@ export function preferenceProvider(
       }
       return reserved;
     };
-    return {
+    const service: PreferenceService = {
+      setIfUnchanged: async (key, expected, value) => {
+        const current = reservation(key).decode(ports.read(key));
+        if (JSON.stringify(current) !== JSON.stringify(expected))
+          throw new PluginHostError(
+            "Conflict",
+            session.pluginId,
+            "Preferences changed while editing",
+          );
+        await service.set(key, value);
+      },
       get: (key) => reservation(key).decode(ports.read(key)),
       set: async (key, value) => {
         const reserved = reservation(key);
@@ -276,5 +304,6 @@ export function preferenceProvider(
         await ports.write(key, reserved.decode(value));
       },
     };
+    return service;
   };
 }

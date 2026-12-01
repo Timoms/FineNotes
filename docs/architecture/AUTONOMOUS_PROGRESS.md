@@ -1940,3 +1940,25 @@ Pen controls reach parity. Exact next action: implement a plugin-owned saved-pen
 editor with the existing eight-pen limit, confirmation, presets and validation;
 preserve the existing dialog behavior and avoid overwriting concurrent edits.
 No desktop verification was performed for this batch.
+
+### M12 saved pen editor implementation
+
+The Pen plugin now owns saved-pen creation, editing, deletion and confirmed
+default restoration. The public settings UI extension reuses the existing
+SavedPenModal for type selection, width validation, duplicate detection,
+preview, colour selection and keyboard handling. The plugin uses guarded
+preference writes to prevent stale dialogs or confirmations from overwriting
+new presets, preserves the eight-pen limit and original default presets, and
+closes owned dialogs with settings resources. Saved-pen writes refresh the
+presets in open notebooks. Recent custom colours use the existing normalization.
+
+Regression coverage exercises create/edit/delete, restore cancellation, the
+eight-pen limit, identical defaults, stale save/delete rejection and callbacks
+after closure. All sequential gates passed: 6,362 tests with nine skipped,
+coverage thresholds, typecheck, lint, review lint, formatting and isolated
+production build. The additional default-equality assertion passed its focused
+rerun. Legacy Core Pen UI remains until complete visual and preference parity
+is verified. No Development UI test was performed for this implementation.
+Next: inspect the saved-pen provider in Development, finish remaining Pen
+settings parity, then remove the legacy Pen editor and controls; queue 11 stays
+in progress.

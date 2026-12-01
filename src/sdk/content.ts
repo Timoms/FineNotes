@@ -1,6 +1,6 @@
 import type { CalculatorPreference } from "./calculator";
 import type { Disposable, Point, ViewContext, EraserMode, EraserFilter } from "./types";
-import type { SelectionMode, TextStyle, RulerSettings } from "./types";
+import type { SelectionMode, TextStyle, RulerSettings, PenPreset } from "./types";
 
 // ---------------------------------------------------------------- content
 
@@ -140,6 +140,10 @@ export interface PreferenceMap {
   barrelButton: "erase" | "lasso" | "pan" | "none";
   highlighterAlpha: number;
   straightHighlighter: boolean;
+  savedPens: readonly PenPreset[];
+  lastPen: PenPreset | null;
+  recentColors: readonly string[];
+  customColors: readonly string[];
   lassoFilter: Record<
     "handwriting" | "images" | "shapes" | "arrows" | "textBoxes" | "tables" | "graphs",
     boolean
@@ -150,6 +154,12 @@ export type PreferenceKey = keyof PreferenceMap;
 
 /** The `preferences` capability: reserved FineNotes settings. */
 export interface PreferenceService {
+  /** Rejects Conflict if the current decoded value differs from expected. */
+  setIfUnchanged<K extends PreferenceKey>(
+    key: K,
+    expected: PreferenceMap[K],
+    value: PreferenceMap[K],
+  ): Promise<void>;
   /** The current value, a copy. `PermissionDenied` for a key not reserved for this plugin. */
   get<K extends PreferenceKey>(key: K): PreferenceMap[K];
   /**
