@@ -1468,7 +1468,6 @@ describe("settings sections", () => {
     expect(root?.items?.map((item) => item.name)).toEqual([
       "AI",
       "Radial menu",
-      "Ruler",
       "Pen",
       "Smart Clip",
       "Record audio",

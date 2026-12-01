@@ -10,8 +10,49 @@ import { eraserPlugin } from "../../src/plugins/eraser";
 import { selectionPlugin } from "../../src/plugins/selection";
 import { textPlugin } from "../../src/plugins/text";
 import { shapePlugin } from "../../src/plugins/shape";
+import { rulerPlugin } from "../../src/plugins/ruler";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("keeps ruler calibration when editing settings while disabled", async () => {
+  const saved: Record<string, unknown> = {
+    ruler: { kind: "triangle", theme: "dark", unit: "inch", degreeSnap: 30, scale: 2.5 },
+  };
+  const host = new PluginHost({
+    definitions: [rulerPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("ruler");
+  const snap = page.controls.find((control) => control.id === "degreeSnap");
+  if (snap?.kind !== "select") throw new Error("Missing rotation snapping");
+  expect(snap.read()).toBe("30");
+  expect(() => snap.change("90")).toThrow();
+  await snap.change("5");
+  expect(saved.ruler).toEqual({
+    kind: "triangle",
+    theme: "dark",
+    unit: "inch",
+    degreeSnap: 5,
+    scale: 2.5,
+  });
+  await page.dispose();
+  const reopened = await host.openSettings("ruler");
+  const persisted = reopened.controls.find((control) => control.id === "degreeSnap");
+  if (persisted?.kind !== "select") throw new Error("Missing rotation snapping");
+  expect(persisted.read()).toBe("5");
+  await reopened.dispose();
+  await host.dispose();
+});
 
 it("keeps arrowheads and saved shape preferences across disabled settings sessions", async () => {
   const saved: Record<string, unknown> = {

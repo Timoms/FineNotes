@@ -48,6 +48,64 @@ function choose<T extends string>(value: string, choices: readonly T[]): T {
 /** The production ruler menu; drawing and instrument gestures remain host-owned. */
 export function rulerPlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Ruler preferences are unavailable");
+        const options = [
+          {
+            key: "kind" as const,
+            label: "Type",
+            choices: [
+              { id: "ruler", label: "Straight ruler" },
+              { id: "triangle", label: "Triangle" },
+              { id: "protractor", label: "Protractor" },
+            ],
+          },
+          {
+            key: "theme" as const,
+            label: "Appearance",
+            choices: [
+              { id: "clear", label: "Clear" },
+              { id: "light", label: "Light" },
+              { id: "dark", label: "Dark" },
+              { id: "school", label: "School" },
+            ],
+          },
+          {
+            key: "unit" as const,
+            label: "Units",
+            choices: [
+              { id: "cm", label: "Centimetres" },
+              { id: "inch", label: "Inches" },
+            ],
+          },
+          {
+            key: "degreeSnap" as const,
+            label: "Rotation snapping",
+            choices: [
+              { id: "off", label: "Off" },
+              ...[5, 15, 30, 45].map((n) => ({ id: String(n), label: `${n}°` })),
+            ],
+          },
+        ];
+        return options.map(({ key, label, choices }) => ({
+          kind: "select" as const,
+          id: key,
+          label,
+          choices,
+          read: () => String(preferences.get("ruler")[key]),
+          change: (value: string) => {
+            if (!choices.some((choice) => choice.id === value))
+              throw new Error("Invalid ruler setting");
+            return preferences.set("ruler", {
+              ...preferences.get("ruler"),
+              [key]: key === "degreeSnap" && value !== "off" ? Number(value) : value,
+            });
+          },
+        }));
+      },
+    },
     manifest: {
       id: "ruler",
       name: "Ruler",
@@ -55,7 +113,7 @@ export function rulerPlugin(): PluginDefinition {
       icon: "ruler",
       version: "1.0.0",
       api: "^0.2.0",
-      capabilities: ["ruler", "ui"],
+      capabilities: ["ruler", "ui", "preferences"],
     },
     create: () => ({
       activate: (context) => {

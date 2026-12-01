@@ -1900,3 +1900,12 @@ selection rejection, shape color and arrowhead preservation, and reopening.
 Focused Shape, provider and settings tests passed (88 passed, four skipped),
 as did typecheck. Desktop acceptance is pending. Next: Ruler (`ruler`),
 including type, theme, units and rotation snapping without resetting scale.
+
+### M12 execution queue: ruler
+
+Ruler owns its type, appearance, units and rotation snapping settings. Its
+legacy `ruler` key and parser remain in use; editing preserves calibration
+scale. Focused ruler, settings and provider tests passed (90 passed, four
+skipped), including disabled access, validation and reopening, and typecheck
+passed. The duplicate Core Ruler page was removed. Desktop acceptance is
+pending. Next: Pen and highlighter, including saved pens and gesture options.

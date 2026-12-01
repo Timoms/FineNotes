@@ -11,6 +11,7 @@ import { DEFAULT_ERASER_SIZE } from "../constants";
 import { lassoFilterOf } from "../canvas/lasso";
 import { sanitizeTextStyle } from "../model/text-style";
 import { readShapeToolStyle } from "../model/shape-style";
+import { parseRulerSettings } from "../view/ruler";
 import { stickerFolderOf } from "../sdk/stickers";
 import { PluginHostError } from "../sdk/errors";
 import type { PreferenceKey, PreferenceMap, PreferenceService } from "../sdk/content";
@@ -34,6 +35,25 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  ruler: {
+    plugin: "ruler",
+    writable: true,
+    decode: parseRulerSettings,
+    accepts: (value) => {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+      const raw = value as Record<string, unknown>;
+      return (
+        ["ruler", "triangle", "protractor"].includes(String(raw.kind)) &&
+        ["clear", "light", "dark", "school"].includes(String(raw.theme)) &&
+        ["cm", "inch"].includes(String(raw.unit)) &&
+        ["off", 5, 15, 30, 45].includes(raw.degreeSnap as never) &&
+        typeof raw.scale === "number" &&
+        Number.isFinite(raw.scale) &&
+        raw.scale >= 0.5 &&
+        raw.scale <= 4
+      );
+    },
+  },
   shapeStyle: {
     plugin: "shape",
     writable: true,

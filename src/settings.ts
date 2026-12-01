@@ -54,7 +54,6 @@ import {
   setIcon,
 } from "obsidian";
 import { SIZES } from "./constants";
-import { parseRulerSettings } from "./view/ruler";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
 import type GoodObsidianPlugin from "./main";
 import { REFERENCE_PLUGIN_IDS } from "./plugins";
@@ -819,29 +818,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
 
   /** One root page, then one native sub-page per toolbar item. */
   private toolOptionsGroup(): SettingDefinitionItem {
-    const choice = <T extends string>(
-      name: string,
-      values: Record<T, string>,
-      get: () => T,
-      set: (value: T) => void,
-    ): SettingDefinition =>
-      drawnRow(name, "", (setting) => {
-        setting.addDropdown((control) =>
-          control
-            .addOptions(values)
-            .setValue(get())
-            .onChange((value) => set(value as T)),
-        );
-      });
-    const persist = (): void => {
-      void this.plugin.saveSettings();
-      this.plugin.refreshToolOptions();
-    };
-    const ruler = () => parseRulerSettings(this.plugin.settings.ruler);
-    const setRuler = (patch: Partial<ReturnType<typeof ruler>>): void => {
-      this.plugin.settings.ruler = parseRulerSettings({ ...ruler(), ...patch });
-      persist();
-    };
     const shared = (id: ToolbarItemId): SettingDefinition[] => {
       switch (id) {
         case "pen":
@@ -879,36 +855,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
               "showScrollControls",
               "Show scroll controls",
               "Show directional controls while touch navigation is locked.",
-            ),
-          ];
-        case "ruler":
-          return [
-            choice(
-              "Type",
-              { ruler: "Straight ruler", triangle: "Triangle", protractor: "Protractor" },
-              () => ruler().kind,
-              (kind) => setRuler({ kind }),
-            ),
-            choice(
-              "Appearance",
-              { clear: "Clear", light: "Light", dark: "Dark", school: "School" },
-              () => ruler().theme,
-              (theme) => setRuler({ theme }),
-            ),
-            choice(
-              "Units",
-              { cm: "Centimetres", inch: "Inches" },
-              () => ruler().unit,
-              (unit) => setRuler({ unit }),
-            ),
-            choice(
-              "Rotation snapping",
-              { off: "Off", "5": "5°", "15": "15°", "30": "30°", "45": "45°" },
-              () => String(ruler().degreeSnap) as "off" | "5" | "15" | "30" | "45",
-              (value) =>
-                setRuler({
-                  degreeSnap: value === "off" ? "off" : (Number(value) as 5 | 15 | 30 | 45),
-                }),
             ),
           ];
         case "ai":
