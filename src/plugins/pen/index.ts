@@ -362,6 +362,72 @@ export function penPlugin(): PluginDefinition {
             id: "cleanup-help",
             text: "Gently reduces sampling wobble while preserving stroke shape.",
           },
+          {
+            kind: "select",
+            id: "cursor",
+            label: "Cursor over the page",
+            choices: [
+              { id: "ink", label: "Ink dot" },
+              { id: "crosshair", label: "Crosshair" },
+              { id: "arrow", label: "Arrow" },
+            ],
+            read: () => preferences.get("penCursor"),
+            change: (value) => {
+              if (value !== "ink" && value !== "crosshair" && value !== "arrow")
+                throw new Error("Invalid cursor");
+              return preferences.set("penCursor", value);
+            },
+          },
+          {
+            kind: "note",
+            id: "cursor-help",
+            text: "On a computer, the pointer over the page while a pen, the highlighter or the laser is in hand: a dot in the ink colour as wide as the pen writes, a small crosshair, or the arrow.",
+          },
+          {
+            kind: "select",
+            id: "barrel",
+            label: "Stylus side button",
+            choices: [
+              { id: "erase", label: "Erase" },
+              { id: "lasso", label: "Lasso select" },
+              { id: "pan", label: "Move the page" },
+              { id: "none", label: "Nothing" },
+            ],
+            read: () => preferences.get("barrelButton"),
+            change: (value) => {
+              if (value !== "erase" && value !== "lasso" && value !== "pan" && value !== "none")
+                throw new Error("Invalid button action");
+              return preferences.set("barrelButton", value);
+            },
+          },
+          {
+            kind: "note",
+            id: "barrel-help",
+            text: "What a pen tablet's side button does while you write with it. The eraser end of the pen always erases.",
+          },
+          {
+            kind: "number",
+            id: "highlighter-opacity",
+            label: "Highlighter opacity",
+            min: 10,
+            max: 100,
+            step: 5,
+            suffix: "%",
+            read: () => Math.round(preferences.get("highlighterAlpha") * 100),
+            change: (value) => preferences.set("highlighterAlpha", value / 100),
+          },
+          {
+            kind: "toggle",
+            id: "straight-highlighter",
+            label: "Straighten highlighter strokes",
+            read: () => preferences.get("straightHighlighter"),
+            change: (value) => preferences.set("straightHighlighter", value),
+          },
+          {
+            kind: "note",
+            id: "straight-help",
+            text: "A highlighter stroke drawn along a line becomes a perfectly straight line when you lift the pen. While you draw it follows your hand, and a curve stays as you drew it.",
+          },
         ];
       },
     },

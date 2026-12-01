@@ -7,7 +7,8 @@
  */
 
 import { parseCalculatorData } from "../sdk/calculator-engine/calculator-store";
-import { DEFAULT_ERASER_SIZE } from "../constants";
+import { DEFAULT_ERASER_SIZE, DEFAULT_HIGHLIGHTER_ALPHA } from "../constants";
+import { penCursorStyleOf } from "../view/pen-cursor";
 import { lassoFilterOf } from "../canvas/lasso";
 import { sanitizeTextStyle } from "../model/text-style";
 import { readShapeToolStyle } from "../model/shape-style";
@@ -35,6 +36,35 @@ const storedString = (stored: unknown): string => (typeof stored === "string" ? 
 
 /** Which plugin may use each preference, and how. */
 export const RESERVED_PREFERENCES: { readonly [K in PreferenceKey]: Reservation<K> } = {
+  penCursor: {
+    plugin: "pen",
+    writable: true,
+    decode: penCursorStyleOf,
+    accepts: (value) => value === "ink" || value === "crosshair" || value === "arrow",
+  },
+  barrelButton: {
+    plugin: "pen",
+    writable: true,
+    decode: (value) => (value === "lasso" || value === "pan" || value === "none" ? value : "erase"),
+    accepts: (value) =>
+      value === "erase" || value === "lasso" || value === "pan" || value === "none",
+  },
+  highlighterAlpha: {
+    plugin: "pen",
+    writable: true,
+    decode: (value) =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+        ? value
+        : DEFAULT_HIGHLIGHTER_ALPHA,
+    accepts: (value) =>
+      typeof value === "number" && Number.isFinite(value) && value >= 0.1 && value <= 1,
+  },
+  straightHighlighter: {
+    plugin: "pen",
+    writable: true,
+    decode: (value) => (typeof value === "boolean" ? value : true),
+    accepts: (value) => typeof value === "boolean",
+  },
   drawAndHold: {
     plugin: "pen",
     writable: true,

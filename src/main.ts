@@ -1089,6 +1089,10 @@ export default class GoodObsidianPlugin extends Plugin {
               await this.setPressureWidth(value === true);
               return;
             }
+            if (key === "penCursor") {
+              await this.setPenCursor(penCursorStyleOf(value));
+              return;
+            }
             Object.assign(this.settings, { [key]: value });
             await this.saveSettings();
             this.refreshToolOptions();

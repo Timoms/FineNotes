@@ -136,6 +136,10 @@ export interface PreferenceMap {
   drawAndHold: boolean;
   pressureWidth: boolean;
   handwritingCleanup: boolean;
+  penCursor: "ink" | "crosshair" | "arrow";
+  barrelButton: "erase" | "lasso" | "pan" | "none";
+  highlighterAlpha: number;
+  straightHighlighter: boolean;
   lassoFilter: Record<
     "handwriting" | "images" | "shapes" | "arrows" | "textBoxes" | "tables" | "graphs",
     boolean

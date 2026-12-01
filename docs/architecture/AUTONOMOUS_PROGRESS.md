@@ -1927,3 +1927,16 @@ parity is established. The exact next action is to migrate pen cursor, barrel
 button, highlighter opacity/straightening, saved-pen editing and other Pen
 preferences, then remove duplicates and test open-view updates. Queue entry 11
 remains in progress; no desktop acceptance was performed in this batch.
+
+### M12 execution queue: pen controls continued
+
+Pen provider now also exposes cursor, stylus side button, highlighter opacity
+and straightening through the existing preference keys. Cursor updates use the
+existing open-notebook cursor path. A focused regression checks saved values,
+percentage conversion and invalid opacity rejection while disabled. Pen,
+provider and settings tests passed (91 passed, four skipped); typecheck passed.
+The legacy rows remain until saved-pen creation/edit/delete and the remaining
+Pen controls reach parity. Exact next action: implement a plugin-owned saved-pen
+editor with the existing eight-pen limit, confirmation, presets and validation;
+preserve the existing dialog behavior and avoid overwriting concurrent edits.
+No desktop verification was performed for this batch.

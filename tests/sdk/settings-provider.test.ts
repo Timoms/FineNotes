@@ -51,6 +51,47 @@ it("keeps pen settings available and persistent while disabled", async () => {
   await host.dispose();
 });
 
+it("keeps pen and highlighter preferences in their existing keys", async () => {
+  const saved: Record<string, unknown> = {
+    penCursor: "crosshair",
+    barrelButton: "pan",
+    highlighterAlpha: 0.35,
+    straightHighlighter: true,
+  };
+  const host = new PluginHost({
+    definitions: [penPlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("pen");
+  const cursor = page.controls.find((control) => control.id === "cursor");
+  const alpha = page.controls.find((control) => control.id === "highlighter-opacity");
+  if (cursor?.kind !== "select" || alpha?.kind !== "number")
+    throw new Error("Missing pen controls");
+  expect(cursor.read()).toBe("crosshair");
+  expect(alpha.read()).toBe(35);
+  await cursor.change("arrow");
+  await alpha.change(55);
+  expect(saved).toMatchObject({
+    penCursor: "arrow",
+    barrelButton: "pan",
+    highlighterAlpha: 0.55,
+    straightHighlighter: true,
+  });
+  await expect(alpha.change(200)).rejects.toMatchObject({ code: "InvalidInput" });
+  await page.dispose();
+  await host.dispose();
+});
+
 it("keeps ruler calibration when editing settings while disabled", async () => {
   const saved: Record<string, unknown> = {
     ruler: { kind: "triangle", theme: "dark", unit: "inch", degreeSnap: 30, scale: 2.5 },
