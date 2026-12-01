@@ -1889,3 +1889,14 @@ progress: `penAutoShape` is a pen gesture persisted by the toolbar, while
 `shapeStyle` also contains arrowheads that must survive edits to other fields.
 No Shape code has been changed yet. Next: expose these preferences with their
 existing semantics and ensure edits retain arrowheads and notify open views.
+
+### M12 execution queue: shape
+
+Shape now owns the existing auto-shape, fill, outline and rounded-corner
+settings controls through its provider. The duplicate Core Shape settings page
+is removed. Reserved legacy values are retained; preference writes refresh open
+tool options. A disabled-plugin regression verifies persisted values, invalid
+selection rejection, shape color and arrowhead preservation, and reopening.
+Focused Shape, provider and settings tests passed (88 passed, four skipped),
+as did typecheck. Desktop acceptance is pending. Next: Ruler (`ruler`),
+including type, theme, units and rotation snapping without resetting scale.

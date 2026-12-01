@@ -235,6 +235,68 @@ export function selectedShapeActions(state: EditingState): readonly EditingActio
 /** Shape and table menus; geometry and document edits remain host-owned. */
 export function shapePlugin(): PluginDefinition {
   return {
+    settings: {
+      scope: "global",
+      open: ({ preferences }) => {
+        if (!preferences) throw new Error("Shape preferences are unavailable");
+        return [
+          {
+            kind: "toggle",
+            id: "auto-shape",
+            label: "Recognize pen shapes",
+            read: () => preferences.get("penAutoShape"),
+            change: (value) => preferences.set("penAutoShape", value),
+          },
+          { kind: "note", id: "auto-shape-help", text: "Snap held pen strokes to shapes." },
+          {
+            kind: "select",
+            id: "fill",
+            label: "Fill",
+            choices: [
+              { id: "none", label: "None" },
+              { id: "soft", label: "Soft" },
+              { id: "solid", label: "Solid" },
+            ],
+            read: () => preferences.get("shapeStyle").fill ?? "none",
+            change: (value) => {
+              if (value !== "none" && value !== "soft" && value !== "solid")
+                throw new Error("Invalid fill");
+              return preferences.set("shapeStyle", {
+                ...preferences.get("shapeStyle"),
+                fill: value === "none" ? undefined : value,
+              });
+            },
+          },
+          {
+            kind: "select",
+            id: "outline",
+            label: "Outline",
+            choices: [
+              { id: "solid", label: "Solid" },
+              { id: "dash", label: "Dashed" },
+              { id: "dot", label: "Dotted" },
+            ],
+            read: () => preferences.get("shapeStyle").dash ?? "solid",
+            change: (value) => {
+              if (value !== "solid" && value !== "dash" && value !== "dot")
+                throw new Error("Invalid outline");
+              return preferences.set("shapeStyle", {
+                ...preferences.get("shapeStyle"),
+                dash: value === "solid" ? undefined : value,
+              });
+            },
+          },
+          {
+            kind: "toggle",
+            id: "round",
+            label: "Rounded corners",
+            read: () => preferences.get("shapeStyle").round === true,
+            change: (round) =>
+              preferences.set("shapeStyle", { ...preferences.get("shapeStyle"), round }),
+          },
+        ];
+      },
+    },
     manifest: {
       id: "shape",
       name: "Shapes",
@@ -242,7 +304,7 @@ export function shapePlugin(): PluginDefinition {
       icon: "shapes",
       version: "1.0.0",
       api: "^0.2.2",
-      capabilities: ["nativeTools", "shape", "ui"],
+      capabilities: ["nativeTools", "shape", "ui", "preferences"],
     },
     create: () => ({
       activate: (context) => {

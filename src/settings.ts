@@ -55,7 +55,6 @@ import {
 } from "obsidian";
 import { SIZES } from "./constants";
 import { parseRulerSettings } from "./view/ruler";
-import { readShapeToolStyle } from "./model/shape-style";
 import { TOOLBAR_ITEMS, type ToolbarItemId } from "./model/toolbar-items";
 import type GoodObsidianPlugin from "./main";
 import { REFERENCE_PLUGIN_IDS } from "./plugins";
@@ -834,14 +833,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
             .onChange((value) => set(value as T)),
         );
       });
-    const switchRow = (
-      name: string,
-      get: () => boolean,
-      set: (value: boolean) => void,
-    ): SettingDefinition =>
-      drawnRow(name, "", (setting) => {
-        setting.addToggle((control) => control.setValue(get()).onChange(set));
-      });
     const persist = (): void => {
       void this.plugin.saveSettings();
       this.plugin.refreshToolOptions();
@@ -851,7 +842,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
       this.plugin.settings.ruler = parseRulerSettings({ ...ruler(), ...patch });
       persist();
     };
-    const shape = () => readShapeToolStyle(this.plugin.settings.shapeStyle);
     const shared = (id: ToolbarItemId): SettingDefinition[] => {
       switch (id) {
         case "pen":
@@ -863,42 +853,6 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
               "handwritingCleanup",
               "Clean up handwriting",
               "Gently reduces sampling wobble while preserving stroke shape.",
-            ),
-          ];
-        case "shape":
-          return [
-            toggle("penAutoShape", "Recognize pen shapes", "Snap held pen strokes to shapes."),
-            choice(
-              "Fill",
-              { none: "None", soft: "Soft", solid: "Solid" },
-              () => shape().fill ?? "none",
-              (fill) => {
-                this.plugin.settings.shapeStyle = {
-                  ...shape(),
-                  fill: fill === "none" ? undefined : fill,
-                };
-                persist();
-              },
-            ),
-            choice(
-              "Outline",
-              { solid: "Solid", dash: "Dashed", dot: "Dotted" },
-              () => shape().dash ?? "solid",
-              (dash) => {
-                this.plugin.settings.shapeStyle = {
-                  ...shape(),
-                  dash: dash === "solid" ? undefined : dash,
-                };
-                persist();
-              },
-            ),
-            switchRow(
-              "Rounded corners",
-              () => shape().round === true,
-              (round) => {
-                this.plugin.settings.shapeStyle = { ...shape(), round };
-                persist();
-              },
             ),
           ];
         case "record":

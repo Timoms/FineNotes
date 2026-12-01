@@ -125,6 +125,13 @@ export interface PreferenceMap {
   textStyle: TextStyle;
   textToolPinned: boolean;
   textDragSize: boolean;
+  shapeStyle: {
+    fill?: "soft" | "solid";
+    dash?: "dash" | "dot";
+    round?: boolean;
+    heads?: { start?: "open" | "filled"; end?: "open" | "filled" };
+  };
+  penAutoShape: boolean;
   lassoFilter: Record<
     "handwriting" | "images" | "shapes" | "arrows" | "textBoxes" | "tables" | "graphs",
     boolean

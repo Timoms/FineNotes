@@ -9,8 +9,57 @@ import { notebookExportPlugin } from "../../src/plugins/notebook-export";
 import { eraserPlugin } from "../../src/plugins/eraser";
 import { selectionPlugin } from "../../src/plugins/selection";
 import { textPlugin } from "../../src/plugins/text";
+import { shapePlugin } from "../../src/plugins/shape";
 import { referenceWatermarkPlugin } from "../../src/plugins/reference-watermark";
 import type { JsonValue, DocumentStorageService } from "../../src/sdk";
+
+it("keeps arrowheads and saved shape preferences across disabled settings sessions", async () => {
+  const saved: Record<string, unknown> = {
+    penAutoShape: true,
+    shapeStyle: { fill: "soft", dash: "dot", round: true, heads: { start: "filled", end: "open" } },
+    shapeColor: "#123456",
+  };
+  const host = new PluginHost({
+    definitions: [shapePlugin()],
+    isEnabled: () => false,
+    services: {
+      storage: storageProvider({ read: () => undefined, write: async () => {} }),
+      preferences: preferenceProvider({
+        read: (key) => saved[key],
+        write: async (key, value) => {
+          saved[key] = value;
+        },
+      }),
+    },
+    report: () => {},
+  });
+  const page = await host.openSettings("shape");
+  const fill = page.controls.find((control) => control.id === "fill");
+  const auto = page.controls.find((control) => control.id === "auto-shape");
+  if (fill?.kind !== "select" || auto?.kind !== "toggle") throw new Error("Missing shape controls");
+  expect(fill.read()).toBe("soft");
+  expect(auto.read()).toBe(true);
+  expect(() => fill.change("invalid")).toThrow();
+  await fill.change("solid");
+  await auto.change(false);
+  expect(saved).toMatchObject({
+    penAutoShape: false,
+    shapeColor: "#123456",
+    shapeStyle: {
+      fill: "solid",
+      dash: "dot",
+      round: true,
+      heads: { start: "filled", end: "open" },
+    },
+  });
+  await page.dispose();
+  const reopened = await host.openSettings("shape");
+  const persisted = reopened.controls.find((control) => control.id === "fill");
+  if (persisted?.kind !== "select") throw new Error("Missing fill");
+  expect(persisted.read()).toBe("solid");
+  await reopened.dispose();
+  await host.dispose();
+});
 
 it("preserves text style and hint state when editing disabled-plugin settings", async () => {
   const saved: Record<string, unknown> = {
