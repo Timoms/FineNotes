@@ -1909,3 +1909,8 @@ scale. Focused ruler, settings and provider tests passed (90 passed, four
 skipped), including disabled access, validation and reopening, and typecheck
 passed. The duplicate Core Ruler page was removed. Desktop acceptance is
 pending. Next: Pen and highlighter, including saved pens and gesture options.
+The subsequent sequential gates passed: 6,359 tests with nine skipped,
+coverage thresholds, typecheck, lint, review lint, formatting and isolated
+production build. No Development UI checks were performed in this batch.
+The next action is to migrate the Pen page, saved-pen editor and highlighter
+options while preserving gesture state and open notebook refresh behavior.
