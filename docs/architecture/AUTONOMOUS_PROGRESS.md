@@ -1962,3 +1962,16 @@ is verified. No Development UI test was performed for this implementation.
 Next: inspect the saved-pen provider in Development, finish remaining Pen
 settings parity, then remove the legacy Pen editor and controls; queue 11 stays
 in progress.
+
+### Saved pen editor desktop inspection
+
+Deployed the verified build only to Development. With the dedicated disposable
+notebook active, the Pen gear rendered the eight existing saved pens and
+disabled Add at the limit. Editing Pen 1 opened the existing preview, type,
+width and colour dialog; entering 99 mm showed invalid-field styling while
+retaining the original preview. Cancel preserved the pen. Restore defaults
+opened the existing confirmation; Cancel left presets intact. The nested
+dialogs rendered without clipping at the observed window size and Escape
+returned focus to the Pen gear. Actual save/create/delete and narrow-window
+desktop cases remain unverified; automated coverage exercises those operations.
+No notebook content was edited. Full Pen parity and legacy removal remain open.
