@@ -230,7 +230,7 @@ describe("FreeNotes import", () => {
       "2 items (pictures, text or other objects) could not be brought over yet.",
       "The ink of 1 page was not found in the file; it was left blank.",
       "1 page is drawn on a PDF that was not found in the file; it was left blank.",
-      "The paper of 1 page is not one FineNotes knows; it came over as blank paper.",
+      "The paper of 1 page is not one FolioWorks knows; it came over as blank paper.",
     ]);
   });
 });

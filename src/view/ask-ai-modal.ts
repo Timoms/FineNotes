@@ -183,7 +183,7 @@ export class AskChat {
       const save = !this.session.save;
       this.host.rememberSave(save);
       void this.session.setSave(save).catch((error: unknown) => {
-        new Notice(`FineNotes: could not ${save ? "save" : "remove"} the chat: ${String(error)}`);
+        new Notice(`FolioWorks: could not ${save ? "save" : "remove"} the chat: ${String(error)}`);
       });
     });
     this.chatsButton = this.toolButton(tools, "history", "Chats", (event) => {
@@ -471,7 +471,7 @@ export class AskChat {
   private async attachVaultFile(path: string): Promise<void> {
     const file = await readAttachment(this.app, path);
     if (!file) {
-      new Notice(`FineNotes: ${fileNameOf(path)} could not be read.`);
+      new Notice(`FolioWorks: ${fileNameOf(path)} could not be read.`);
       return;
     }
     this.attachOrSay(file);
@@ -486,7 +486,7 @@ export class AskChat {
       if (file) this.attachOrSay(file);
       else {
         new Notice(
-          `FineNotes: the AI cannot read ${picked.name}. Attach a PDF, a picture or a text file.`,
+          `FolioWorks: the AI cannot read ${picked.name}. Attach a PDF, a picture or a text file.`,
         );
       }
     }
@@ -496,7 +496,7 @@ export class AskChat {
 
   private attachOrSay(file: ChatFile): void {
     const refusal = this.session.attach(file);
-    if (refusal) new Notice(`FineNotes: ${refusal}`);
+    if (refusal) new Notice(`FolioWorks: ${refusal}`);
   }
 
   /** The files on the next question, as chips in the field, each with a ✕. */
@@ -853,7 +853,7 @@ export class AskChat {
     copy.addEventListener("click", () => {
       void writeSystemText(markdown).then(
         () => new Notice("Answer copied."),
-        () => new Notice("FineNotes could not use the clipboard here."),
+        () => new Notice("FolioWorks could not use the clipboard here."),
       );
     });
 

@@ -109,7 +109,7 @@ describe("buildChatRequest", () => {
   it("uses the OpenAI dialect for OpenRouter and the custom endpoint", () => {
     const openrouter = buildChatRequest({ ...base, vendor: "openrouter" });
     expect(openrouter.url).toBe("https://openrouter.ai/api/v1/chat/completions");
-    expect(openrouter.headers["x-title"]).toBe("FineNotes");
+    expect(openrouter.headers["x-title"]).toBe("FolioWorks");
     const ollama = { vendor: "custom" as const, apiKey: "", baseUrl: "http://localhost:11434/v1" };
     const custom = buildChatRequest({ ...base, ...ollama });
     expect(custom.url).toBe("http://localhost:11434/v1/chat/completions");

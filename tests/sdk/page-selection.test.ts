@@ -63,7 +63,7 @@ describe("SDK page selection actions", () => {
     expect(registry.run("move-to", "view-1", [0])).toBe(true);
     expect(seen).toEqual([["page-1"]]);
     expect(registry.run("move-to", "view-1", [1])).toBe(true);
-    expect(notices).toEqual(["FineNotes: the selected pages have changed."]);
+    expect(notices).toEqual(["FolioWorks: the selected pages have changed."]);
     await host.disable("demo");
     expect(registry.has("move-to")).toBe(false);
     expect(registry.run("move-to", "view-1", [0])).toBe(false);

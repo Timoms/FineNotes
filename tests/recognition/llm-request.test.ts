@@ -233,8 +233,8 @@ describe("the key rules, for every request builder", () => {
     expect(VENDORS.google.headers("k")).toEqual({ "x-goog-api-key": "k" });
     expect(VENDORS.openrouter.headers("k")).toEqual({
       authorization: "Bearer k",
-      "http-referer": "https://github.com/Joost-8/FineNotes",
-      "x-title": "FineNotes",
+      "http-referer": "https://github.com/Timoms/FineNotes",
+      "x-title": "FolioWorks",
     });
     expect(VENDORS.custom.headers("k")).toEqual({ authorization: "Bearer k" });
     expect(VENDORS.custom.headers(" ")).toEqual({});

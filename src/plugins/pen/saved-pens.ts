@@ -88,7 +88,7 @@ export function savedPenControls(context: PluginSettingsContext): Control {
       const draw = () => {
         mount.element.empty();
         mount.element.createEl("p", {
-          text: "Up to eight pens with their own type, colour and width, picked from the star in the pen's toolbar or with the keys 1 to 8. Add one with + here or with that star; tap one to change it. The arrow restores FineNotes' own eight.",
+          text: "Up to eight pens with their own type, colour and width, picked from the star in the pen's toolbar or with the keys 1 to 8. Add one with + here or with that star; tap one to change it. The arrow restores FolioWorks' own eight.",
         });
         const pens = preferences.get("savedPens");
         const add = mount.element.createEl("button", { text: "Add a pen" });
@@ -99,7 +99,7 @@ export function savedPenControls(context: PluginSettingsContext): Control {
           const before = preferences.get("savedPens");
           const question = ui.confirm({
             title: "Restore the default pens?",
-            message: "Your saved pens are replaced by FineNotes' own eight.",
+            message: "Your saved pens are replaced by FolioWorks' own eight.",
             cta: "Restore",
           });
           const owned = resources.add(question);

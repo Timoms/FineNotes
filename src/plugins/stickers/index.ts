@@ -156,7 +156,7 @@ function placer(ui: UiService, content: ContentService) {
     try {
       await content.insertImage(view, source, placement);
     } catch (error) {
-      console.error(`FineNotes: ${what} insertion failed`, error);
+      console.error(`FolioWorks: ${what} insertion failed`, error);
       ui.notice(`Couldn't insert that ${what}.`);
     }
   };

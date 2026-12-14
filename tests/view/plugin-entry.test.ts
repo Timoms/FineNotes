@@ -640,17 +640,17 @@ describe("registration", () => {
     await plugin.openWelcomeTour();
     const created = (app.vault as unknown as { created: { path: string; content: string }[] })
       .created;
-    expect(created.map((c) => c.path)).toEqual(["Welcome to FineNotesX.notebook.md"]);
-    expect(created[0].content).toContain("# Welcome to FineNotesX");
+    expect(created.map((c) => c.path)).toEqual(["Welcome to FolioWorks.notebook.md"]);
+    expect(created[0].content).toContain("# Welcome to FolioWorks");
     expect(viewStateCalls.at(-1)?.state).toMatchObject({
       type: INK,
-      state: { file: "Welcome to FineNotesX.notebook.md" },
+      state: { file: "Welcome to FolioWorks.notebook.md" },
     });
     // Already in the vault: opened again, not made again.
     await plugin.openWelcomeTour();
     expect(created).toHaveLength(1);
     expect(viewStateCalls.at(-1)?.state).toMatchObject({
-      state: { file: "Welcome to FineNotesX.notebook.md" },
+      state: { file: "Welcome to FolioWorks.notebook.md" },
     });
   });
 
@@ -662,6 +662,17 @@ describe("registration", () => {
       const created = (app.vault as unknown as { created: unknown[] }).created;
       expect(created).toEqual([]);
     }
+  });
+
+  it("reopens an existing FineNotesX tour after upgrading to FolioWorks", async () => {
+    await load();
+    const path = "Tours/Welcome to FineNotesX.notebook.md";
+    app.addFile(path);
+
+    await plugin.openWelcomeTour();
+
+    expect(viewStateCalls.at(-1)?.state).toMatchObject({ type: INK, state: { file: path } });
+    expect((app.vault as unknown as { created: unknown[] }).created).toEqual([]);
   });
 
   it("builds an InkView for a leaf", async () => {
@@ -735,7 +746,7 @@ describe("notebook commands", () => {
 
   describe("Copy shape diagnostics", () => {
     const report = '{"fixture":"shape diagnostics"}';
-    const pathFor = (byte: string) => `FineNotes shape diagnostics ${byte.repeat(16)}.md`;
+    const pathFor = (byte: string) => `FolioWorks shape diagnostics ${byte.repeat(16)}.md`;
 
     function candidateNames(...bytes: number[]): void {
       vi.stubGlobal("crypto", {
@@ -755,11 +766,11 @@ describe("notebook commands", () => {
     it("preserves the original note and retries indexed and vault-reported collisions", async () => {
       candidateNames(1, 2, 3);
       const existing = new Map([
-        ["FineNotes shape diagnostics.md", "Unrelated note\r\nwith existing content ✓"],
+        ["FolioWorks shape diagnostics.md", "Unrelated note\r\nwith existing content ✓"],
         [pathFor("01"), "Indexed collision"],
         [pathFor("02"), "Not indexed yet"],
       ]);
-      app.addFile("FineNotes shape diagnostics.md");
+      app.addFile("FolioWorks shape diagnostics.md");
       app.addFile(pathFor("01"));
       const create = vi.fn(async (path: string, body: string) => {
         if (existing.has(path)) throw new Error("File already exists.");
@@ -945,7 +956,7 @@ describe("notebook commands", () => {
     run("view-changelog");
     await Promise.resolve();
     expect(hooks.dialogs).toHaveLength(1);
-    expect(hooks.dialogs[0]!.title).toBe("What's new in FineNotesX");
+    expect(hooks.dialogs[0]!.title).toBe("What's new in FolioWorks");
     const shown = hooks.dialogs[0]!.markdown;
     expect(shown).toContain("Nine.");
     expect(shown).toContain("Eight.");

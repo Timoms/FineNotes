@@ -97,7 +97,7 @@ describe("importNotebooks", () => {
     const batch = await importNotebooks(backup, "Backup.zip", { visitBackup });
     expect(batch.results.map((r) => r.title)).toEqual(["A", "B", "Maths", "Inner", "Unpacked"]);
     expect(batch.failures).toEqual([
-      { name: "broken.goodnotes", reason: "It is not a notebook FineNotes can import." },
+      { name: "broken.goodnotes", reason: "It is not a notebook FolioWorks can import." },
     ]);
   });
 
@@ -143,11 +143,11 @@ describe("importNotebooks", () => {
 
   it("reports files it cannot use instead of throwing", async () => {
     expect((await importNotebooks(new Uint8Array([1, 2, 3]), "x.goodnotes")).failures).toEqual([
-      { name: "x.goodnotes", reason: "It is not a notebook FineNotes can import." },
+      { name: "x.goodnotes", reason: "It is not a notebook FolioWorks can import." },
     ]);
     expect(
       (await importNotebooks(zip({ "a.txt": new Uint8Array([1]) }), "a.zip")).failures,
-    ).toEqual([{ name: "a.zip", reason: "No notebook FineNotes can import was found in it." }]);
+    ).toEqual([{ name: "a.zip", reason: "No notebook FolioWorks can import was found in it." }]);
     const noPages = zip(goodnotesFiles({ templates: [], pages: [] }));
     const failed = (await importNotebooks(noPages, "Empty.goodnotes")).failures[0];
     expect(failed.name).toBe("Empty.goodnotes");

@@ -67,10 +67,10 @@ export function targetLabel(config: Pick<AiVendorConfig, "vendor" | "baseUrl">):
 export function assertConfigured(config: AiVendorConfig): void {
   const vendor = VENDORS[config.vendor];
   if (vendor.userEndpoint && !config.baseUrl.trim()) {
-    throw new Error("no endpoint URL set — add one in FineNotes settings.");
+    throw new Error("no endpoint URL set — add one in FolioWorks settings.");
   }
   if (vendor.requiresKey && !config.apiKey.trim()) {
-    throw new Error(`no API key set for ${targetLabel(config)} — add one in FineNotes settings.`);
+    throw new Error(`no API key set for ${targetLabel(config)} — add one in FolioWorks settings.`);
   }
 }
 
@@ -128,7 +128,7 @@ function failedStatus(label: string, userEndpoint: boolean, response: RequestUrl
             "wants an API key (add one in settings), or when it only answers requests from its " +
             "own machine, which a tunnel or proxy is not: Ollama needs OLLAMA_HOST=0.0.0.0 or " +
             "network exposure switched on. SELF_HOSTING.md walks through both."
-        : `${label} did not accept the API key — check it in FineNotes settings.`,
+        : `${label} did not accept the API key — check it in FolioWorks settings.`,
     );
   }
   let body: unknown;
@@ -200,7 +200,7 @@ export async function transcribePageImage(
   const label = targetLabel(config);
   if (reply.cutOff) {
     throw new Error(
-      `${label} hit FineNotes's ${MAX_OUTPUT_TOKENS}-token output limit before finishing, ` +
+      `${label} hit FolioWorks's ${MAX_OUTPUT_TOKENS}-token output limit before finishing, ` +
         "so its partial transcription was thrown away. Transcribe a page with less on it, or " +
         "choose a model that does not spend its output on reasoning.",
     );
@@ -226,7 +226,7 @@ export async function askAi(
     // A partial answer is still worth reading, but not without saying so.
     if (text) return `${text}\n\n*(The answer was cut off at ${MAX_OUTPUT_TOKENS} tokens.)*`;
     throw new Error(
-      `${label} used up FineNotes's ${MAX_OUTPUT_TOKENS}-token output limit before ` +
+      `${label} used up FolioWorks's ${MAX_OUTPUT_TOKENS}-token output limit before ` +
         "answering. Ask about fewer pages, or pick a model that does not spend its output " +
         "budget on reasoning.",
     );
@@ -320,7 +320,7 @@ export function createAskToolJob(
             text: `${text}\n\n*(The answer was cut off at ${MAX_OUTPUT_TOKENS} tokens.)*`,
           };
         throw new Error(
-          `${label} used up FineNotes's ${MAX_OUTPUT_TOKENS}-token output limit before ` +
+          `${label} used up FolioWorks's ${MAX_OUTPUT_TOKENS}-token output limit before ` +
             "answering. Ask about fewer pages, or pick a model that does not spend its output " +
             "budget on reasoning.",
         );
@@ -389,7 +389,7 @@ export async function generateImage(
   const target = { vendor: config.vendor, baseUrl: "" };
   const label = targetLabel(target);
   if (!config.apiKey.trim()) {
-    throw new Error(`no API key set for ${label} — add one in FineNotes settings.`);
+    throw new Error(`no API key set for ${label} — add one in FolioWorks settings.`);
   }
   const request = buildImageRequest({
     vendor: config.vendor,
@@ -410,7 +410,7 @@ export async function generateImage(
   try {
     bytes = base64ToBytes(image.base64);
   } catch {
-    throw new Error(`${label} returned an image FineNotes could not decode.`);
+    throw new Error(`${label} returned an image FolioWorks could not decode.`);
   }
   return { bytes, mimeType: image.mimeType };
 }

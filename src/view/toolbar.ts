@@ -950,7 +950,7 @@ export class Toolbar {
           tools,
           FOLD_RANK.settings,
           "settings-2",
-          "FineNotes settings",
+          "FolioWorks settings",
           cb.onPluginSettings,
         ),
       ),
@@ -2017,7 +2017,7 @@ export class Toolbar {
     const tip = anchor.ownerDocument.body.createDiv({ cls: "finenotes-x-update-tip" });
     const text = tip.createSpan({ cls: "finenotes-x-update-tip-text", text: "Update available" });
     text.setAttribute("role", "button");
-    text.setAttribute("aria-label", "Update available: open FineNotes' settings");
+    text.setAttribute("aria-label", "Update available: open FolioWorks' settings");
     text.addEventListener("click", () => {
       this.hideUpdateTip();
       open();
@@ -2074,7 +2074,7 @@ export class Toolbar {
     gear.toggleClass("has-mark", version !== null);
     gear.setAttr(
       "aria-label",
-      version === null ? "Notebook settings" : `Notebook settings · FineNotes ${version} is out`,
+      version === null ? "Notebook settings" : `Notebook settings · FolioWorks ${version} is out`,
     );
     this.moreButton?.toggleClass(
       "has-mark",

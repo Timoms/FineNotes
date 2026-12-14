@@ -18,7 +18,7 @@ import {
 
 describe("the paper library", () => {
   it("lives in Papers inside the templates folder", () => {
-    expect(papersFolderOf("FineNotes templates")).toBe("FineNotes templates/Papers");
+    expect(papersFolderOf("FolioWorks templates")).toBe("FolioWorks templates/Papers");
     expect(papersFolderOf("/Templates/")).toBe("Templates/Papers");
     expect(papersFolderOf("")).toBe("Papers");
   });

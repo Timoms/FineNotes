@@ -138,7 +138,7 @@ export class PdfImportModal extends Modal {
                 },
                 failure: (error) => {
                   if (current())
-                    new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
+                    new Notice(`FolioWorks: couldn't import PDF — ${errorMessage(error)}`, 8000);
                 },
                 finish,
               });

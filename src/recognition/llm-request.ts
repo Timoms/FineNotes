@@ -102,8 +102,8 @@ export const VENDORS: Record<LlmVendor, VendorDescriptor> = {
     // OpenRouter's app attribution. Only requests to OpenRouter carry it.
     headers: (apiKey) => ({
       ...bearer(apiKey),
-      "http-referer": "https://github.com/Joost-8/FineNotes",
-      "x-title": "FineNotes",
+      "http-referer": "https://github.com/Timoms/FineNotes",
+      "x-title": "FolioWorks",
     }),
   },
   custom: {

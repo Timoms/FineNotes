@@ -108,7 +108,7 @@ describe("buildImagePdf", () => {
 
   it("records title, producer and creation date", () => {
     expect(text).toContain("/Title (Biology)");
-    expect(text).toContain("/Producer (FineNotes)");
+    expect(text).toContain("/Producer (FolioWorks)");
     expect(text).toContain("/CreationDate (D:20260924130509Z)");
   });
 

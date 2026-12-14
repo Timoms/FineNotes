@@ -224,7 +224,7 @@ export function stateText(asset: ModelAsset, state: AssetState): string {
     case "outdated":
       return state.older.usable
         ? `Version ${state.older.version} is on this device; ${asset.version} is ready to download (${size}).`
-        : `Version ${state.older.version} no longer works with this FineNotes: download ${asset.version} (${size}).`;
+        : `Version ${state.older.version} no longer works with this FolioWorks: download ${asset.version} (${size}).`;
     case "downloading":
       return `Downloading… ${percent(state.received, state.total || totalBytes(asset))}% of ${size}`;
     case "verifying":

@@ -80,7 +80,7 @@ describe("buildImageRequest", () => {
     expect(req.url).toBe("https://openrouter.ai/api/v1/images");
     expect(req.headers).toMatchObject({
       authorization: "Bearer sk-test",
-      "x-title": "FineNotes",
+      "x-title": "FolioWorks",
     });
     expect(req.body).toEqual({ model: "m", prompt: "a plant cell", n: 1, aspect_ratio: "4:3" });
   });

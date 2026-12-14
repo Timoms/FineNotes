@@ -182,7 +182,7 @@ export class NoteSettingsModal extends Modal {
           field.value = this.host.info().name;
           fit();
           const noun = this.host.single ? "page" : "notebook";
-          new Notice(`FineNotes: could not rename the ${noun} — ${errorMessage(error)}`, 8000);
+          new Notice(`FolioWorks: could not rename the ${noun} — ${errorMessage(error)}`, 8000);
         },
       );
     });
@@ -310,13 +310,13 @@ export class NoteSettingsModal extends Modal {
       cls: "finenotes-x-ns-all clickable-icon",
       attr: { type: "button" },
     });
-    all.createSpan({ text: "All FineNotes settings" });
+    all.createSpan({ text: "All FolioWorks settings" });
     if (this.host.update) {
       // The gear's dot, carried on to where the update is.
       all.addClass("has-mark");
       all.setAttribute(
         "aria-label",
-        `All FineNotes settings · FineNotes ${this.host.update} is out`,
+        `All FolioWorks settings · FolioWorks ${this.host.update} is out`,
       );
     }
     setIcon(all.createSpan({ cls: "finenotes-x-ns-all-icon" }), "chevron-right");

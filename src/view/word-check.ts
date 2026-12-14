@@ -106,7 +106,7 @@ export class WordCheck {
       if (!this.toldNoList) {
         this.toldNoList = true;
         new Notice(
-          `FineNotes: checking words needs a word list at ${wordListPath(this.pluginDir())}.`,
+          `FolioWorks: checking words needs a word list at ${wordListPath(this.pluginDir())}.`,
           10000,
         );
       }
@@ -161,7 +161,7 @@ export class WordCheck {
         serializeCorrections(this.corrections),
       );
     } catch (error) {
-      new Notice(`FineNotes: could not save the correction — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: could not save the correction — ${errorMessage(error)}`, 8000);
     }
   }
 }
@@ -187,7 +187,7 @@ export class WordCorrectionModal extends Modal {
     body.addClass("finenotes-x-ask");
     body.createDiv({
       cls: "finenotes-x-ask-note",
-      text: "Type the word as you wrote it. FineNotes learns your handwriting from it.",
+      text: "Type the word as you wrote it. FolioWorks learns your handwriting from it.",
     });
     const row = body.createDiv({ cls: "finenotes-x-contents-field-row" });
     const field = row.createEl("input", {

@@ -134,7 +134,7 @@ describe("catalogue checks", () => {
           id: "pen",
           description: "Draw",
           icon: "pen",
-          author: "FineNotes",
+          author: "FolioWorks",
           category: "Drawing",
         }),
         manifest({ id: "bad-icon", icon: "  " }),

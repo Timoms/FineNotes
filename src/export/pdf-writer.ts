@@ -33,7 +33,7 @@ export interface PdfMetadata {
 /** Page px to PDF points: A4's 210 mm is 1024 page px (`src/model/templates.ts`). */
 export const POINTS_PER_PAGE_PX = ((210 / 25.4) * 72) / 1024;
 
-const PRODUCER = "FineNotes";
+const PRODUCER = "FolioWorks";
 
 /**
  * Device px per page px an export rasterises at: 2, which puts an A4 page at

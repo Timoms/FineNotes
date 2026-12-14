@@ -103,7 +103,7 @@ export class DeviceTranscriber {
   async start(job: DeviceJob): Promise<void> {
     if (this.disposed || job.current?.() === false) return;
     if (this.busy) {
-      new Notice("FineNotes: a recording is already being transcribed on this device.");
+      new Notice("FolioWorks: a recording is already being transcribed on this device.");
       return;
     }
     this.busy = true;
@@ -115,8 +115,8 @@ export class DeviceTranscriber {
       const verdict = lengthVerdict(job.durationMs, id, Platform.isMobile);
       if (verdict.kind === "too-long") {
         new Notice(
-          `FineNotes: this recording is longer than ${verdict.limitMinutes} minutes, too long to ` +
-            "transcribe on this device. Use an AI key or your own server (Settings → FineNotes → AI).",
+          `FolioWorks: this recording is longer than ${verdict.limitMinutes} minutes, too long to ` +
+            "transcribe on this device. Use an AI key or your own server (Settings → FolioWorks → AI).",
           12000,
         );
         return;
@@ -140,7 +140,7 @@ export class DeviceTranscriber {
           message:
             `Transcribing on this device needs the ${info.label} speech model ` +
             `(${formatSize(totalBytes(store.asset))}), downloaded once from GitHub. It stays in ` +
-            "FineNotes' folder in this vault, so it syncs with it. Nothing you record is sent anywhere.",
+            "FolioWorks' folder in this vault, so it syncs with it. Nothing you record is sent anywhere.",
           cta: "Download",
         });
         if (!ok || this.cancelled || job.current?.() === false) return;
@@ -184,17 +184,17 @@ export class DeviceTranscriber {
       );
       if (this.cancelled) throw new SpeechCancelled();
       if (result.segments.length === 0) {
-        new Notice("FineNotes: no speech was heard in this recording.", 8000);
+        new Notice("FolioWorks: no speech was heard in this recording.", 8000);
         return;
       }
       const path = await job.finish(result.segments, result.language);
-      new Notice(`FineNotes: transcript saved to ${path}.`, 8000);
+      new Notice(`FolioWorks: transcript saved to ${path}.`, 8000);
     } catch (error) {
       if (error instanceof SpeechCancelled || this.cancelled) {
-        if (this.current && !this.disposed) new Notice("FineNotes: transcription stopped.");
+        if (this.current && !this.disposed) new Notice("FolioWorks: transcription stopped.");
       } else {
         new Notice(
-          `FineNotes: transcription on this device failed — ${errorMessage(error)}`,
+          `FolioWorks: transcription on this device failed — ${errorMessage(error)}`,
           12000,
         );
       }
@@ -218,7 +218,7 @@ export class DeviceTranscriber {
   private update(status: string, percent = this.current?.percent ?? 0): void {
     if (!this.current) return;
     this.current = { ...this.current, status, percent };
-    this.noticeText?.setText(`FineNotes: ${status}`);
+    this.noticeText?.setText(`FolioWorks: ${status}`);
     this.emit();
   }
 
@@ -226,7 +226,7 @@ export class DeviceTranscriber {
   private showNotice(): void {
     const fragment = createFragment();
     const wrap = fragment.createDiv({ cls: "finenotes-x-speech-notice" });
-    this.noticeText = wrap.createSpan({ text: "FineNotes: starting…" });
+    this.noticeText = wrap.createSpan({ text: "FolioWorks: starting…" });
     const stop = wrap.createEl("button", {
       cls: "finenotes-x-speech-notice-stop clickable-icon",
       text: "Stop",

@@ -440,7 +440,7 @@ interface Layer {
 /** A canvas and its 2D context; `desynchronized` asks for the low-latency kind. */
 function layerOf(canvas: HTMLCanvasElement, desynchronized: boolean): Layer {
   const context = canvas.getContext("2d", { desynchronized });
-  if (context === null) throw new Error("FineNotes: this canvas has no 2D context");
+  if (context === null) throw new Error("FolioWorks: this canvas has no 2D context");
   return { canvas, ctx: context };
 }
 

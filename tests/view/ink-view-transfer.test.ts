@@ -104,7 +104,7 @@ describe("moving pages to another notebook", () => {
       copy: false,
     });
     expect(doc.pages).toHaveLength(4);
-    expect(notices.at(-1)?.message).toBe("FineNotes: that notebook is read-only.");
+    expect(notices.at(-1)?.message).toBe("FolioWorks: that notebook is read-only.");
     expect(plugin.rememberTransferTarget).not.toHaveBeenCalled();
   });
 

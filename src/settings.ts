@@ -157,7 +157,7 @@ const CALLOUTS = {
     title: "iPad: switch off Scribble so no strokes go missing",
     detail:
       "Scribble, the iPadOS handwriting feature, can take a fast Apple Pencil stroke for " +
-      "itself before FineNotes sees it. Switch it off in the iPad's Settings app, under " +
+      "itself before FolioWorks sees it. Switch it off in the iPad's Settings app, under " +
       "Apple Pencil → Scribble.",
   },
   incompleteUrl: {
@@ -309,7 +309,7 @@ const DESC = {
   savedPens:
     "Up to eight pens with their own type, colour and width, picked from the star in the " +
     "pen's toolbar or with the keys 1 to 8. Add one with + here or with that star; tap one " +
-    "to change it. The arrow restores FineNotes' own eight.",
+    "to change it. The arrow restores FolioWorks' own eight.",
   barrel:
     "What a pen tablet's side button does while you write with it. The eraser end of the " +
     "pen always erases.",
@@ -320,14 +320,14 @@ const DESC = {
     "On a computer, the pointer over the page while a pen, the highlighter or the laser is " +
     "in hand: a dot in the ink colour as wide as the pen writes, a small crosshair, or the arrow.",
   checkForUpdates:
-    "Once a day, FineNotesX reads the number of its newest fork release from GitHub " +
+    "Once a day, FolioWorks reads the number of its newest fork release from GitHub " +
     "(github.com/Timoms/FineNotes) and puts a dot on the toolbar's gear when it is newer. " +
     "Nothing about you or your notes is sent. The Update button opens the fork's latest release.",
   debugHud:
     "Print the raw pen and touch events over the page: their order, coalesced samples, gaps " +
     "in time and stroke counts. Turn it on when reporting strokes that go missing or break.",
   shortcuts:
-    "The keys and stylus gestures FineNotes knows. None of them act while you type in a text box.",
+    "The keys and stylus gestures FolioWorks knows. None of them act while you type in a text box.",
 };
 
 function modelDesc(vendor: LlmVendor): string {
@@ -1000,9 +1000,9 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
     const updateRow = block((el) => {
       const box = el.createDiv({ cls: "finenotes-x-callout finenotes-x-update-callout" });
       const line = box.createDiv({ cls: "finenotes-x-callout-title" });
-      line.createSpan({ text: `FineNotesX ${update ?? ""} is out` });
+      line.createSpan({ text: `FolioWorks ${update ?? ""} is out` });
       const open = line.createEl("button", { cls: "mod-cta", text: "Update" });
-      open.setAttribute("aria-label", "Open the latest FineNotesX release");
+      open.setAttribute("aria-label", "Open the latest FolioWorks release");
       open.addEventListener("click", () => window.open(PLUGIN_PAGE_URL));
     });
     const shown = (): boolean =>
@@ -1222,7 +1222,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         .onClick(async () => {
           const yes = await ConfirmModal.confirm(this.app, {
             title: "Restore the default pens?",
-            message: "Your saved pens are replaced by FineNotes' own eight.",
+            message: "Your saved pens are replaced by FolioWorks' own eight.",
             cta: "Restore",
           });
           if (yes) this.savePens(defaultSavedPens());
@@ -1477,7 +1477,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
         toggle(
           "hideObsidianNavigation",
           "Hide Obsidian navigation bar",
-          "Hide the URL and back/forward bar while FineNotes is open.",
+          "Hide the URL and back/forward bar while FolioWorks is open.",
           ["header", "url", "back", "forward", "toolbar"],
         ),
         toggle(
@@ -1500,7 +1500,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
           controlRow(
             "Handwriting model file",
             "",
-            { type: "text", key: "hwrModelPath", placeholder: "FineNotes/finenotes-hwr.bin" },
+            { type: "text", key: "hwrModelPath", placeholder: "FolioWorks/finenotes-hwr.bin" },
             ["handwriting", "recognition", "model"],
           ),
           "Leave blank to use Grape (handwriting recognizer model). Or give the vault path of " +
@@ -1759,7 +1759,7 @@ export class GoodObsidianSettingTab extends PluginSettingTab {
             "A test. After a page is read, words it is not sure of get a dotted underline. Tap " +
               "one with a finger to correct the reading, confirm it, or ignore the word; " +
               "learning your handwriting uses your answers too. Uses the word list built into " +
-              "FineNotes, plus your own words.txt in the plugin's handwriting folder.",
+              "FolioWorks, plus your own words.txt in the plugin's handwriting folder.",
           ),
           visible: reading,
         },

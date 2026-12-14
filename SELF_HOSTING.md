@@ -1,6 +1,6 @@
 # Self-hosting handwriting recognition
 
-FineNotes's **Custom endpoint** vendor points Cloud AI recognition at any
+FolioWorks's **Custom endpoint** vendor points Cloud AI recognition at any
 OpenAI-compatible server you run yourself — your ink is rendered to an image
 and sent to _your_ machine instead of a cloud provider, so it never leaves
 your own network. This guide covers the common setups, and what **Ask** and
@@ -53,7 +53,7 @@ below.)
    `qwen2.5vl:3b` are faster and noticeably worse.)
 
 3. Ollama serves an OpenAI-compatible API at `http://localhost:11434/v1`.
-4. In FineNotes settings: **Handwriting recognition → Cloud AI**, vendor
+4. In FolioWorks settings: **Handwriting recognition → Cloud AI**, vendor
    **Custom endpoint (OpenAI-compatible)**, endpoint URL
    `http://localhost:11434/v1`, model `qwen2.5vl:7b`, API key **blank**.
 
@@ -79,13 +79,13 @@ known-good example:
 
 1. Create an endpoint and an API key in the
    [Hetzner Inference console](https://experiments.hetzner.com/docs/inference).
-2. In FineNotes settings: **Handwriting recognition → Cloud AI**, vendor
+2. In FolioWorks settings: **Handwriting recognition → Cloud AI**, vendor
    **Custom endpoint (OpenAI-compatible)**, endpoint URL
    `https://inference.hetzner.com/api/v1`, API key the endpoint key from the
    console.
 3. **Set the model name exactly as the service lists it** — for Hetzner today
    that is `Qwen/Qwen3.6-35B-A3B-FP8`, capitalization included. This is the
-   one trap: leaving the field on FineNotes's Ollama-shaped default
+   one trap: leaving the field on FolioWorks's Ollama-shaped default
    (`qwen2.5vl:7b`) returns `HTTP 403 {"error":"model use not permitted"}`,
    which reads like a rejected API key but is not. `GET /api/v1/models` with
    your key lists what the endpoint will accept.
@@ -96,9 +96,9 @@ class, short of the cloud frontier models.
 Two things to expect from reasoning models like this one, which are common on
 such services:
 
-- Thinking tokens count against the response budget. FineNotes caps output at
+- Thinking tokens count against the response budget. FolioWorks caps output at
   8192 tokens per page; if a model spends all of it reasoning, recognition
-  fails with an explicit "hit FineNotes's output limit" message rather than
+  fails with an explicit "hit FolioWorks's output limit" message rather than
   writing a half-finished transcription into your note. Recognize a smaller
   selection, or pick a non-reasoning model.
 - Prices and model lists on experimental services change without notice, and
@@ -109,7 +109,7 @@ such services:
 **Ask** works with a custom endpoint as well: it sends the pages you pick, as
 images, with your question. On top of that, the AI can use the notebook
 itself while it answers: read other pages, search the notebook's text, add a
-text box or a page, go to a page, and put a drawing on a page. FineNotes
+text box or a page, go to a page, and put a drawing on a page. FolioWorks
 offers these as tools in the OpenAI format, and the model decides when to
 call them. Every change is one step on the undo history.
 
@@ -126,7 +126,7 @@ model or flag:
 | vLLM                       | Yes, when started with `--enable-auto-tool-choice` and a `--tool-call-parser` for the model |
 | LocalAI                    | Depends on the backend and model                                                            |
 
-A server that refuses tools does no harm: FineNotes asks again without them,
+A server that refuses tools does no harm: FolioWorks asks again without them,
 and the model answers from the pages you picked, as a plain chat.
 
 **2. The model must be up to it.**
@@ -140,10 +140,10 @@ and the model answers from the pages you picked, as a plain chat.
   crude.
 - **Medium models (around 14–32B)**, such as Qwen 3 or Gemma 27B, are much
   steadier at chaining tools.
-- **Thinking models** are fine: FineNotes reads the answer, and a server's
+- **Thinking models** are fine: FolioWorks reads the answer, and a server's
   `reasoning_content` is not sent back.
 
-**To check a server before trying it in FineNotes**, ask it for one tool call
+**To check a server before trying it in FolioWorks**, ask it for one tool call
 (change the URL and model to yours):
 
 ```sh
@@ -206,7 +206,7 @@ The two easy paths, in order of preference:
    ```
 
 4. Use the HTTPS URL Tailscale prints (e.g.
-   `https://yourbox.your-tailnet.ts.net/v1`) as the endpoint URL in FineNotes.
+   `https://yourbox.your-tailnet.ts.net/v1`) as the endpoint URL in FolioWorks.
 
 The HTTPS URL is reachable only from your tailnet, not the public internet.
 
@@ -226,7 +226,7 @@ daily, skip the always-on setup and manage the server by hand:
 - **Check**: `curl http://localhost:11500/api/version` (or the tailnet HTTPS
   URL from the client device).
 - The `tailscale serve` mapping can stay configured while the server is
-  down — clients just get a 502 until you start it again, and FineNotes
+  down — clients just get a 502 until you start it again, and FolioWorks
   reports "could not reach your configured endpoint".
 
 To keep the step-2 server running across reboots instead, wrap it in a launchd agent
@@ -273,7 +273,7 @@ then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.ollama-tailn
   with a 403 (Hetzner answers `{"error":"model use not permitted"}`). Check the
   name against the service's model list, exact capitalization included. A
   missing or wrong key is normally a 401.
-- **"hit FineNotes's output limit"** — the model ran out of response budget
+- **"hit FolioWorks's output limit"** — the model ran out of response budget
   before finishing, most often a reasoning model spending it on thinking
   tokens. Recognize a smaller selection, or switch to a model that doesn't
   reason.

@@ -226,7 +226,7 @@ export class NoteAudio {
     const document = surface?.document;
     if (!file || !surface || !document || !active()) return null;
     if (this.host.isLocked()) {
-      new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
+      new Notice("FolioWorks: this note is protected until its ink data loads cleanly.");
       return null;
     }
     const recorder = new AudioRecorder(this.host.app, this.clock);
@@ -273,7 +273,7 @@ export class NoteAudio {
         await recorder.stop();
       },
       failure: (error) => {
-        new Notice(`FineNotes: couldn't start recording — ${errorMessage(error)}.`, 10000);
+        new Notice(`FolioWorks: couldn't start recording — ${errorMessage(error)}.`, 10000);
       },
       finish: () => {
         if (begun && settled) this.starting = false;
@@ -310,7 +310,7 @@ export class NoteAudio {
       },
       failure: (error) => {
         failed = true;
-        new Notice(`FineNotes: the recording could not be saved — ${errorMessage(error)}.`, 0);
+        new Notice(`FolioWorks: the recording could not be saved — ${errorMessage(error)}.`, 0);
       },
       finish: () => {},
     };
@@ -408,18 +408,18 @@ export class NoteAudio {
         if (!binding.current() || !this.alive || this.recordingBinding !== binding) {
           if (result.saved)
             new Notice(
-              `FineNotes: recording saved to ${result.saved.path}; discard was interrupted.`,
+              `FolioWorks: recording saved to ${result.saved.path}; discard was interrupted.`,
               8000,
             );
           return;
         }
         const file = result.saved ? this.host.app.vault.getFileByPath(result.saved.path) : null;
         if (file) await this.host.app.fileManager.trashFile(file);
-        new Notice("FineNotes: recording discarded.");
+        new Notice("FolioWorks: recording discarded.");
       },
       failure: (error) => {
         failed = true;
-        new Notice(`FineNotes: the recording could not be discarded — ${errorMessage(error)}.`, 0);
+        new Notice(`FolioWorks: the recording could not be discarded — ${errorMessage(error)}.`, 0);
       },
       finish: () => {
         if (!begun) return;
@@ -438,7 +438,7 @@ export class NoteAudio {
         else if (!result && operation.promise && !failed) result = await operation.promise;
         if (result?.saved && !discarded)
           new Notice(
-            `FineNotes: recording saved to ${result.saved.path}; discard was interrupted.`,
+            `FolioWorks: recording saved to ${result.saved.path}; discard was interrupted.`,
             8000,
           );
       } catch (error) {
@@ -458,8 +458,8 @@ export class NoteAudio {
     if (!saved) {
       new Notice(
         problem
-          ? `FineNotes: the recording could not be saved — ${problem}.`
-          : "FineNotes: nothing was recorded.",
+          ? `FolioWorks: the recording could not be saved — ${problem}.`
+          : "FolioWorks: nothing was recorded.",
         10000,
       );
       return;
@@ -506,7 +506,7 @@ export class NoteAudio {
     const trouble =
       problem && reason !== "write-failed" ? ` Part of it may be missing: ${problem}.` : "";
     new Notice(
-      `FineNotes: ${why[reason]}${where}${trouble}`,
+      `FolioWorks: ${why[reason]}${where}${trouble}`,
       reason === "user" && !trouble ? 8000 : 0,
     );
   }
@@ -536,12 +536,12 @@ export class NoteAudio {
     limitExplained = true;
     const device = Platform.isTablet ? "iPad" : Platform.isPhone ? "phone" : "";
     const message = Platform.isMobile
-      ? `FineNotes is recording. Recording stops if the ${device || "device"} locks or you ` +
+      ? `FolioWorks is recording. Recording stops if the ${device || "device"} locks or you ` +
         "leave Obsidian — " +
         (screenOn
           ? "the screen is kept on while it records."
           : "keep the screen on (Settings → Display & Brightness → Auto-Lock → Never).")
-      : "FineNotes is recording. It stops when you tap the mic again or close this note.";
+      : "FolioWorks is recording. It stops when you tap the mic again or close this note.";
     new Notice(message, 12000);
   }
 
@@ -748,7 +748,7 @@ export class NoteAudio {
       allow: () => {
         if (!current() || !present()) return false;
         if (this.host.isLocked()) {
-          new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
+          new Notice("FolioWorks: this note is protected until its ink data loads cleanly.");
           return false;
         }
         allowed = true;
@@ -771,7 +771,7 @@ export class NoteAudio {
         if (!current() || !removed || notified) return;
         notified = true;
         new Notice(
-          `FineNotes: removed from this note — the audio stays in ${recording.path}. ` +
+          `FolioWorks: removed from this note — the audio stays in ${recording.path}. ` +
             "Undo brings it back.",
         );
       },
@@ -888,7 +888,7 @@ export class NoteAudio {
       get blocked() {
         return blocked();
       },
-      blockedNotice: () => new Notice("FineNotes: stop recording before playing one back."),
+      blockedNotice: () => new Notice("FolioWorks: stop recording before playing one back."),
       load: () => {
         if (!current()) return false;
         loaded = this.load(recording);
@@ -908,7 +908,7 @@ export class NoteAudio {
   private load(recording: Recording): AudioPlayerBar | null {
     const file = this.host.app.vault.getFileByPath(recording.path);
     if (!file) {
-      new Notice(`FineNotes: the audio file is missing — ${recording.path}.`);
+      new Notice(`FolioWorks: the audio file is missing — ${recording.path}.`);
       return null;
     }
     const player = this.openPlayer();
@@ -1105,7 +1105,7 @@ export class NoteAudio {
       count: recordings.length,
       empty: () => {
         if (current())
-          new Notice("FineNotes: this note has no recordings yet — tap the mic to record.");
+          new Notice("FolioWorks: this note has no recordings yet — tap the mic to record.");
       },
       choose: (picked) => {
         if (!current()) return;
@@ -1172,7 +1172,7 @@ export class NoteAudio {
   ): AudioDeviceJob | null {
     const { app, plugin } = this.host;
     if (this.host.isLocked()) {
-      new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
+      new Notice("FolioWorks: this note is protected until its ink data loads cleanly.");
       return null;
     }
     const note = this.host.file();
@@ -1190,7 +1190,7 @@ export class NoteAudio {
       !this.host.isLocked();
     const audio = app.vault.getFileByPath(recording.path);
     if (!audio) {
-      new Notice(`FineNotes: the audio file is missing — ${recording.path}.`);
+      new Notice(`FolioWorks: the audio file is missing — ${recording.path}.`);
       return null;
     }
     let confirmed = false;
@@ -1240,7 +1240,7 @@ export class NoteAudio {
       },
       failure: (error) => {
         new Notice(
-          `FineNotes: transcription on this device failed — ${errorMessage(error)}`,
+          `FolioWorks: transcription on this device failed — ${errorMessage(error)}`,
           12000,
         );
       },
@@ -1279,7 +1279,7 @@ export class NoteAudio {
   ): AudioCloudJob | null {
     const { app, plugin } = this.host;
     if (this.transcribing) {
-      new Notice("FineNotes: a recording is already being transcribed.");
+      new Notice("FolioWorks: a recording is already being transcribed.");
       return null;
     }
     const note = this.host.file();
@@ -1296,25 +1296,25 @@ export class NoteAudio {
       originalSurface.document === document &&
       !this.host.isLocked();
     if (this.host.isLocked()) {
-      new Notice("FineNotes: this note is protected until its ink data loads cleanly.");
+      new Notice("FolioWorks: this note is protected until its ink data loads cleanly.");
       return null;
     }
     const audio = app.vault.getFileByPath(recording.path);
     if (!audio) {
-      new Notice(`FineNotes: the audio file is missing — ${recording.path}.`);
+      new Notice(`FolioWorks: the audio file is missing — ${recording.path}.`);
       return null;
     }
     const availability = audioAvailability(plugin.aiSetup());
     if (!availability.enabled) {
       new Notice(
-        `FineNotes: can't transcribe audio — ${availability.reason}. Set it up in AI settings.`,
+        `FolioWorks: can't transcribe audio — ${availability.reason}. Set it up in AI settings.`,
         10000,
       );
       return null;
     }
     const tooBig = uploadSizeProblem(plugin.settings.llmVendor, audio.stat.size);
     if (tooBig) {
-      new Notice(`FineNotes: ${tooBig}`, 12000);
+      new Notice(`FolioWorks: ${tooBig}`, 12000);
       return null;
     }
     let bytes: ArrayBuffer | null = null;
@@ -1346,12 +1346,12 @@ export class NoteAudio {
       begin: () => {
         if (!current() || !confirmed || state !== "ready") return false;
         if (this.transcribing) {
-          new Notice("FineNotes: a recording is already being transcribed.");
+          new Notice("FolioWorks: a recording is already being transcribed.");
           return false;
         }
         this.transcribing = true;
         state = "reading";
-        progress = new Notice("FineNotes: preparing the recording…", 0);
+        progress = new Notice("FolioWorks: preparing the recording…", 0);
         return true;
       },
       read: async () => {
@@ -1367,7 +1367,7 @@ export class NoteAudio {
         const result = await plugin.transcribeAudioFile(
           bytes,
           audioMimeForExtension(audio.extension) ?? "audio/mp4",
-          (message) => progress?.setMessage(`FineNotes: ${message}`),
+          (message) => progress?.setMessage(`FolioWorks: ${message}`),
           current,
         );
         if (state !== "sending") return false;
@@ -1385,11 +1385,11 @@ export class NoteAudio {
           : null;
         if (originalSurface && held)
           originalSurface.applyCommand(new SetRecordingTranscript(held, path));
-        new Notice(`FineNotes: transcript saved to ${path}.`, 8000);
+        new Notice(`FolioWorks: transcript saved to ${path}.`, 8000);
         state = "saved";
       },
       failure: (error) => {
-        new Notice(`FineNotes: transcription failed — ${errorMessage(error)}`, 12000);
+        new Notice(`FolioWorks: transcription failed — ${errorMessage(error)}`, 12000);
       },
       finish: () => {
         if (state === "ready" || state === "finished") return;

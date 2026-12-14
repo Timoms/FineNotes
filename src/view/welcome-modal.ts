@@ -63,7 +63,7 @@ export class WelcomeModal extends Modal {
     );
     el.createEl("p", {
       cls: "finenotes-x-welcome-hint",
-      text: "To see this again, run the command “FineNotes: Show the welcome”.",
+      text: "To see this again, run the command “FolioWorks: Show the welcome”.",
     });
   }
 

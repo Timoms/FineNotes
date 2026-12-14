@@ -157,7 +157,7 @@ async function pickAndInsert(ctx: ImageMenuContext, capture: boolean): Promise<v
   try {
     bytes = await file.arrayBuffer();
   } catch {
-    new Notice("FineNotes: couldn't read that picture.");
+    new Notice("FolioWorks: couldn't read that picture.");
     return;
   }
   await ctx.insertBytes(bytes, file.type, file.name);

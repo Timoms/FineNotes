@@ -1,4 +1,4 @@
-# Public Plugin SDK specification
+# FolioKit plugin SDK specification
 
 ## Status, package boundary and versioning
 

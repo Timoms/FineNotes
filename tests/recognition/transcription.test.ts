@@ -192,8 +192,8 @@ describe("the request a transcription sends", () => {
     expect(request.url).toBe("https://openrouter.ai/api/v1/chat/completions");
     expect(request.headers).toEqual({
       authorization: "Bearer sk-or-1",
-      "http-referer": "https://github.com/Joost-8/FineNotes",
-      "x-title": "FineNotes",
+      "http-referer": "https://github.com/Timoms/FineNotes",
+      "x-title": "FolioWorks",
       "content-type": "application/json",
     });
     expect(request.json.model).toBe("google/gemini-3.5-flash");
@@ -370,7 +370,7 @@ describe("reading the reply", () => {
     for (const vendor of Object.keys(configs) as Vendor[]) {
       answer = () => Promise.resolve(response(200, cutOff[vendor]));
       await expect(transcribe(configs[vendor]), vendor).rejects.toThrow(
-        /hit FineNotes's 8192-token output limit/,
+        /hit FolioWorks's 8192-token output limit/,
       );
     }
   });

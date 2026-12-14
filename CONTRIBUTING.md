@@ -1,11 +1,11 @@
-# Contributing to FineNotes
+# Contributing to FolioWorks
 
-Thanks for helping. FineNotes is a small project, and bug reports from real
+Thanks for helping. FolioWorks is a small project, and bug reports from real
 use are what make it better.
 
 ## Reporting a bug or an idea
 
-- Open an [issue](https://github.com/Joost-8/FineNotes/issues). The bug-report
+- Open an [issue](https://github.com/Timoms/FineNotes/issues). The bug-report
   form asks for:
   - your device;
   - the plugin and Obsidian versions;
@@ -15,7 +15,7 @@ use are what make it better.
   from the command palette first, so the recording shows what the plugin saw.
   Many iPad bugs cannot be reproduced any other way.
 - **Security problems** go through
-  [private vulnerability reporting](https://github.com/Joost-8/FineNotes/security/advisories/new),
+  [private vulnerability reporting](https://github.com/Timoms/FineNotes/security/advisories/new),
   never a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Working on the code
@@ -44,12 +44,17 @@ To try your build in a vault:
    warns when the folder is not named after the plugin id.
 3. Reload Obsidian.
 
+To configure an explicit production build for your main vault, put its plugin
+folder path in a gitignored `.deploy-target-main` file at the repo root and run
+`npm run build-main`. This command deploys using `.deploy-target-main` and
+requires that file to contain a path.
+
 CI runs lint, the review lint, the type check, the tests and the build on every
 push. A pull request needs all of them green.
 
 ## Android
 
-FineNotes is one plugin for every platform: the same `main.js` runs on the
+FolioWorks is one plugin for every platform: the same `main.js` runs on the
 iPad, on Android and on the desktop. There is no separate Android build. What
 differs is the browser engine under Obsidian:
 
@@ -98,7 +103,7 @@ Rules for Android work:
   - A format change needs a migration, an updated contract and new goldens.
   - Never store a coordinate that depends on the window's size: strokes live
     in page coordinates.
-- **Never touch the user's own text.** FineNotes writes only:
+- **Never touch the user's own text.** FolioWorks writes only:
   - its frontmatter keys;
   - its `%%goodobsidian` ink block;
   - its `<!--goodobsidian-text-->` section.
@@ -109,7 +114,7 @@ Rules for Android work:
   the iPad it pads each one by 20 px.
 - **Old names are compatibility, not branding.** Keep `goodobsidian` where it
   appears in CSS classes, note markers, the view type and Keychain ids.
-- **Only your own code.** FineNotes began as a fork of InkedMark and was
+- **Only your own code.** FolioWorks began as a fork of InkedMark and was
   rewritten so that it inherits none of its code. Do not copy code in from
   InkedMark, or from any project whose licence is not compatible with the
   GPL 3.0.
@@ -132,7 +137,7 @@ Releases are cut by the maintainer, following [RELEASE.md](RELEASE.md).
 ## Tool UI: attached expansions
 
 Plugins define their options through the public
-[Plugin SDK](docs/architecture/PLUGIN_SDK_SPEC.md); FineNotes owns rendering,
+[Plugin SDK](docs/architecture/PLUGIN_SDK_SPEC.md); FolioWorks owns rendering,
 placement, focus, dismissal and cleanup. Reuse the shared `ToolbarExpansion`
 instead of introducing another popup system or restoring the removed Intelligent
 Strip APIs.

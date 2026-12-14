@@ -3256,7 +3256,7 @@ input.finenotes-x-color-list.is-invalid {
   border-color: var(--text-error);
 }
 
-/* Compact native links under Settings → FineNotesX → Tools & plugins. */
+/* Compact native links under Settings → FolioWorks → Tools & plugins. */
 .finenotes-x-tool-settings-icon {
   display: inline-flex;
   margin-inline-end: var(--size-4-2);
@@ -3562,7 +3562,7 @@ button.finenotes-x-pen-modal-type.clickable-icon.is-active {
 }
 
 /* Feedback and community: one centred line of pills at the end of the tab,
-   each in its own colour (FineNotes' two with an icon, the accounts in their
+   each in its own colour (FolioWorks' two with an icon, the accounts in their
    brands' colours), with no box of its own around them. */
 .setting-items:has(> .finenotes-x-settings-footer) {
   border: none;
@@ -3935,7 +3935,7 @@ kbd.finenotes-x-key.is-glyph {
   padding: 0;
 }
 
-/* FineNotes' sliders (pen width, eraser size, the audio player's position):
+/* FolioWorks' sliders (pen width, eraser size, the audio player's position):
    a rounded bar filled up to an always-visible knob. Dark theme: the accent
    fills the bar under a white knob; light theme: a neutral fill under an
    accent knob. The fill's length is `--gob-range-fill`, which
@@ -7525,7 +7525,7 @@ textarea.finenotes-x-chat-input:focus-visible {
   text-overflow: ellipsis;
 }
 
-/* FineNotes' own slider (see the width slider's section for the bar and the
+/* FolioWorks' own slider (see the width slider's section for the bar and the
    knob) in a fingertip-tall target. The type selector is needed to outrank
    Obsidian's `input[type='range']`, which otherwise sets the height to the
    track's 6 px. */
@@ -12779,7 +12779,7 @@ body:not(.is-phone) .modal.finenotes-x-move-modal {
   color: var(--text-on-accent);
 }
 
-/* A newer FineNotes is out (update-notice.ts): a dot on the toolbar's gear
+/* A newer FolioWorks is out (update-notice.ts): a dot on the toolbar's gear
    (on ⋯ and its row there when the gear folded into it), carried on to the
    notebook settings' way to all settings, where the callout says which. */
 .finenotes-x-toolbar button.has-mark::before {
@@ -13832,7 +13832,7 @@ button.finenotes-x-strip-tile {
   box-shadow: inset 0 0 0 1.5px rgb(0 122 255 / 60%);
 }
 
-/* Remove Obsidian's tab strip and note header while a FineNotes view is fullscreen.
+/* Remove Obsidian's tab strip and note header while a FolioWorks view is fullscreen.
    The existing mode class restores both automatically on exit or view teardown. */
 .workspace-tabs:has(.finenotes-x-view.is-distraction-free) > .workspace-tab-header-container,
 .workspace-tabs:has(.finenotes-x-view.is-distraction-free) > .workspace-tab-header-container-inner,

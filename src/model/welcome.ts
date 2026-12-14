@@ -52,7 +52,7 @@ import { stickerById, stickerFileName, stickerSvg } from "../sdk/stickers";
 import { templateBackdrop } from "./templates";
 
 /** The welcome notebook's name, and the title on its cover. */
-export const WELCOME_TITLE = "Welcome to FineNotesX";
+export const WELCOME_TITLE = "Welcome to FolioWorks";
 
 /**
  * Whether to greet the user: only on a vault that had no FineNotes settings
@@ -337,7 +337,7 @@ export function welcomeStickerFiles(
       out.push({ key, name: stickerFileName(found, color), svg: stickerSvg(found, color) });
   }
   const toolbar = icon ? welcomeToolbarSvg(icon) : null;
-  if (toolbar) out.push({ key: "toolbar", name: "FineNotes toolbar", svg: toolbar });
+  if (toolbar) out.push({ key: "toolbar", name: "FolioWorks toolbar", svg: toolbar });
   return out;
 }
 
@@ -1562,7 +1562,7 @@ const TOUR: readonly TourPage[] = [
         "Links to pages",
       );
       s.flow(
-        "Try one: [[#page=7|go to Shapes]]   ·   [FineNotes on GitHub](https://github.com/Joost-8/FineNotes)",
+        "Try one: [[#page=7|go to Shapes]]   ·   [FolioWorks on GitHub](https://github.com/Timoms/FineNotes)",
         { size: 21, color: BODY },
         16,
       );
@@ -1679,7 +1679,7 @@ const TOUR: readonly TourPage[] = [
       s.sparkle(s.right - 70, TOP + 90, 16, TONES.more.accent, 3);
       s.sparkle(s.right - 160, TOP + 100, 12, TONES.more.accent, 3);
       s.para(
-        "FineNotes works fully offline, with no account. If you want, it can use an AI " +
+        "FolioWorks works fully offline, with no account. If you want, it can use an AI " +
           "service with your own key: Claude, GPT, Gemini, OpenRouter or your own server.",
       );
       s.card(
@@ -1690,7 +1690,7 @@ const TOUR: readonly TourPage[] = [
         "With a key, the AI button offers",
       );
       s.card(
-        "Set it up in Settings › FineNotes › AI with your own key. Nothing is sent until you " +
+        "Set it up in Settings › FolioWorks › AI with your own key. Nothing is sent until you " +
           "agree, once, and then only to the service you chose. Your key stays in Obsidian's " +
           "keychain, not in the vault.",
         "Your choice",
@@ -1747,7 +1747,7 @@ const TOUR: readonly TourPage[] = [
       );
       s.card(
         "Switch off Scribble in the iPad's Settings app (Apple Pencil › Scribble): it can take " +
-          "a fast stroke for itself before FineNotes sees it.",
+          "a fast stroke for itself before FolioWorks sees it.",
         "On an iPad",
         TONES.write,
       );
@@ -1808,7 +1808,7 @@ function drawContents(s: Sheet): void {
   s.page.bookmarked = true;
   s.para(
     "Handwritten notebooks with real pages, as in Goodnotes, kept as files in your vault. " +
-      "This notebook shows you around. Everything in it is made with FineNotes: select it, " +
+      "This notebook shows you around. Everything in it is made with FolioWorks: select it, " +
       "move it, recolour it or erase it. Undo puts it back.",
   );
   // The lists on the left; a little stack of notebooks and a note on the right.

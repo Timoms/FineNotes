@@ -185,15 +185,15 @@ const COVER: readonly { heading?: string; text: string }[] = [
   {
     heading: "When you are done",
     text:
-      "Open Settings, FineNotes, Handwriting, and tap Learn now. It takes a few minutes on " +
-      "this device, and you can go on writing in other notes meanwhile. FineNotes keeps what " +
+      "Open Settings, FolioWorks, Handwriting, and tap Learn now. It takes a few minutes on " +
+      "this device, and you can go on writing in other notes meanwhile. FolioWorks keeps what " +
       "it learned only if it reads your writing better than before, and shows you the result.",
   },
   {
     heading: "Afterwards",
     text:
       "You can delete this file: what was learned stays. Keep it if you want to learn again " +
-      "later, for example after a FineNotes update. For better results, write another set " +
+      "later, for example after a FolioWorks update. For better results, write another set " +
       "(this is set {set} of {sets}): each has different lines, and learning uses every set " +
       "you have written.",
   },
@@ -245,7 +245,7 @@ function coverPage(set: number, geometry: PageGeometry): Page {
   printed.push({
     x: LEFT,
     y,
-    text: `Set ${set} of ${PRACTICE_SETS.length} · teaches FineNotes to read your handwriting`,
+    text: `Set ${set} of ${PRACTICE_SETS.length} · teaches FolioWorks to read your handwriting`,
     size: 24,
     color: PROMPT_COLOR,
   });

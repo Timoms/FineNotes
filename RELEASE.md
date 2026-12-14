@@ -1,11 +1,11 @@
-# Releasing FineNotes
+# Releasing FolioWorks
 
 CI (`ci.yml`) gates every push: lint → lint:review → typecheck → test → build.
 Releases are automated. A few steps are manual by nature. There is no website
 (see below).
 
-Releases go to **`Joost-8/FineNotes`**. Pass `-R Joost-8/FineNotes` to `gh`
-release commands, or run `gh repo set-default Joost-8/FineNotes` once per
+Releases go to **`Timoms/FineNotes`**. Pass `-R Timoms/FineNotes` to `gh`
+release commands, or run `gh repo set-default Timoms/FineNotes` once per
 clone: when a clone has a remote named `upstream`, a bare `gh` command talks to
 that repository instead.
 
@@ -15,7 +15,7 @@ that repository instead.
 2. Check for pending dependency advisories. Merge them, or consciously defer
    them, _before_ tagging, so a release never goes out with a known-open alert:
    ```bash
-   gh pr list -R Joost-8/FineNotes   # open Dependabot PRs
+   gh pr list -R Timoms/FineNotes   # open Dependabot PRs
    npm audit                         # catches advisories Dependabot hasn't filed yet
    ```
 3. Add a `## [x.y.z] - YYYY-MM-DD` section to `CHANGELOG.md`. `release.yml`
@@ -59,8 +59,8 @@ touches `main`.
    the `[Unreleased]` section of `CHANGELOG.md` as its notes.
 3. `git push origin beta && git push origin 1.0.2-beta.1`: the branch and
    that one tag, never `main`.
-4. On the iPad: BRAT → Add beta plugin → `Joost-8/FineNotes` → pick the beta
-   version. It replaces the installed FineNotes; notes and settings stay.
+4. On the iPad: BRAT → Add beta plugin → `Timoms/FineNotes` → pick the beta
+   version. It replaces the installed FolioWorks; notes and settings stay.
 5. When it is good: merge `beta` into `main` and cut the real release above
    (`npm version 1.0.2` overwrites the beta's version; its line in
    `versions.json` is harmless). BRAT and the directory both move to it.
@@ -70,7 +70,7 @@ touches `main`.
 ## Grape bundle: the bridge, then the switch
 
 Grape (models/grape-1.0.bin, 3.5 MB) is downloaded on first use, but
-people who already have FineNotes must not have to download it. So it
+people who already have the plugin must not have to download it. So it
 leaves `main.js` in two releases, from the same code:
 
 1. **The bridge release** (the next one after 2.3.0): `BUNDLE_GRAPE` in
@@ -119,6 +119,7 @@ FineNotes 1.0.0 (2026-09-26) is the root commit of this repository.
 **Do not change** these old names. They are compatibility facts, not branding,
 and changing them would break existing notes, workspaces or keys:
 
+- the Obsidian plugin ID `finenotes-x`;
 - the CSS classes `goodobsidian-*`;
 - the note markers (`%%goodobsidian`, `<!--goodobsidian-text-->`, the
   frontmatter flag);
@@ -158,10 +159,10 @@ is wanted, write a new one.
 - **On-device QA.** Go through the on-device checklist on the iPad before a
   release that changes
   input, rendering, layout or gestures. Check the open issues too:
-  `gh issue list -R Joost-8/FineNotes`.
+  `gh issue list -R Timoms/FineNotes`.
 - **Screenshots and social preview.** The README and the directory listing
   show images from the repo; relative paths such as `./assets/notebook.png` are
   rewritten on the listing page. Take them on the iPad. The repo's social
   preview image is set by hand, in Settings → General.
-- **BRAT beta.** Testers add `Joost-8/FineNotes` in the BRAT plugin. Nothing
+- **BRAT beta.** Testers add `Timoms/FineNotes` in the BRAT plugin. Nothing
   more is needed than a GitHub release.

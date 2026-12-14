@@ -76,7 +76,7 @@ export async function startAppSmartClip(): Promise<void> {
     screenshot = await captureScreenshot(overlay);
   } catch {
     overlay.remove();
-    new Notice("FineNotes: Obsidian could not capture this window.");
+    new Notice("FolioWorks: Obsidian could not capture this window.");
     return;
   }
   if (cancelled) {
@@ -92,7 +92,7 @@ export async function startAppSmartClip(): Promise<void> {
   );
   overlay.removeAttribute("aria-busy");
   const selection = overlay.createDiv({ cls: "finenotes-x-app-clip-selection" });
-  new Notice("FineNotes: drag a rectangle anywhere in Obsidian to copy it.");
+  new Notice("FolioWorks: drag a rectangle anywhere in Obsidian to copy it.");
 
   let start: { x: number; y: number } | null = null;
   const point = (event: PointerEvent) => ({
@@ -128,7 +128,7 @@ export async function startAppSmartClip(): Promise<void> {
     if (!bounds) return;
     overlay.remove();
     void copyClip(screenshot, bounds)
-      .catch(() => new Notice("FineNotes: the clip could not be encoded."))
+      .catch(() => new Notice("FolioWorks: the clip could not be encoded."))
       .finally(() => screenshot.release());
   });
   overlay.addEventListener("keydown", (event) => {
@@ -227,5 +227,5 @@ async function copyClip(screenshot: Screenshot, bounds: ClipBounds): Promise<voi
     ),
   );
   storeSmartClip(png);
-  new Notice("Smart Clip ready. Use Paste in FineNotes to place it.");
+  new Notice("Smart Clip ready. Use Paste in FolioWorks to place it.");
 }

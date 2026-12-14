@@ -9,7 +9,7 @@
 
 import type { PluginDefinition } from "../../sdk";
 
-export const CHANGELOG_TITLE = "What's new in FineNotesX";
+export const CHANGELOG_TITLE = "What's new in FolioWorks";
 
 /** @param releaseNotes Every released section of the bundled changelog, as markdown. */
 export function changelogPlugin(releaseNotes: () => string): PluginDefinition {

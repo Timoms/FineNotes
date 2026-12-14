@@ -1,12 +1,12 @@
 # Local plugin template
 
-This template is for a developer building FineNotes from source. It is not
+This template is for a developer building FolioWorks from source. It is not
 loaded automatically and does not install or distribute code.
 
 1. Copy `index.ts` into a new `src/plugins/<id>/` directory. Change the
    manifest ID and the `example/hello` command namespace together. Change
    the import from `../../src/sdk` to `../../sdk` in its new location.
-2. Request only the SDK capabilities the feature needs. Import FineNotes
+2. Request only the SDK capabilities the feature needs. Import FolioWorks
    contracts from `src/sdk`, and use view-scoped resources for view work.
 3. Add the plugin explicitly to the bundled catalogue in `src/plugins/index.ts`
    in your local build. Run focused tests, `npm run typecheck` and the relevant
@@ -36,9 +36,9 @@ draft while the migration and compatibility review continue.
 
 ## Rehearse package consumption locally
 
-Run `npm run sdk:rehearse` to build a private `@finenotes-x/sdk` package in
+Run `npm run sdk:rehearse` to build a private `@folioworks/foliokit` package in
 a fresh temporary directory. It checks that the bundled runtime only uses
 SDK source, compiles a separate TypeScript consumer using bundler resolution,
 and runs the JavaScript entry in Node. The script prints the package path.
 The artifact contains SDK helpers and declarations. Plugin activation and
-services still run inside a FineNotes development build.
+services still run inside a FolioWorks development build.

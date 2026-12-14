@@ -248,7 +248,7 @@ export async function deleteLearnedModel(host: LearningHost): Promise<void> {
   delete host.settings[previousKey(host.baseId)];
   await host.saveSettings();
   host.reloadReader();
-  new Notice("FineNotes: deleted your learned handwriting model. Reading uses Grape alone.");
+  new Notice("FolioWorks: deleted your learned handwriting model. Reading uses Grape alone.");
 }
 
 /**
@@ -275,7 +275,7 @@ export async function swapWithPrevious(host: LearningHost): Promise<void> {
   host.settings.useLearnedHandwriting = true;
   await host.saveSettings();
   host.reloadReader();
-  new Notice("FineNotes: swapped your learned handwriting model for the one before it.");
+  new Notice("FolioWorks: swapped your learned handwriting model for the one before it.");
 }
 
 /** Save a tuned model: the old one becomes the previous one. */
@@ -358,7 +358,7 @@ export class HandwritingLearner {
       const lines = [...practice.lines, ...corrections];
       if (lines.length < MIN_PRACTICE_LINES) {
         new Notice(
-          `FineNotes: copy or correct at least ${MIN_PRACTICE_LINES} lines or words first; ${lines.length} so far.`,
+          `FolioWorks: copy or correct at least ${MIN_PRACTICE_LINES} lines or words first; ${lines.length} so far.`,
           8000,
         );
         return;
@@ -366,7 +366,7 @@ export class HandwritingLearner {
       const base = await host.baseModel();
       if (!live()) return;
       if (!base) {
-        new Notice("FineNotes: learning starts from Grape, which is not downloaded yet.", 8000);
+        new Notice("FolioWorks: learning starts from Grape, which is not downloaded yet.", 8000);
         return;
       }
       this.preparing = false;
@@ -391,7 +391,7 @@ export class HandwritingLearner {
         );
       } catch (error) {
         if (live() && !this.stopped)
-          new Notice(`FineNotes: learning stopped — ${errorMessage(error)}`, 10000);
+          new Notice(`FolioWorks: learning stopped — ${errorMessage(error)}`, 10000);
         if (live()) this.finish();
         return;
       }
@@ -416,7 +416,7 @@ export class HandwritingLearner {
     this.preparing = false;
     this.stopped = true;
     this.finish();
-    new Notice("FineNotes: stopped learning your handwriting. Nothing was changed.");
+    new Notice("FolioWorks: stopped learning your handwriting. Nothing was changed.");
   }
 
   private finish(): void {
@@ -434,14 +434,14 @@ export class HandwritingLearner {
     corrections: number,
   ): Promise<void> {
     if (!tuned) {
-      new Notice("FineNotes: there was nothing to learn from in the practice lines.", 10000);
+      new Notice("FolioWorks: there was nothing to learn from in the practice lines.", 10000);
       return;
     }
     const before = percent(tuned.before);
     const after = percent(tuned.after);
     if (!tuned.better) {
       new Notice(
-        `FineNotes: on ${tuned.heldOut} test lines the learned reader got ${after} % of characters wrong, against ${before} % with the built-in one, so FineNotes keeps the built-in one. Copy more practice lines (another set helps) and try again.`,
+        `FolioWorks: on ${tuned.heldOut} test lines the learned reader got ${after} % of characters wrong, against ${before} % with the built-in one, so FolioWorks keeps the built-in one. Copy more practice lines (another set helps) and try again.`,
         0,
       );
       return;
@@ -449,7 +449,7 @@ export class HandwritingLearner {
     try {
       await saveLearned(host, tuned);
     } catch (error) {
-      new Notice(`FineNotes: could not save the learned model — ${errorMessage(error)}`, 10000);
+      new Notice(`FolioWorks: could not save the learned model — ${errorMessage(error)}`, 10000);
       return;
     }
     // The replaced model's record goes with its file, to personal-prev.bin.
@@ -471,7 +471,7 @@ export class HandwritingLearner {
     host.reloadReader();
     this.emit();
     new Notice(
-      `FineNotes learned your handwriting: on ${tuned.heldOut} test lines it now gets ${after} % of characters wrong, against ${before} % before.`,
+      `FolioWorks learned your handwriting: on ${tuned.heldOut} test lines it now gets ${after} % of characters wrong, against ${before} % before.`,
       0,
     );
   }

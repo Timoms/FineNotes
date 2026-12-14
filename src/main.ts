@@ -294,7 +294,7 @@ export default class GoodObsidianPlugin extends Plugin {
   private settingsSave: Promise<void> = Promise.resolve();
   /** `![[Notebook#page=3]]` previews in notes; repainted when the page appearance changes. */
   private pageEmbeds: PageEmbeds | null = null;
-  /** Runs the bundled SDK plugins of `src/plugins` while FineNotes is loaded. */
+  /** Runs the bundled SDK plugins of `src/plugins` while FolioWorks is loaded. */
   pluginHost: PluginHost | null = null;
   private bundledPluginChanges: Promise<void> = Promise.resolve();
   private notebookImport: {
@@ -410,7 +410,7 @@ export default class GoodObsidianPlugin extends Plugin {
 
   /** Grape, downloaded on first use, or written from the bundle (grape-files.ts). */
   readonly grape = new GrapeFiles(this.models);
-  /** Whether a newer FineNotes is out: the dot on the gear (update-notice.ts). */
+  /** Whether a newer FolioWorks is out: the dot on the gear (update-notice.ts). */
   readonly updates = new UpdateNotice({
     current: this.manifest.version,
     enabled: () => this.settings.checkForUpdates,
@@ -524,7 +524,7 @@ export default class GoodObsidianPlugin extends Plugin {
 
     this.setUpReadingGuard();
     this.registerView(VIEW_TYPE_INK, (leaf) => new InkView(leaf, this));
-    // FineNotes' own icons, before any button that uses them is made.
+    // FolioWorks' own icons, before any button that uses them is made.
     addIcon(ICON_IMPORT_NOTEBOOK, ICON_IMPORT_NOTEBOOK_SVG);
     // "Scan document": straight into the camera from the tap that chose it
     // (the scan sheet opens the picker synchronously).
@@ -601,7 +601,7 @@ export default class GoodObsidianPlugin extends Plugin {
             .catch(
               (error: unknown) =>
                 new Notice(
-                  `FineNotes: could not move plugin settings — ${errorMessage(error)}`,
+                  `FolioWorks: could not move plugin settings — ${errorMessage(error)}`,
                   8000,
                 ),
             );
@@ -679,7 +679,7 @@ export default class GoodObsidianPlugin extends Plugin {
 
   /**
    * Start the bundled SDK plugins. The catalogue is an explicit list compiled
-   * into FineNotes; nothing is discovered in or loaded from the vault.
+   * into FolioWorks; nothing is discovered in or loaded from the vault.
    */
   private async startPlugins(): Promise<void> {
     const requireView = (id: ViewHandle): InkView => {
@@ -1159,11 +1159,11 @@ export default class GoodObsidianPlugin extends Plugin {
   }
 
   private reportPluginProblem(problem: PluginProblem): void {
-    console.error(`FineNotes: plugin "${problem.pluginId}" (${problem.phase})`, problem.error);
+    console.error(`FolioWorks: plugin "${problem.pluginId}" (${problem.phase})`, problem.error);
     // Cleanup errors are diagnostics; the plugin is stopping anyway.
     if (problem.phase === "cleanup") return;
     const outcome = problem.phase === "catalogue" ? "can't start" : "stopped after an error";
-    new Notice(`FineNotes: the "${problem.pluginId}" feature ${outcome}.`, 8000);
+    new Notice(`FolioWorks: the "${problem.pluginId}" feature ${outcome}.`, 8000);
   }
 
   /**
@@ -1447,7 +1447,7 @@ export default class GoodObsidianPlugin extends Plugin {
     if (!crash) return;
     const name = crash.path.split("/").pop() ?? crash.path;
     new Notice(
-      `FineNotes: Obsidian closed while page ${crash.page} of "${name}" was being read on this ` +
+      `FolioWorks: Obsidian closed while page ${crash.page} of "${name}" was being read on this ` +
         "device. That page is skipped until it changes, and reading on this device is paused " +
         'until Obsidian restarts. If this happens again, turn off "Read handwriting on this ' +
         'device" in the settings.',
@@ -1476,7 +1476,7 @@ export default class GoodObsidianPlugin extends Plugin {
     await this.saveSettings();
     if (this.keys.secure) {
       new Notice(
-        `FineNotes moved your API ${moved === 1 ? "key" : "keys"} out of this vault's ` +
+        `FolioWorks moved your API ${moved === 1 ? "key" : "keys"} out of this vault's ` +
           "plugin data into Obsidian's keychain (Settings → Keychain). If another device " +
           "asks for a key, enter it there once.",
         12000,
@@ -1506,7 +1506,7 @@ export default class GoodObsidianPlugin extends Plugin {
       this.settings.llmApiKey = "";
       void this.saveSettings();
     }
-    if (!ok) new Notice("FineNotes could not store the API key. Try again, or restart Obsidian.");
+    if (!ok) new Notice("FolioWorks could not store the API key. Try again, or restart Obsidian.");
     return ok;
   }
 
@@ -1517,7 +1517,7 @@ export default class GoodObsidianPlugin extends Plugin {
       void this.saveSettings();
     }
     if (!this.keys.remove(slot)) {
-      new Notice("FineNotes could not remove the key here — remove it under Settings → Keychain.");
+      new Notice("FolioWorks could not remove the key here — remove it under Settings → Keychain.");
     }
   }
 
@@ -1586,7 +1586,7 @@ export default class GoodObsidianPlugin extends Plugin {
           ? ". It leaves this app for that request only — where it goes is up to whoever " +
             "operates that server. "
           : " using your API key. It leaves your device for that request only. ") +
-        "FineNotes asks once per vault: after this, the AI features you start send what " +
+        "FolioWorks asks once per vault: after this, the AI features you start send what " +
         "they need without asking again. Nothing is sent unless you start it, and manual " +
         "transcription never uses the network.",
       cta: "Send",
@@ -1643,7 +1643,7 @@ export default class GoodObsidianPlugin extends Plugin {
       setting.openTabById(this.manifest.id);
       return;
     }
-    new Notice("Open Settings → FineNotes to set up AI.");
+    new Notice("Open Settings → FolioWorks to set up AI.");
   }
 
   /**
@@ -1880,7 +1880,7 @@ export default class GoodObsidianPlugin extends Plugin {
     this.settings.scribbleNoticeShown = true;
     await this.saveSettings();
     new Notice(
-      "FineNotes: if strokes go missing while you write, switch off Scribble in the " +
+      "FolioWorks: if strokes go missing while you write, switch off Scribble in the " +
         "iPad's Settings → Apple Pencil. iPadOS reads fast Pencil strokes as its own " +
         "handwriting input and can keep them from the page.",
       0,
@@ -1912,7 +1912,7 @@ export default class GoodObsidianPlugin extends Plugin {
   // --- OpenRouter's one-click connect -------------------------------------------
 
   /**
-   * Send the user to OpenRouter to approve a key for FineNotes (OAuth
+   * Send the user to OpenRouter to approve a key for FolioWorks (OAuth
    * with PKCE). Pressing Connect again before coming back reuses the same
    * secret, so whichever browser tab the user approves in still matches.
    */
@@ -1942,7 +1942,7 @@ export default class GoodObsidianPlugin extends Plugin {
     // The key is OpenRouter's, whatever vendor was picked while the browser was open.
     this.settings.llmVendor = "openrouter";
     await this.saveSettings();
-    new Notice("FineNotes is now connected to OpenRouter.");
+    new Notice("FolioWorks is now connected to OpenRouter.");
     // The settings may be open behind the notice: show them the new key.
     const tab = this.settingTab;
     if (tab && tab.containerEl.isConnected) tab.refresh();
@@ -1958,7 +1958,7 @@ export default class GoodObsidianPlugin extends Plugin {
     if (verifier === null) {
       return {
         problem:
-          "FineNotes was not waiting for an OpenRouter sign-in. Start again with " +
+          "FolioWorks was not waiting for an OpenRouter sign-in. Start again with " +
           "Connect in the settings.",
       };
     }
@@ -2048,7 +2048,7 @@ export default class GoodObsidianPlugin extends Plugin {
     this.settings.debugHud = enabled;
     await this.saveSettings();
     for (const view of this.openNotebooks()) view.setDebug(enabled);
-    if (announce) new Notice(`FineNotes: input debug overlay ${enabled ? "shown" : "hidden"}.`);
+    if (announce) new Notice(`FolioWorks: input debug overlay ${enabled ? "shown" : "hidden"}.`);
   }
 
   /** Pressure-sensitive pens, on or off, in every open notebook (the setting). */
@@ -2116,7 +2116,7 @@ export default class GoodObsidianPlugin extends Plugin {
       // Vault.create checks existence before writing. An unpredictable name avoids predictable races with other writers.
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      const path = `FineNotes shape diagnostics ${suffix}.md`;
+      const path = `FolioWorks shape diagnostics ${suffix}.md`;
       if (this.pendingShapeDiagnostics.has(path) || vault.getAbstractFileByPath(path)) continue;
       this.pendingShapeDiagnostics.add(path);
       try {
@@ -2228,7 +2228,7 @@ export default class GoodObsidianPlugin extends Plugin {
   openImportNotebook(folder = "", preset?: readonly PickedFile[]): void {
     const binding = this.notebookImport;
     if (!binding?.current()) {
-      new Notice("FineNotes: notebook import is unavailable.");
+      new Notice("FolioWorks: notebook import is unavailable.");
       return;
     }
     let dialog: { close(): void } | null = null;
@@ -2252,17 +2252,17 @@ export default class GoodObsidianPlugin extends Plugin {
   }
 
   /**
-   * The template gallery: FineNotes' own (`DEFAULT_GALLERY_URL`), or the one
+   * The template gallery: FolioWorks' own (`DEFAULT_GALLERY_URL`), or the one
    * whose index the settings name. Fetched only now, when it is opened, and
    * listed; a chosen paper goes into My templates, a notebook template opens
    * as a new notebook.
    */
   async openTemplateGallery(): Promise<boolean> {
-    // Empty means FineNotes' own gallery; another address is another gallery.
+    // Empty means FolioWorks' own gallery; another address is another gallery.
     const url = this.settings.templateGalleryUrl.trim() || DEFAULT_GALLERY_URL;
     if (!/^https:\/\//i.test(url)) {
       new Notice(
-        "FineNotes: a template gallery's address must start with https:// (Settings → Pages and notebooks).",
+        "FolioWorks: a template gallery's address must start with https:// (Settings → Pages and notebooks).",
         8000,
       );
       return false;
@@ -2271,7 +2271,7 @@ export default class GoodObsidianPlugin extends Plugin {
     try {
       entries = readGalleryIndex((await requestUrl({ url })).json);
     } catch (error) {
-      new Notice(`FineNotes: couldn't read the template gallery — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: couldn't read the template gallery — ${errorMessage(error)}`, 8000);
       return false;
     }
     // Settles once the gallery is closed: true when a paper went into My templates.
@@ -2298,7 +2298,7 @@ export default class GoodObsidianPlugin extends Plugin {
 
   /** Add a gallery template: a paper to My templates, a notebook as a new notebook. True for a paper added. */
   private async installTemplate(entry: GalleryEntry): Promise<boolean> {
-    const progress = new Notice(`FineNotes: downloading “${entry.name}”…`, 0);
+    const progress = new Notice(`FolioWorks: downloading “${entry.name}”…`, 0);
     try {
       const bytes = (await requestUrl({ url: entry.download })).arrayBuffer;
       // A paper goes into My templates, checked by its bytes there (PDF,
@@ -2322,7 +2322,7 @@ export default class GoodObsidianPlugin extends Plugin {
       this.openImportNotebook("", [{ name, read: () => Promise.resolve(bytes) }]);
       return false;
     } catch (error) {
-      new Notice(`FineNotes: couldn't download that template — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: couldn't download that template — ${errorMessage(error)}`, 8000);
       return false;
     } finally {
       progress.hide();
@@ -2346,7 +2346,10 @@ export default class GoodObsidianPlugin extends Plugin {
   /** The welcome notebook: the one already in the vault, or a new one in the default folder. */
   async openWelcomeTour(): Promise<void> {
     const name = `${WELCOME_TITLE}${NOTEBOOK_FILE_SUFFIX}`;
-    const existing = this.app.vault.getMarkdownFiles().find((file) => file.name === name);
+    const files = this.app.vault.getMarkdownFiles();
+    const existing =
+      files.find((file) => file.name === name) ??
+      files.find((file) => file.name === `Welcome to FineNotesX${NOTEBOOK_FILE_SUFFIX}`);
     if (existing) {
       const tab = this.app.workspace.getLeaf(false);
       await tab.setViewState({ type: VIEW_TYPE_INK, active: true, state: { file: existing.path } });
@@ -2380,7 +2383,7 @@ export default class GoodObsidianPlugin extends Plugin {
         const prepared = { bytes, mime: "image/svg+xml", ext: "svg", width: 0, height: 0 };
         paths[key] = (await saveImageAttachment(this.app, prepared, name, notePath)).path;
       } catch (error) {
-        console.warn(`FineNotes: could not save the welcome sticker ${name}`, error);
+        console.warn(`FolioWorks: could not save the welcome sticker ${name}`, error);
       }
     }
     return paths;
@@ -2459,7 +2462,7 @@ export default class GoodObsidianPlugin extends Plugin {
         this.app.saveLocalStorage(SHARE_AUTHOR_KEY, author);
         window.open(url);
         new Notice(
-          `FineNotes: in the form on GitHub, attach “${template.path}” under Files, then submit. ` +
+          `FolioWorks: in the form on GitHub, attach “${template.path}” under Files, then submit. ` +
             "A bot replies there in a minute or two. If GitHub's app shows a plain issue " +
             "instead of the form, open the link in Safari.",
           20000,
@@ -2504,7 +2507,7 @@ export default class GoodObsidianPlugin extends Plugin {
     }
     const source = this.app.vault.getFileByPath(template.path);
     if (!source) {
-      new Notice("FineNotes: that template's file is gone from the vault.");
+      new Notice("FolioWorks: that template's file is gone from the vault.");
       return;
     }
     const sizes = (await library.list())
@@ -2546,7 +2549,7 @@ export default class GoodObsidianPlugin extends Plugin {
       const from = this.app.vault.getAbstractFileByPath(pair.from);
       if (!from || this.app.vault.getAbstractFileByPath(pair.to)) return;
       this.app.fileManager.renameFile(from, pair.to).catch((error: unknown) => {
-        new Notice(`FineNotes: could not rename ${pair.from} — ${errorMessage(error)}`, 8000);
+        new Notice(`FolioWorks: could not rename ${pair.from} — ${errorMessage(error)}`, 8000);
       });
     }, 0);
   }
@@ -2606,7 +2609,7 @@ export default class GoodObsidianPlugin extends Plugin {
       await this.app.workspace.revealLeaf(tab);
       return file;
     } catch (error) {
-      new Notice(`FineNotes: could not create the notebook — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: could not create the notebook — ${errorMessage(error)}`, 8000);
       return null;
     }
   }
@@ -2755,7 +2758,7 @@ export default class GoodObsidianPlugin extends Plugin {
       await this.app.workspace.revealLeaf(tab);
       return file;
     } catch (error) {
-      new Notice(`FineNotes: could not create the practice file — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: could not create the practice file — ${errorMessage(error)}`, 8000);
       return null;
     }
   }
@@ -2766,18 +2769,18 @@ export default class GoodObsidianPlugin extends Plugin {
    * read: it stays where it is, and the notebook follows it if it moves.
    */
   async createNotebookFromPdf(pdf: TFile): Promise<void> {
-    const progress = new Notice("FineNotes: reading PDF pages…", 0);
+    const progress = new Notice("FolioWorks: reading PDF pages…", 0);
     let sizes: Array<{ width: number; height: number }>;
     try {
       sizes = await measurePdfPages(await this.app.vault.readBinary(pdf));
     } catch (error) {
-      new Notice(`FineNotes: couldn't read the PDF — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: couldn't read the PDF — ${errorMessage(error)}`, 8000);
       return;
     } finally {
       progress.hide();
     }
     if (sizes.length === 0) {
-      new Notice("FineNotes: that PDF has no pages.");
+      new Notice("FolioWorks: that PDF has no pages.");
       return;
     }
     const choices: NotebookChoices = {

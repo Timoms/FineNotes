@@ -296,7 +296,7 @@ describe("stickers plugin", () => {
       .find("finenotes-x-sticker-cell")!
       .dispatch("click");
     await vi.waitFor(() => expect(s.notice).toHaveBeenCalledWith("Couldn't insert that sticker."));
-    expect(error).toHaveBeenCalledWith("FineNotes: sticker insertion failed", expect.any(Error));
+    expect(error).toHaveBeenCalledWith("FolioWorks: sticker insertion failed", expect.any(Error));
     expect(s.report).not.toHaveBeenCalled();
     error.mockRestore();
     await s.host.dispose();

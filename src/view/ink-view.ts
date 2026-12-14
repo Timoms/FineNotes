@@ -456,14 +456,14 @@ function unionStrokeBounds(
 const LAST_PAGE_DEBOUNCE_MS = 500;
 
 /** Shown when an edit is refused because the note's load was held. */
-const READ_ONLY_NOTICE = "FineNotes: this notebook is read-only until its ink loads cleanly.";
+const READ_ONLY_NOTICE = "FolioWorks: this notebook is read-only until its ink loads cleanly.";
 const CLOSE_SAVE_ATTEMPTS = 3;
 /** How long the page in view must stay before it is checked for misread words, ms. */
 /** Pause after the last stroke before Calculation Notes reads its line. */
 const CALCULATION_NOTE_WAIT_MS = 700;
 /** Edit graph and a graph window line open the calculator, which the Calculator plugin provides. */
 const CALCULATOR_OFF =
-  "FineNotes: the Calculator plugin is not running, so the calculator cannot open.";
+  "FolioWorks: the Calculator plugin is not running, so the calculator cannot open.";
 /** How long after one "this notebook is read-only" notice the next may show, ms. */
 const READ_ONLY_NOTICE_MS = 4000;
 /** How long after a notebook opens "Update available" appears, ms: once the bar is laid out. */
@@ -471,7 +471,7 @@ const UPDATE_TIP_DELAY_MS = 1500;
 
 /** Shown once when a load is held (see load-guard.ts). */
 const HELD_LOAD_NOTICE =
-  "FineNotes: this notebook's ink did not load, perhaps because the file has not " +
+  "FolioWorks: this notebook's ink did not load, perhaps because the file has not " +
   "finished syncing. Nothing on disk has changed. The notebook stays read-only until it " +
   "loads cleanly: reopen it once the sync is done.";
 
@@ -811,7 +811,7 @@ export class InkView extends TextFileView {
     const text = this.guard.contents(() => buildInkFile(body, this.doc, this.encoder));
     if (this.encoder.missed > missed && !this.missedReported) {
       this.missedReported = true;
-      console.warn("FineNotes: a page changed without telling the save cache; saved in full.");
+      console.warn("FolioWorks: a page changed without telling the save cache; saved in full.");
     }
     return text;
   }
@@ -867,7 +867,7 @@ export class InkView extends TextFileView {
     revision.conflict = true;
     this.surface?.discardStalePen();
     new Notice(
-      "FineNotes: the notebook changed on disk. Local edits are kept in this view.",
+      "FolioWorks: the notebook changed on disk. Local edits are kept in this view.",
       10000,
     );
   }
@@ -910,7 +910,7 @@ export class InkView extends TextFileView {
         });
       } catch (error) {
         if (error !== cancelled) {
-          new Notice(`FineNotes: could not save the notebook (${errorMessage(error)}).`, 10000);
+          new Notice(`FolioWorks: could not save the notebook (${errorMessage(error)}).`, 10000);
           return "failed";
         }
         if (!current() || revision.conflict) return "failed";
@@ -1854,7 +1854,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document)) {
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     }
     if ((page.bookmarked === true) === bookmarked) return null;
@@ -1887,7 +1888,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document))
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     if (surface.document.single === true || this.isPractice)
       return { code: "Unsupported", message: "This page cannot have a tab." };
@@ -1914,7 +1916,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document))
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     if (page.strokes.length === 0) return null;
     surface.applyCommand(new ClearPage(page));
@@ -1936,7 +1939,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document))
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     const to = index + (direction === "up" ? -1 : 1);
     if (
@@ -1965,7 +1969,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document))
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     if (surface.document.single === true || this.isPractice)
       return { code: "Unsupported", message: "This page cannot be duplicated." };
@@ -1990,7 +1995,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document))
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     if (surface.document.pages.length <= 1 || this.isPractice)
       return { code: "Unsupported", message: "This page cannot be deleted." };
@@ -2013,7 +2019,8 @@ export class InkView extends TextFileView {
     if (isReadOnly(surface.document))
       return {
         code: "ReadOnly",
-        message: "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        message:
+          "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       };
     return null;
   }
@@ -2243,7 +2250,7 @@ export class InkView extends TextFileView {
         }
       }
       new Notice(
-        "FineNotes: the notebook kept changing during the final save. The latest edits are still unsaved.",
+        "FolioWorks: the notebook kept changing during the final save. The latest edits are still unsaved.",
         10000,
       );
       return;
@@ -2292,7 +2299,7 @@ export class InkView extends TextFileView {
         await this.onUnloadFile(file);
       } catch (error) {
         new Notice(
-          `FineNotes: could not finish saving the notebook (${errorMessage(error)}).`,
+          `FolioWorks: could not finish saving the notebook (${errorMessage(error)}).`,
           10000,
         );
       }
@@ -2550,13 +2557,13 @@ export class InkView extends TextFileView {
       return null;
     }
     if (this.transcription) {
-      if (!auto) new Notice("FineNotes: a transcription is already running.");
+      if (!auto) new Notice("FolioWorks: a transcription is already running.");
       return null;
     }
     if (provider.id === MANUAL_PROVIDER_ID) {
       if (!auto) {
         if (!this.textPanelOpen) this.toggleTextPanel();
-        new Notice("FineNotes: manual transcription — type it in the text-layer panel.");
+        new Notice("FolioWorks: manual transcription — type it in the text-layer panel.");
       }
       return null;
     }
@@ -2592,20 +2599,20 @@ export class InkView extends TextFileView {
         if (!auto && current())
           new Notice(
             cleared > 0
-              ? `FineNotes: cleared the transcription of ${cleared === 1 ? "a page that no longer has any writing" : `${cleared} pages that no longer have any writing`}.`
+              ? `FolioWorks: cleared the transcription of ${cleared === 1 ? "a page that no longer has any writing" : `${cleared} pages that no longer have any writing`}.`
               : unchanged > 0
-                ? "FineNotes: the transcription is already up to date."
-                : "FineNotes: nothing to transcribe yet.",
+                ? "FolioWorks: the transcription is already up to date."
+                : "FolioWorks: nothing to transcribe yet.",
           );
       },
       begin: () => {
         if (!current()) return false;
         if (this.transcription) {
-          if (!auto) new Notice("FineNotes: a transcription is already running.");
+          if (!auto) new Notice("FolioWorks: a transcription is already running.");
           return false;
         }
         this.transcription = run;
-        progress = auto ? null : new Notice("FineNotes: transcribing…", 0);
+        progress = auto ? null : new Notice("FolioWorks: transcribing…", 0);
         progress?.messageEl.addEventListener("click", () => {
           run.cancelled = true;
         });
@@ -2617,7 +2624,7 @@ export class InkView extends TextFileView {
       },
       progress: (page, done, total) => {
         const count = total > 1 ? ` (${done + 1} of ${total})` : "";
-        progress?.setMessage(`FineNotes: transcribing page ${page}${count}… Tap to stop.`);
+        progress?.setMessage(`FolioWorks: transcribing page ${page}${count}… Tap to stop.`);
       },
       read: async (index) => {
         const page = pages[index];
@@ -2628,7 +2635,7 @@ export class InkView extends TextFileView {
         const result = await provider.recognize({
           strokes: page.strokes,
           pageImage: image ?? undefined,
-          onProgress: (message) => progress?.setMessage(`FineNotes: ${message}`),
+          onProgress: (message) => progress?.setMessage(`FolioWorks: ${message}`),
         });
         if (!this.mounted || !current()) return false;
         this.writeTranscripts([{ page, text: result.text, hash }]);
@@ -2641,7 +2648,7 @@ export class InkView extends TextFileView {
       failure: (page, error, done) => {
         if (current())
           new Notice(
-            `FineNotes: transcription failed on page ${page}: ${errorMessage(error)}` +
+            `FolioWorks: transcription failed on page ${page}: ${errorMessage(error)}` +
               (done > 0 ? ` (the ${done} page${done === 1 ? "" : "s"} before it were saved)` : ""),
             10000,
           );
@@ -2653,8 +2660,8 @@ export class InkView extends TextFileView {
           unchanged > 0 ? ` ${unchanged} unchanged page${unchanged === 1 ? "" : "s"} skipped.` : "";
         new Notice(
           run.cancelled && done < total
-            ? `FineNotes: stopped — transcribed ${done} of ${total} pages.${skipped}`
-            : `FineNotes: transcribed ${done === 1 ? "the page" : `${done} pages`} into the text layer — review and edit it.${skipped}`,
+            ? `FolioWorks: stopped — transcribed ${done} of ${total} pages.${skipped}`
+            : `FolioWorks: transcribed ${done === 1 ? "the page" : `${done} pages`} into the text layer — review and edit it.${skipped}`,
         );
       },
     };
@@ -3205,7 +3212,7 @@ export class InkView extends TextFileView {
         const saved = await readChat(this.app, path);
         if (!current()) return;
         if (!saved) {
-          new Notice("FineNotes: that chat could not be read.");
+          new Notice("FolioWorks: that chat could not be read.");
           return;
         }
         const { chat, revision } = saved;
@@ -3287,7 +3294,7 @@ export class InkView extends TextFileView {
               this.askChats.set(revision.path, revision);
               if (conflicted)
                 new Notice(
-                  `FineNotes: the saved chat changed. Your conversation was saved to ${revision.path}.`,
+                  `FolioWorks: the saved chat changed. Your conversation was saved to ${revision.path}.`,
                 );
             }
             return revision.path;
@@ -3809,7 +3816,7 @@ export class InkView extends TextFileView {
     if (this.isProtected()) return null;
     const config = this.plugin.imageAiConfig();
     if (!config) {
-      new Notice("FineNotes: choose an image service in settings first.");
+      new Notice("FolioWorks: choose an image service in settings first.");
       return null;
     }
     const target = { vendor: config.vendor, baseUrl: "" };
@@ -3888,7 +3895,7 @@ export class InkView extends TextFileView {
       {},
       current,
     );
-    if (placed) new Notice(`FineNotes: picture saved to ${placed.path}.`);
+    if (placed) new Notice(`FolioWorks: picture saved to ${placed.path}.`);
   }
 
   /**
@@ -4987,7 +4994,7 @@ export class InkView extends TextFileView {
   private async writeTemplate(details: TemplateDetails): Promise<void> {
     const doc = this.surface?.document;
     if (!doc) return;
-    const progress = new Notice("FineNotes: saving the template…", 0);
+    const progress = new Notice("FolioWorks: saving the template…", 0);
     try {
       const paths = new Set<string>();
       for (const page of doc.pages) {
@@ -5017,9 +5024,9 @@ export class InkView extends TextFileView {
       const buffer = new Uint8Array(bytes).buffer;
       const file = await this.app.vault.createBinary(normalizePath(`${folder}/${name}`), buffer);
       const left = missing.length ? ` ${missing.length} missing picture(s) were left out.` : "";
-      new Notice(`FineNotes: saved the template as ${file.path}.${left}`, 8000);
+      new Notice(`FolioWorks: saved the template as ${file.path}.${left}`, 8000);
     } catch (error) {
-      new Notice(`FineNotes: couldn't save the template — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: couldn't save the template — ${errorMessage(error)}`, 8000);
     } finally {
       progress.hide();
     }
@@ -5123,13 +5130,13 @@ export class InkView extends TextFileView {
     const from = vault.getAbstractFileByPath(plan.from);
     if (!from) return;
     if (vault.getAbstractFileByPath(plan.to)) {
-      new Notice(`FineNotes: "${plan.to}" already exists. Choose another name.`);
+      new Notice(`FolioWorks: "${plan.to}" already exists. Choose another name.`);
       return;
     }
     try {
       await fileManager.renameFile(from, plan.to);
     } catch (error) {
-      new Notice(`FineNotes: could not rename the notebook — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: could not rename the notebook — ${errorMessage(error)}`, 8000);
     }
   }
 
@@ -5193,7 +5200,7 @@ export class InkView extends TextFileView {
     }
     const file = this.app.vault.getFileByPath(row.path);
     if (!file) {
-      new Notice(`FineNotes: ${row.path} is not in the vault any more.`);
+      new Notice(`FolioWorks: ${row.path} is not in the vault any more.`);
       return;
     }
     void this.app.workspace.getLeaf("tab").openFile(file);
@@ -5893,12 +5900,12 @@ export class InkView extends TextFileView {
     if (!page) return;
     const read = await this.readSelection(page, strokeIds);
     if (!read.text.trim()) {
-      new Notice("FineNotes: that handwriting could not be read.");
+      new Notice("FolioWorks: that handwriting could not be read.");
       return;
     }
     void writeSystemText(read.text.trim()).then(
-      () => new Notice("FineNotes: handwriting copied as text."),
-      () => new Notice("FineNotes: the clipboard is not available here."),
+      () => new Notice("FolioWorks: handwriting copied as text."),
+      () => new Notice("FolioWorks: the clipboard is not available here."),
     );
   }
 
@@ -5960,17 +5967,17 @@ export class InkView extends TextFileView {
     read: SelectionText,
   ): boolean {
     if (!expression) {
-      new Notice("FineNotes: the selected equation could not be read.");
+      new Notice("FolioWorks: the selected equation could not be read.");
       return false;
     }
     const result = evaluate(expression);
     if (!result.ok) {
-      new Notice(`FineNotes: ${result.error}.`);
+      new Notice(`FolioWorks: ${result.error}.`);
       return false;
     }
     const answer = formatValue(result.value, { fractions: true });
     if (!answer) {
-      new Notice("FineNotes: that result cannot be written.");
+      new Notice("FolioWorks: that result cannot be written.");
       return false;
     }
     return this.writeCalculationAnswer(surface, page, bounds, expression, answer, read);
@@ -6313,7 +6320,7 @@ export class InkView extends TextFileView {
           this.pluginDocumentEpoch !== epoch ||
           this.pluginRevision !== revision
         ) {
-          new Notice("FineNotes: the selected pages changed. Choose them again.");
+          new Notice("FolioWorks: the selected pages changed. Choose them again.");
           return;
         }
         void this.sendPages(surface, pages, choice);
@@ -6344,7 +6351,7 @@ export class InkView extends TextFileView {
         ? await this.plugin.sendPagesToNewNotebook(destination.title, here)
         : await this.plugin.sendPages(destination.target.path, here);
     if (typeof receipt === "string") {
-      new Notice(`FineNotes: ${receipt}`, 8000);
+      new Notice(`FolioWorks: ${receipt}`, 8000);
       return;
     }
     if (
@@ -6356,11 +6363,11 @@ export class InkView extends TextFileView {
         await receipt.undo();
       } catch (error) {
         new Notice(
-          `FineNotes: the source changed; the destination copy could not be rolled back — ${errorMessage(error)}`,
+          `FolioWorks: the source changed; the destination copy could not be rolled back — ${errorMessage(error)}`,
           8000,
         );
       }
-      new Notice("FineNotes: the source changed during transfer. Choose the pages again.");
+      new Notice("FolioWorks: the source changed during transfer. Choose the pages again.");
       return;
     }
     this.plugin.rememberTransferTarget(receipt.path);
@@ -6404,7 +6411,7 @@ export class InkView extends TextFileView {
       // Here first: the copy over there is the only other copy of these pages.
       if (this.surface !== surface || !surface.isLatest(removal)) {
         new Notice(
-          `FineNotes: this notebook changed since, so the pages stay in ${receipt.title} as well. Delete them there if you do not want them.`,
+          `FolioWorks: this notebook changed since, so the pages stay in ${receipt.title} as well. Delete them there if you do not want them.`,
           10000,
         );
         return;
@@ -6417,7 +6424,7 @@ export class InkView extends TextFileView {
       await receipt.undo();
     } catch (error) {
       new Notice(
-        `FineNotes: could not take the pages out of ${receipt.title} — ${errorMessage(error)}`,
+        `FolioWorks: could not take the pages out of ${receipt.title} — ${errorMessage(error)}`,
         8000,
       );
     }
@@ -6548,7 +6555,7 @@ export class InkView extends TextFileView {
     );
     void writeSystemText(link).then(
       () => new Notice(`Link to page ${page} copied.`),
-      () => new Notice("FineNotes could not use the clipboard here."),
+      () => new Notice("FolioWorks could not use the clipboard here."),
     );
   }
 
@@ -6642,7 +6649,7 @@ export class InkView extends TextFileView {
             "then add the shortcut to your Home Screen.",
           8000,
         ),
-      () => new Notice("FineNotes could not use the clipboard here."),
+      () => new Notice("FolioWorks could not use the clipboard here."),
     );
   }
 
@@ -6829,7 +6836,7 @@ export class InkView extends TextFileView {
       surface.document === document &&
       document.pages.includes(page);
     const name = page.title?.trim() || `${stripInkSuffix(note.basename)} page ${index + 1}`;
-    const progress = new Notice("FineNotes: saving the page as a template…", 0);
+    const progress = new Notice("FolioWorks: saving the page as a template…", 0);
     try {
       const bytes = await exportPagesToPdf([page], this.previewSources(), {
         title: name,
@@ -6839,7 +6846,7 @@ export class InkView extends TextFileView {
     } catch (error) {
       if (live())
         new Notice(
-          `FineNotes: couldn't save the page as a template — ${errorMessage(error)}`,
+          `FolioWorks: couldn't save the page as a template — ${errorMessage(error)}`,
           8000,
         );
     } finally {
@@ -6917,7 +6924,7 @@ export class InkView extends TextFileView {
     }
     const source = this.app.vault.getFileByPath(entry.path);
     if (!source) {
-      new Notice("FineNotes: that template's file is gone from the vault.");
+      new Notice("FolioWorks: that template's file is gone from the vault.");
       return;
     }
     let path: string;
@@ -6951,7 +6958,7 @@ export class InkView extends TextFileView {
           )
         ).path;
     } catch (error) {
-      new Notice(`FineNotes: couldn't use that template — ${errorMessage(error)}`, 8000);
+      new Notice(`FolioWorks: couldn't use that template — ${errorMessage(error)}`, 8000);
       return;
     }
     // The view may have changed while the copy saved.
@@ -7227,7 +7234,7 @@ export class InkView extends TextFileView {
     const note = this.file;
     const surface = this.surface;
     if (!note || !surface) return null;
-    const progress = new Notice("FineNotes: adding the picture…", 0);
+    const progress = new Notice("FolioWorks: adding the picture…", 0);
     try {
       const prepared = await prepareImageBytes(bytes, mime);
       if (!current() || this.isProtected()) return null;
@@ -7243,7 +7250,7 @@ export class InkView extends TextFileView {
       return this.placeImage(file.path, prepared.width, prepared.height, options);
     } catch (error) {
       const message = errorMessage(error);
-      new Notice(`FineNotes: couldn't add that picture — ${message}`, 8000);
+      new Notice(`FolioWorks: couldn't add that picture — ${message}`, 8000);
       return null;
     } finally {
       progress.hide();
@@ -7264,7 +7271,7 @@ export class InkView extends TextFileView {
       bytes = await file.arrayBuffer();
     } catch (error) {
       const message = errorMessage(error);
-      new Notice(`FineNotes: couldn't paste that picture — ${message}`, 8000);
+      new Notice(`FolioWorks: couldn't paste that picture — ${message}`, 8000);
       return;
     }
     const options = at ? { pageIndex: at.pageIndex, center: { x: at.x, y: at.y } } : {};
@@ -7294,7 +7301,7 @@ export class InkView extends TextFileView {
       return this.placeImage(file.path, size.width, size.height, options);
     } catch (error) {
       const message = errorMessage(error);
-      new Notice(`FineNotes: couldn't place ${file.name} — ${message}`, 8000);
+      new Notice(`FolioWorks: couldn't place ${file.name} — ${message}`, 8000);
       return null;
     }
   }
@@ -7365,7 +7372,7 @@ export class InkView extends TextFileView {
           folder,
           current,
         );
-        new Notice(`FineNotes: saved as a sticker in ${folder} (${file.basename}).`);
+        new Notice(`FolioWorks: saved as a sticker in ${folder} (${file.basename}).`);
       },
     };
   }
@@ -7476,7 +7483,7 @@ export class InkView extends TextFileView {
             return;
           await this.insertImageBytes(bytes, file.type, file.name);
         } catch (error) {
-          new Notice(`FineNotes: couldn't read ${file.name} — ${errorMessage(error)}`, 8000);
+          new Notice(`FolioWorks: couldn't read ${file.name} — ${errorMessage(error)}`, 8000);
         }
       }
     }
@@ -7507,7 +7514,7 @@ export class InkView extends TextFileView {
       this.surface === surface &&
       surface.document === document &&
       !this.isProtected();
-    const progress = new Notice("FineNotes: reading PDF pages…", 0);
+    const progress = new Notice("FolioWorks: reading PDF pages…", 0);
     let running = true;
     let finished = false;
     let phase: "ready" | "reading" | "read" | "measuring" | "measured" | "chosen" = "ready";
@@ -7563,7 +7570,8 @@ export class InkView extends TextFileView {
           modal.open();
         },
         failure: (error) => {
-          if (active()) new Notice(`FineNotes: couldn't import PDF — ${errorMessage(error)}`, 8000);
+          if (active())
+            new Notice(`FolioWorks: couldn't import PDF — ${errorMessage(error)}`, 8000);
         },
         finish,
       });
@@ -7716,7 +7724,7 @@ export class InkView extends TextFileView {
     if (now - this.readOnlyNoticeAt > READ_ONLY_NOTICE_MS) {
       this.readOnlyNoticeAt = now;
       new Notice(
-        "FineNotes: this notebook is read-only. Turn that off in its settings (the gear).",
+        "FolioWorks: this notebook is read-only. Turn that off in its settings (the gear).",
       );
     }
     return true;

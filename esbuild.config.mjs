@@ -6,15 +6,15 @@ import { builtinModules } from "node:module";
 import { copyArtifacts, resolveDeployDir } from "./scripts/deploy-target.mjs";
 
 const banner = `/*
-FineNotesX — bundled plugin output. Do not edit directly.
+FolioWorks — bundled plugin output. Do not edit directly.
 Source: https://github.com/Timoms/FineNotes
-FineNotesX is licensed under the GNU General Public License v3.0 or later.
+FolioWorks is licensed under the GNU General Public License v3.0 or later.
 
 ${readFileSync(new URL("./THIRD_PARTY_NOTICES.txt", import.meta.url), "utf8")}
 */`;
 
 const production = process.argv[2] === "production";
-const deployDir = resolveDeployDir();
+const deployDir = resolveDeployDir(process.argv.includes("--main-vault") ? "main" : "default");
 // A stamp for the deploy log below, so each copy into the vault can be told
 // apart. It is not bundled: a release rebuilt from its tag stays
 // byte-identical, which the community-directory review checks.
@@ -34,7 +34,7 @@ const deployPlugin = {
     build.onEnd((result) => {
       if (!deployDir || result.errors.length > 0) return;
       copyArtifacts(deployDir);
-      console.log(`[finenotes-x] deployed ${buildId} → ${deployDir}`);
+      console.log(`[FolioWorks] deployed ${buildId} → ${deployDir}`);
     });
   },
 };

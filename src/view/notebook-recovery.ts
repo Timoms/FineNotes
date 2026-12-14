@@ -55,10 +55,10 @@ async function saveRecovery(
     );
     await app.vault.create(path, draft.contents);
     if (drafts.get(key) === draft) drafts.delete(key);
-    new Notice(`FineNotes: unsaved edits were kept in "${path}".`, 0);
+    new Notice(`FolioWorks: unsaved edits were kept in "${path}".`, 0);
   } catch {
     new Notice(
-      `FineNotes: recovery for "${draft.source}" is only in memory. Keep Obsidian open and use “Save pending notebook recovery copies” to retry.`,
+      `FolioWorks: recovery for "${draft.source}" is only in memory. Keep Obsidian open and use “Save pending notebook recovery copies” to retry.`,
       0,
     );
   } finally {

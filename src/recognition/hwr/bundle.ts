@@ -201,7 +201,7 @@ export function parseBundle(bytes: ArrayBuffer | Uint8Array): HwrBundle {
   new Uint8Array(buffer).set(src);
   const view = new DataView(buffer);
   if (buffer.byteLength < 12 || view.getUint32(0, true) !== MAGIC) {
-    throw new HwrFormatError("not a FineNotes handwriting model (no FNHW header)");
+    throw new HwrFormatError("not a FolioWorks handwriting model (no FNHW header)");
   }
   const version = view.getUint32(4, true);
   if (version !== BUNDLE_FORMAT_POINTS && version !== BUNDLE_FORMAT_INPUT)

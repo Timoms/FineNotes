@@ -100,12 +100,12 @@ export class PageSelectionRegistry {
     if (!entry) return false;
     const context = entry.session.viewContext(view);
     if (!context || indexes.length === 0 || new Set(indexes).size !== indexes.length) {
-      this.notice("FineNotes: the selected pages are no longer available.");
+      this.notice("FolioWorks: the selected pages are no longer available.");
       return true;
     }
     const pages = indexes.map((index) => this.pageAt(context.id, context.documentEpoch, index));
     if (pages.some((page) => !page)) {
-      this.notice("FineNotes: the selected pages have changed.");
+      this.notice("FolioWorks: the selected pages have changed.");
       return true;
     }
     void entry.session.guard(() => entry.run(context, pages as PageSnapshot[], gap))();

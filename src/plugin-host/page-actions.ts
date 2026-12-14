@@ -198,18 +198,18 @@ export class PageActionRegistry {
           ...appearance,
           run: (anchor?: HTMLElement) => {
             if (this.entries.get(action.id) !== entry || !session.isCurrent(context)) {
-              this.notice("FineNotes: this page action is no longer available.");
+              this.notice("FolioWorks: this page action is no longer available.");
               return;
             }
             void session.guard(() => {
               const current = this.pageAt(view, context.documentEpoch, index);
               if (!current || current.id !== page.id) {
-                this.notice("FineNotes: the page has moved or is no longer available.");
+                this.notice("FolioWorks: the page has moved or is no longer available.");
                 return;
               }
               const availability = action.describe(context, { ...current });
               if (!availability || availability.disabled) {
-                this.notice("FineNotes: this page action is no longer available.");
+                this.notice("FolioWorks: this page action is no longer available.");
                 return;
               }
               if (!action.menu) return action.run?.(context, { ...current });
@@ -258,13 +258,13 @@ export class PageActionRegistry {
         icon: action.icon,
         run: () => {
           if (this.sectionEntries.get(action.id) !== entry || !session.isCurrent(context)) {
-            this.notice("FineNotes: this section action is no longer available.");
+            this.notice("FolioWorks: this section action is no longer available.");
             return;
           }
           const currentPage = this.pageAt(view, context.documentEpoch, index);
           const currentSection = this.sectionAt?.(view, context.documentEpoch, index, section);
           if (currentPage?.id !== page.id || currentSection?.id !== heading.id) {
-            this.notice("FineNotes: this section is no longer available.");
+            this.notice("FolioWorks: this section is no longer available.");
             return;
           }
           void session.guard(() =>

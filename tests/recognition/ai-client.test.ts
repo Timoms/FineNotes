@@ -430,7 +430,7 @@ describe("labels and configuration", () => {
 
   it("refuses a missing key or URL in the settings' words", () => {
     expect(() => assertConfigured({ ...openai, apiKey: " " })).toThrow(
-      "no API key set for OpenAI (GPT) — add one in FineNotes settings.",
+      "no API key set for OpenAI (GPT) — add one in FolioWorks settings.",
     );
     expect(() => assertConfigured({ ...custom, baseUrl: "" })).toThrow(/no endpoint URL set/);
     expect(() => assertConfigured(custom)).not.toThrow();

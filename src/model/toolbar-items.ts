@@ -70,7 +70,7 @@ export const TOOLBAR_ITEMS = [
   { id: "share", label: "Export as PDF", icon: "share" },
   { id: "more", label: "More", icon: "more-horizontal" },
   { id: "settings", label: "Notebook settings", icon: "settings" },
-  { id: "plugin-settings", label: "FineNotes settings", icon: "settings-2" },
+  { id: "plugin-settings", label: "FolioWorks settings", icon: "settings-2" },
   ...MORE_ACTIONS,
 ] as const;
 

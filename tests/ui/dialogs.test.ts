@@ -83,7 +83,7 @@ describe("WhatsNewModal", () => {
     const owner = { name: "plugin" };
     new WhatsNewModal({} as never, "## [1.0.0]\n- New", owner as never).open();
     const modal: FakeModal = Modal.made[Modal.made.length - 1];
-    expect(modal.titleEl.text).toBe("What's new in FineNotesX");
+    expect(modal.titleEl.text).toBe("What's new in FolioWorks");
     expect(modal.modalEl.hasClass("finenotes-x-whats-new")).toBe(true);
     expect(modal.modalEl.hasClass("finenotes-x-dialog")).toBe(true);
     expect(MarkdownRenderer.rendered).toHaveLength(1);

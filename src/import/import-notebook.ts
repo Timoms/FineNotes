@@ -89,7 +89,7 @@ function extensionOf(name: string): string | null {
   return IMPORT_EXTENSIONS.includes(ext) ? ext : null;
 }
 
-const NOT_A_NOTEBOOK = "It is not a notebook FineNotes can import.";
+const NOT_A_NOTEBOOK = "It is not a notebook FolioWorks can import.";
 
 /** A converter for a file read whole: whether it is one, and how to read it. */
 interface SingleFile {
@@ -185,7 +185,7 @@ export async function importNotebooks(
   if (batch.results.length === 0 && batch.failures.length === 0 && !options.cancelled?.()) {
     batch.failures.push({
       name: fileName,
-      reason: "No notebook FineNotes can import was found in it.",
+      reason: "No notebook FolioWorks can import was found in it.",
     });
   }
   return batch;

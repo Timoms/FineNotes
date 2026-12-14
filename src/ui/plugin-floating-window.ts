@@ -18,7 +18,7 @@ function runCleanups(cleanups: readonly (() => void)[]): void {
     try {
       cleanup();
     } catch (error) {
-      console.error("FineNotes: a plugin window cleanup failed", error);
+      console.error("FolioWorks: a plugin window cleanup failed", error);
     }
   }
 }

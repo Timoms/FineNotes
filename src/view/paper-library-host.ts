@@ -91,11 +91,11 @@ export class VaultPaperLibrary implements PaperLibraryHost {
           void this.app.fileManager.trashFile(file).then(
             () => {
               this.sizes.delete(path);
-              new Notice(`FineNotes: “${name}” was deleted from My templates.`);
+              new Notice(`FolioWorks: “${name}” was deleted from My templates.`);
               resolve(true);
             },
             (error: unknown) => {
-              new Notice(`FineNotes: couldn't delete that template — ${String(error)}`);
+              new Notice(`FolioWorks: couldn't delete that template — ${String(error)}`);
               resolve(false);
             },
           );
@@ -207,12 +207,12 @@ export class VaultPaperLibrary implements PaperLibraryHost {
                 text,
               );
             }
-            new Notice(`FineNotes: "${name}" is in My templates.`);
+            new Notice(`FolioWorks: "${name}" is in My templates.`);
             settled = true;
             resolve(true);
             return true;
           } catch (error) {
-            new Notice(`FineNotes: couldn't save that paper — ${String(error)}`);
+            new Notice(`FolioWorks: couldn't save that paper — ${String(error)}`);
             return false;
           }
         },
@@ -294,14 +294,14 @@ export class VaultPaperLibrary implements PaperLibraryHost {
       await this.app.vault.createBinary(path, pdf.slice().buffer);
       new Notice(
         pages.length === 1
-          ? `FineNotes: "${paperName(name)}" is in My templates.`
-          : `FineNotes: the ${pages.length} pages of "${paperName(name)}" are in My templates.`,
+          ? `FolioWorks: "${paperName(name)}" is in My templates.`
+          : `FolioWorks: the ${pages.length} pages of "${paperName(name)}" are in My templates.`,
       );
       return true;
     } catch (error) {
       if (current?.() === false) return false;
       new Notice(
-        `FineNotes: couldn't add that as a template — ${String((error as Error).message ?? error)}`,
+        `FolioWorks: couldn't add that as a template — ${String((error as Error).message ?? error)}`,
       );
       return false;
     }

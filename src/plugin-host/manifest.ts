@@ -68,7 +68,7 @@ export function manifestProblem(
     return new PluginHostError(
       "IncompatibleApi",
       id,
-      `Needs SDK ${manifest.api}; this FineNotes provides ${rules.sdkVersion}`,
+      `Needs SDK ${manifest.api}; this FolioWorks provides ${rules.sdkVersion}`,
     );
   }
   for (const capability of manifest.capabilities) {

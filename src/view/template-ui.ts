@@ -188,7 +188,7 @@ export class TemplateGalleryModal extends Modal {
     const head = el.createDiv({ cls: "finenotes-x-gallery-head" });
     head.createSpan({
       cls: "setting-item-description",
-      text: "Free templates shared by people who use FineNotes.",
+      text: "Free templates shared by people who use FolioWorks.",
     });
     const onShare = this.onShare;
     if (onShare) {
@@ -433,8 +433,8 @@ export class ShareTemplateModal extends Modal {
     el.createDiv({
       cls: "setting-item-description finenotes-x-share-intro",
       text:
-        "Everyone who uses FineNotes can find it in the template gallery once it is reviewed. " +
-        "FineNotes opens the submission form on GitHub with this filled in; you attach the file " +
+        "Everyone who uses FolioWorks can find it in the template gallery once it is reviewed. " +
+        "FolioWorks opens the submission form on GitHub with this filled in; you attach the file " +
         "there and send it. You need a free GitHub account.",
     });
     let nameField: { setValue(value: string): unknown } | null = null;

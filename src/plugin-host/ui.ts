@@ -255,7 +255,7 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
         throw new PluginHostError(
           "Unsupported",
           session.pluginId,
-          "This FineNotes has no page actions",
+          "This FolioWorks has no page actions",
         );
       return ports.pageActions.register(session, item);
     },
@@ -303,7 +303,7 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
         throw new PluginHostError(
           "Unsupported",
           session.pluginId,
-          "This FineNotes has no section actions",
+          "This FolioWorks has no section actions",
         );
       return ports.pageActions.registerSection(session, item);
     },
@@ -316,7 +316,7 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
         throw new PluginHostError(
           "Unsupported",
           session.pluginId,
-          "This FineNotes has no contents dialog",
+          "This FolioWorks has no contents dialog",
         );
       let handle: Disposable | null = null;
       let closed = false;
@@ -326,7 +326,7 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
         section: options.section,
         submit: (title) => {
           if (!session.isCurrent(view)) {
-            ports.notice("FineNotes: this document is no longer available.");
+            ports.notice("FolioWorks: this document is no longer available.");
             return;
           }
           session.guard(options.submit)(title);
@@ -376,7 +376,7 @@ export function uiProvider(ports: UiPorts): (session: PluginSession) => UiServic
         throw new PluginHostError(
           "Unsupported",
           session.pluginId,
-          "This FineNotes has no companion palettes",
+          "This FolioWorks has no companion palettes",
         );
       return ports.companion.register(session, palette);
     },
@@ -421,7 +421,7 @@ function openFloatingWindow(
     throw new PluginHostError(
       "Unsupported",
       session.pluginId,
-      "This FineNotes has no floating windows",
+      "This FolioWorks has no floating windows",
     );
   if (!session.isCurrent(view))
     throw new PluginHostError("StaleContext", session.pluginId, "The view has moved on");
@@ -538,14 +538,14 @@ function addToolbarItem(
     throw new PluginHostError(
       "Unsupported",
       session.pluginId,
-      "This FineNotes has no plugin tools",
+      "This FolioWorks has no plugin tools",
     );
   }
   if (("menu" in action || "accessory" in action || "selectable" in action) && !openOptions) {
     throw new PluginHostError(
       "Unsupported",
       session.pluginId,
-      "This FineNotes has no plugin toolbar menus",
+      "This FolioWorks has no plugin toolbar menus",
     );
   }
   if (!item.label.trim()) {
@@ -587,7 +587,7 @@ function addToolbarItem(
         throw new PluginHostError(
           "Unsupported",
           session.pluginId,
-          "This FineNotes has no plugin toolbar menus",
+          "This FolioWorks has no plugin toolbar menus",
         );
       }
       const context = session.viewContext(view);

@@ -61,7 +61,7 @@ it("reserves model preflight for one request at a time", async () => {
 
   expect(check).toHaveBeenCalledTimes(1);
   expect(notices.map((notice) => notice.message)).toContain(
-    "FineNotes: a recording is already being transcribed on this device.",
+    "FolioWorks: a recording is already being transcribed on this device.",
   );
   expect(read).not.toHaveBeenCalled();
   await transcriber.start({ ...job, current: () => true, durationMs: 30 * 60 * 60 * 1000 });

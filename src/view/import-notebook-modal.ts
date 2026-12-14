@@ -182,7 +182,7 @@ export class ImportNotebookModal extends Modal {
           !isImportFileName(files[index].name),
       )
     ) {
-      new Notice("FineNotes: the selected files are unavailable.");
+      new Notice("FolioWorks: the selected files are unavailable.");
       return [];
     }
     if (reportRefused && refused) new Notice(refused);
@@ -747,7 +747,10 @@ export class ImportNotebookModal extends Modal {
       });
     } catch (error) {
       if (this.options.current())
-        new Notice(`FineNotes: couldn't open the imported notebook — ${errorMessage(error)}`, 8000);
+        new Notice(
+          `FolioWorks: couldn't open the imported notebook — ${errorMessage(error)}`,
+          8000,
+        );
     } finally {
       running = false;
     }
@@ -768,7 +771,7 @@ export class ImportNotebookModal extends Modal {
       });
     } catch (error) {
       if (this.options.current())
-        new Notice(`FineNotes: couldn't reopen import — ${errorMessage(error)}`, 8000);
+        new Notice(`FolioWorks: couldn't reopen import — ${errorMessage(error)}`, 8000);
     } finally {
       running = false;
     }

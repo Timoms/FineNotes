@@ -47,7 +47,7 @@ const SOURCE_NAMES: Readonly<Record<string, string>> = {
   remarkable: "reMarkable",
   supernote: "Supernote",
   freenotes: "FreeNotes",
-  template: "FineNotes template",
+  template: "FolioWorks template",
   pdf: "a PDF",
 };
 
@@ -96,7 +96,7 @@ export function selectFiles(
   const one = others.length === 1;
   return {
     accepted,
-    refused: `${named} ${one ? "is not a notebook" : "are not notebooks"} FineNotes can import, so ${one ? "it was" : "they were"} left out.`,
+    refused: `${named} ${one ? "is not a notebook" : "are not notebooks"} FolioWorks can import, so ${one ? "it was" : "they were"} left out.`,
   };
 }
 

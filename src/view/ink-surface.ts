@@ -7404,7 +7404,7 @@ export class InkSurface {
     if (!text) return;
     void writeSystemText(text).then(
       () => new Notice("Text copied."),
-      () => new Notice("FineNotes could not use the clipboard here."),
+      () => new Notice("FolioWorks could not use the clipboard here."),
     );
   }
 
@@ -7954,7 +7954,7 @@ export class InkSurface {
     this.clearSelection();
     this.drawingLock = true;
     this.syncProtectionZones();
-    new Notice("FineNotes: draw a rectangle to protect the ink inside it.");
+    new Notice("FolioWorks: draw a rectangle to protect the ink inside it.");
   }
 
   /** The next selection gesture copies the revealed page rectangle as a PNG. */
@@ -7963,7 +7963,7 @@ export class InkSurface {
     this.setTool("select");
     this.clearSelection();
     this.drawingSmartClip = true;
-    new Notice("FineNotes: draw a rectangle to copy it.");
+    new Notice("FolioWorks: draw a rectangle to copy it.");
   }
 
   private lockRectangle(index: number, bounds: Bounds): void {
@@ -9620,7 +9620,7 @@ export class InkSurface {
       const pasted = this.practice
         ? this.paste({ pageId, at })
         : this.pasteFineNotes({ pageId, at });
-      if (!pasted && !ink) new Notice("FineNotes: nothing to paste.");
+      if (!pasted && !ink) new Notice("FolioWorks: nothing to paste.");
       return;
     }
     const document = this.doc;
@@ -9640,8 +9640,8 @@ export class InkSurface {
       if (this.pasteFineNotes({ pageId, at })) return;
       new Notice(
         found.kind === "unavailable"
-          ? "FineNotes: couldn't read the clipboard here."
-          : "FineNotes: nothing to paste.",
+          ? "FolioWorks: couldn't read the clipboard here."
+          : "FolioWorks: nothing to paste.",
       );
     });
   }
@@ -10088,7 +10088,7 @@ export class InkSurface {
       if (target.current()) await target.save(bytes, width, height);
     } catch (error) {
       if (target.current()) {
-        new Notice(`FineNotes: couldn't save the sticker — ${errorMessage(error)}`, 8000);
+        new Notice(`FolioWorks: couldn't save the sticker — ${errorMessage(error)}`, 8000);
       }
     } finally {
       canvas.width = 0;
@@ -10159,7 +10159,7 @@ export class InkSurface {
     this.history.push(this.doc, new SetImageLocked(sel.pageId, sel.image, true));
     this.syncLockBadges();
     this.changed();
-    new Notice("FineNotes: image locked. To unlock it, hold the lasso on it.");
+    new Notice("FolioWorks: image locked. To unlock it, hold the lasso on it.");
   }
 
   /** Unlock a picture from the tap-and-hold bar, and select it. */
@@ -12108,7 +12108,7 @@ export class InkSurface {
     const box = this.pageLayout.boxes[pageIndex];
     const snapshot = this.snapshotPage();
     if (!page || !box || !snapshot) {
-      new Notice("FineNotes: this device cannot copy image clips.");
+      new Notice("FolioWorks: this device cannot copy image clips.");
       return;
     }
     const pageRect = {
@@ -12148,9 +12148,9 @@ export class InkSurface {
     void png
       .then((blob) => {
         storeSmartClip(blob);
-        new Notice("Smart Clip ready. Use Paste in FineNotes to place it.");
+        new Notice("Smart Clip ready. Use Paste in FolioWorks to place it.");
       })
-      .catch(() => new Notice("FineNotes: the clip could not be encoded."));
+      .catch(() => new Notice("FolioWorks: the clip could not be encoded."));
   }
 
   /**

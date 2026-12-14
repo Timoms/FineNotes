@@ -1,47 +1,16 @@
-# FineNotesX
+# FolioWorks
 
-FineNotesX is the independently installable fork in this repository. Its Obsidian plugin ID is
-`finenotes-x`, so it can be enabled beside the community `finenotes` plugin without sharing plugin
-settings, device state, OAuth callbacks, or keychain entries. Notebook files stay format-compatible.
+FolioWorks is an extensible notebook workspace for Obsidian, built for school and work. Write by hand, annotate PDFs, and keep your pages and attachments in your vault.
 
-Handwriting notebooks for any stylus, inspired by Goodnotes: Apple Pencil, Android tablet pens, and pen tablets on Windows, macOS or Linux. Real pages, paper templates, snapping shapes, PDF annotation and pictures, kept as plain files in your vault.
+FolioWorks was previously named FineNotesX. Its Obsidian plugin ID is still `finenotes-x`, so existing installs keep their settings and notebooks. It can be installed alongside [upstream FineNotes](https://github.com/Joost-8/FineNotes).
 
-Most handwriting plugins for Obsidian give you an infinite canvas. FineNotes
-gives you **pages**, as Goodnotes does. A page has a fixed size, so ink stays
-exactly where you wrote it on an iPad, a phone and a laptop, whatever the width
-of the window.
-
-**Follow FineNotes:** [X](https://x.com/finenotes_) · [Instagram](https://www.instagram.com/finenotesobsidian/) · [TikTok](https://www.tiktok.com/@finenotesobsidian) · [YouTube](https://www.youtube.com/@FineNotesAtObsidian)
-
-**Ideas and questions:** [Discussions](https://github.com/Joost-8/FineNotes/discussions)
-
-## Why I made FineNotes
-
-FineNotes started as a personal project because I was tired of all the paid
-note-taking apps on the App Store, such as Goodnotes and Notability, combined
-with the bad performance of Apple Notes as an alternative. I was also tired of
-companies being the ones responsible for keeping your notes in their cloud,
-something that Obsidian fixes. Furthermore, I was struggling with compatibility
-issues between my PC, which runs Windows, and my Apple devices, which made
-synchronization a very arduous task, to say the least.
-
-The purpose of this plugin is to be a complete alternative to those note-taking
-apps. It can't have every feature a native App Store app has, because it runs
-as TypeScript inside Obsidian, with the memory limits that come with that. But
-I think that with future releases and your feedback it can get very close. For
-now it has all the essential features; only some extra, handy ones from those
-apps are still missing.
-
-Hope you guys enjoy this and give me some
-[feedback](https://github.com/Joost-8/FineNotes/issues)!
-
-— Joost
+FolioKit is the SDK used by the bundled plugins. Start with the [developer example](examples/plugin-template/README.md) and the [FolioKit specification](docs/architecture/PLUGIN_SDK_SPEC.md).
 
 ## Features
 
 **Handwriting recognition on your device: Grape (handwriting recognizer model)**
 
-- FineNotes reads your handwriting with its own model, Grape, on your
+- FolioWorks reads your handwriting with its own model, Grape, on your
   device and offline. Grape is a one-time 3.5 MB download the first time
   you use it; after that nothing leaves the device, and no account or key
   is needed.
@@ -140,60 +109,14 @@ Hope you guys enjoy this and give me some
   an S Pen), or a pen tablet or pen screen on Windows, macOS or Linux. It also
   works with a mouse, a trackpad or a finger, and on a phone.
 - It is tested most on the iPad. Android and Linux have had less testing so
-  far, so please [report](https://github.com/Joost-8/FineNotes/issues) anything
+  far, so please [report](https://github.com/Timoms/FineNotes/issues) anything
   that does not work there.
 
 ## Install
 
-### FineNotesX fork
+Download `main.js`, `manifest.json`, and `styles.css` from the [latest FolioWorks release](https://github.com/Timoms/FineNotes/releases/latest). Copy the files into `<your vault>/.obsidian/plugins/finenotes-x/`, reload Obsidian, and enable **FolioWorks** under Community plugins. If you already use FineNotesX, copy the new files over the old build in the same folder.
 
-Build or download `main.js`, `manifest.json`, and `styles.css`, then put them in
-`<your vault>/.obsidian/plugins/finenotes-x/`. Reload Obsidian and enable **FineNotesX** under
-Community plugins. Keep the official plugin in `.obsidian/plugins/finenotes/` if you want both.
-
-### Official FineNotes
-
-- **From Obsidian:** open Settings, then Community plugins, then Browse. Search
-  for "FineNotes", install it and enable it. Or open the
-  [FineNotes page](https://community.obsidian.md/plugins/finenotes) in the
-  Obsidian community directory and choose **Add to Obsidian**.
-- **Beta versions:** install the
-  [BRAT](https://github.com/TfTHacker/obsidian42-brat) plugin, and add
-  `Joost-8/FineNotes`.
-- **By hand:** download `main.js`, `manifest.json` and `styles.css` from the
-  [latest release](https://github.com/Joost-8/FineNotes/releases/latest) into
-  `<your vault>/.obsidian/plugins/finenotes/`. Then enable the plugin under
-  Community plugins.
-- **With an AI assistant:** paste the prompt in
-  [INSTALL_WITH_AI.md](INSTALL_WITH_AI.md) into one that can run commands on
-  your computer; it installs Obsidian too.
-- **With a link:** on a device with Obsidian, open
-  `obsidian://show-plugin?id=finenotes` (paste it in the browser's address
-  bar), or tap **Add to Obsidian** on the
-  [FineNotes page](https://community.obsidian.md/plugins/finenotes), which is
-  the same link. It opens FineNotes in Obsidian, ready to install. If community
-  plugins are still off, it opens the page to turn them on first; open the
-  link again after that.
-
-### New to Obsidian?
-
-Obsidian is a free notes app that keeps everything as plain files in a folder
-on your device, called a _vault_. FineNotes runs inside it. On an iPad:
-
-1. Install [Obsidian](https://apps.apple.com/app/obsidian-connected-notes/id1557175442)
-   from the App Store, open it, and tap **Create new vault**. Give it any name.
-2. Open the
-   [FineNotes page](https://community.obsidian.md/plugins/finenotes) and tap
-   **Add to Obsidian**.
-3. The first time, Obsidian opens its Community plugins settings instead:
-   allow community plugins there, then go back and tap **Add to Obsidian**
-   again. Tap **Install**, then **Enable**.
-4. FineNotes welcomes you with a short tour, a way to bring your notebooks over
-   from Goodnotes, Notability, Noteful, reMarkable and other apps, and a button
-   for a new notebook.
-
-To have your notebooks on several devices, sync the vault: with Obsidian Sync,
-iCloud, or any app that syncs a folder.
+You can also install with [BRAT](https://github.com/TfTHacker/obsidian42-brat) by adding the repository `Timoms/FineNotes`.
 
 ### Open a notebook from the home screen
 
@@ -209,7 +132,7 @@ bookmark.
 1. Open a new notebook, with the notebook button in the left ribbon or the
    command **New notebook or page…**. You can also right-click a folder in the
    file explorer and choose **New notebook**. Turn this entry off with
-   **Show New notebook in right-click menu** in FineNotes settings.
+   **Show New notebook in right-click menu** in FolioWorks settings.
    The file explorer’s top bar also has a **New notebook** button, controlled
    by **Show New notebook in file explorer bar**. The right-click entry starts enabled; the top-bar button starts disabled.
    Choose a cover, a paper and a size.
@@ -383,13 +306,13 @@ audio.
 
 Grape (handwriting recognizer model) reads your ink on the device a few
 seconds after you stop writing: notebook search and Obsidian's search then
-find it. Nothing leaves the device. Switch it off under Settings → FineNotes
+find it. Nothing leaves the device. Switch it off under Settings → FolioWorks
 → Models on this device → **Read handwriting on this device**.
 
 Grape is kept in the plugin's `handwriting` folder, so vault sync brings it
-to your other devices. If you already used FineNotes, it puts its built-in
+to your other devices. If you already used FolioWorks, it puts its built-in
 copy there by itself. On a new install, the first time a handwriting
-feature needs it, FineNotes offers a one-time 3.5 MB download (with **Not
+feature needs it, FolioWorks offers a one-time 3.5 MB download (with **Not
 now**). Settings → Models on this device shows it, with **Re-download**
 and **Remove**.
 
@@ -418,7 +341,7 @@ handwriting. It is open source (Apache 2.0) at
 
 ### AI (optional)
 
-1. Open Settings → FineNotes → **AI with your own key**, and tap **Show**.
+1. Open Settings → FolioWorks → **AI with your own key**, and tap **Show**.
 2. Choose an **AI service**: Anthropic (Claude), OpenAI (GPT), Google
    (Gemini), OpenRouter, or a **Custom endpoint** such as Ollama.
 3. Tap **Add key** and paste your API key. For OpenRouter you can tap
@@ -486,7 +409,7 @@ for you to type in.
 
 - **Switch off Scribble** in the iPad's Settings app, under Apple Pencil →
   Scribble. This iPadOS handwriting feature can take a fast Pencil stroke for
-  itself before FineNotes sees it, and the stroke goes missing.
+  itself before FolioWorks sees it, and the stroke goes missing.
 - **Keep the screen on while you record.**
 - **A notebook that opens read-only** did not load its ink, usually because a
   sync had not finished. Nothing on disk has changed: reopen it once the sync
@@ -494,7 +417,7 @@ for you to type in.
 - **Ink looks garbled?** Switch off **Desynchronized canvas** in the settings.
 - **Reporting a bug:** run **Show or hide the input debug overlay** and make a
   screen recording. For a shape that will not snap, run **Copy shape
-  diagnostics**: it saves a note, "FineNotes shape diagnostics.md", to paste
+  diagnostics**: it saves a note, "FolioWorks shape diagnostics.md", to paste
   into the issue.
 
 ## How your notes are stored
@@ -514,7 +437,7 @@ for you to type in.
 
 ## Privacy and network use
 
-FineNotes works fully offline. It sends nothing anywhere, and it has no
+FolioWorks works fully offline. It sends nothing anywhere, and it has no
 telemetry, no ads and no account. Your handwriting is read by Grape
 (handwriting recognizer model) on the device; practice files and what Grape
 learns from them stay in your vault.
@@ -534,26 +457,26 @@ into the plugin, to keep the plugin small:
 - **When:** once, after you tap **Download** on the card that appears the
   first time a handwriting feature needs it, or in Settings → Models on
   this device. A file
-  already in your vault (written by an earlier FineNotes, or synced from
-  another device) is checked and used, not downloaded again. FineNotes checks
+  already in your vault (written by an earlier FolioWorks, or synced from
+  another device) is checked and used, not downloaded again. FolioWorks checks
   the file's size and SHA-256 checksum before using it, and a newer Grape
   arrives the same way, with a plugin update.
 - **What GitHub sees:** like any download, your IP address, once.
 
 **The template gallery.** It downloads only when you open it (Browse
-template gallery), from FineNotes' own gallery on GitHub
+template gallery), from the FineNotes community gallery on GitHub
 ([Joost-8/FineNotes-templates](https://github.com/Joost-8/FineNotes-templates)),
 or from another address set in Settings → Pages and notebooks:
 its list of templates, their preview pictures, and the one template you
 choose to add. Nothing about you or your vault is sent. A template is only
 accepted if it is a PDF, PNG, JPEG or WebP file of at most 40 MB, or a
-FineNotes template file, so nothing in it can run.
+FolioWorks template file, so nothing in it can run.
 
-**Checking for updates.** Once a day at most, FineNotes reads the version
+**Checking for updates.** Once a day at most, FolioWorks reads the version
 number in its own `manifest.json` on GitHub
-(`raw.githubusercontent.com/Joost-8/FineNotes/main/manifest.json`, the file
+(`raw.githubusercontent.com/Timoms/FineNotes/main/manifest.json`, the file
 Obsidian's own updater reads), and puts a dot on the toolbar's gear when a
-newer FineNotes is out. Nothing about you or your vault is sent; GitHub sees
+newer FolioWorks is out. Nothing about you or your vault is sent; GitHub sees
 your IP address, as with any download. It only tells you: updating is still
 done by Obsidian, under Settings → Community plugins. Switch it off in
 Settings → Advanced → Check for updates.
@@ -603,11 +526,11 @@ when the window changes width. An infinite canvas has no such anchor.
 **Input.** Pointer events tell the Pencil and fingers apart:
 
 - The Pencil writes; one finger scrolls, two pinch, and a palm is ignored.
-- FineNotes reads the extra samples the iPad gathers between frames, so fast
+- FolioWorks reads the extra samples the iPad gathers between frames, so fast
   handwriting stays smooth.
 - It does not draw the samples the iPad predicts: they guess wrong at every
   turn, and the ink would swing.
-- iPadOS wants a still pen for itself (long press, Scribble), so FineNotes claims
+- iPadOS wants a still pen for itself (long press, Scribble), so FolioWorks claims
   those touches first. A still pen that iPadOS cancels counts as the hold it
   was, which is what lets draw-and-hold snap shapes.
 
@@ -640,7 +563,7 @@ base64. Points are rounded to 1/100 of a unit and pressure to 1/255, which keeps
 files small without visible loss.
 
 The format is written down in [`contracts/api.md`](contracts/api.md), and 559
-golden files pin its exact bytes. FineNotes writes only its own frontmatter keys,
+golden files pin its exact bytes. FolioWorks writes only its own frontmatter keys,
 its ink block and its text section; the rest of your note is never touched.
 
 **AI.** Requests go through Obsidian's own network API, because a web view's
@@ -667,7 +590,7 @@ build.
 
 - Handwriting lives in its own notebook files; it is not placed inside other
   notes. To refer to it, link to a notebook or to one of its pages.
-- Coming from GoodObsidian? Your settings carry over the first time FineNotes
+- Coming from GoodObsidian? Your settings carry over the first time FolioWorks
   starts. Custom hotkeys have to be set again, and you can remove the old
   plugin afterwards.
 - Do not run InkedMark in the same vault: both open `.ink.md` files.
@@ -675,11 +598,11 @@ build.
 ## Feedback and community
 
 - **Ideas and questions:** start a thread in
-  [Discussions](https://github.com/Joost-8/FineNotes/discussions).
-- **Something broken?** [Report a bug](https://github.com/Joost-8/FineNotes/issues/new/choose):
+  [Discussions](https://github.com/Timoms/FineNotes/discussions).
+- **Something broken?** [Report a bug](https://github.com/Timoms/FineNotes/issues/new/choose):
   the form says which diagnostics help with which problem.
-- **Follow FineNotes** for news, tips and demos: [X](https://x.com/finenotes_) · [Instagram](https://www.instagram.com/finenotesobsidian/) · [TikTok](https://www.tiktok.com/@finenotesobsidian) · [YouTube](https://www.youtube.com/@FineNotesAtObsidian).
-- The same links are in Settings → FineNotes → Feedback and community.
+- **Follow FolioWorks** for news, tips and demos: [X](https://x.com/finenotes_) · [Instagram](https://www.instagram.com/finenotesobsidian/) · [TikTok](https://www.tiktok.com/@finenotesobsidian) · [YouTube](https://www.youtube.com/@FineNotesAtObsidian).
+- The same links are in Settings → FolioWorks → Feedback and community.
 - Everyone taking part is expected to follow the
   [code of conduct](CODE_OF_CONDUCT.md).
 
@@ -691,7 +614,7 @@ build.
   (Apache 2.0), trained on BRUSH, IAM-OnDB, UNIPEN, PluColl and
   UJIpenchars2; the attributions are in `THIRD_PARTY_NOTICES.txt`.
 - PDFs are rendered with the PDF.js that Obsidian ships.
-- FineNotes began as a fork of
+- FolioWorks is based on Joost’s [FineNotes](https://github.com/Joost-8/FineNotes), which began as a fork of
   [InkedMark](https://github.com/pcrausaz/obsidian-inkedmark) by Pascal
   Crausaz, and has since been rewritten; it no longer contains InkedMark's
   code. Thanks for the start.
@@ -713,17 +636,17 @@ is then copied there.
 
 Bug reports and ideas are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md), or go
 straight to the
-[issues](https://github.com/Joost-8/FineNotes/issues). For an iPad problem, a
+[issues](https://github.com/Timoms/FineNotes/issues). For an iPad problem, a
 screen recording with **Show or hide the input debug overlay** switched on
 helps more than anything else.
 
 ## License
 
-FineNotes is licensed under the
+FolioWorks is licensed under the
 [GNU General Public License v3.0 or later](LICENSE).
 
 Versions before 2.0.0 were released under the MIT licence, and code
 contributed before 2.0.0 was contributed under it; its notice is kept in
-[LICENSE-MIT](LICENSE-MIT). The handwriting model, Grape, which FineNotes
+[LICENSE-MIT](LICENSE-MIT). The handwriting model, Grape, which FolioWorks
 downloads on first use, is licensed separately under the Apache License 2.0
 ([models/LICENSE](models/LICENSE)).

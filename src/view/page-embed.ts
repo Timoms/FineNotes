@@ -267,7 +267,7 @@ export class PageEmbeds extends Component {
         if (!embed.visible || !this.live.has(embed) || embed.busy) continue;
         const run = this.refresh(embed)
           .catch((error: unknown) => {
-            console.error("FineNotes: could not draw an embedded page", error);
+            console.error("FolioWorks: could not draw an embedded page", error);
             embed.showLink("unreadable");
           })
           .finally(() => {

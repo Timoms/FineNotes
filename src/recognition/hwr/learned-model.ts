@@ -207,7 +207,7 @@ export function learnStepText(lines: number, corrections: number, model: boolean
   if (total < MIN_PRACTICE_LINES) {
     return (
       `Copy at least ${MIN_PRACTICE_LINES} lines first (${total} so far). ` +
-      "Then FineNotes learns from them on this device, in a few minutes."
+      "Then FolioWorks learns from them on this device, in a few minutes."
     );
   }
   const words = corrections > 0 ? ` and ${plural(corrections, "corrected word")}` : "";

@@ -64,7 +64,7 @@ export function writeBundle(
 ): Uint8Array {
   const view = new DataView(original.buffer, original.byteOffset, original.byteLength);
   if (original.byteLength < 12 || view.getUint32(0, true) !== MAGIC) {
-    throw new Error("not a FineNotes handwriting model");
+    throw new Error("not a FolioWorks handwriting model");
   }
   // The version says how the header is read (bundle.ts), so it is kept.
   const version = view.getUint32(4, true);

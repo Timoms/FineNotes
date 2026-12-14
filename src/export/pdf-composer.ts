@@ -23,7 +23,7 @@ export class PdfComposer {
   ): Promise<PdfComposer> {
     const output = await PDFDocument.create();
     output.setTitle(title);
-    output.setProducer("FineNotes");
+    output.setProducer("FolioWorks");
     output.setCreationDate(new Date());
     return new PdfComposer(output, readPdf);
   }

@@ -765,7 +765,7 @@ export class PluginHost {
       throw new PluginHostError(
         "Unsupported",
         manifest.id,
-        `This FineNotes does not provide "${capability}"`,
+        `This FolioWorks does not provide "${capability}"`,
       );
     }
     const service = provide(this.sessionFor(record, activation));

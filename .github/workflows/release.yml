@@ -51,7 +51,7 @@ jobs:
             found { print }
           ' CHANGELOG.md > release-notes.md
           if ! [ -s release-notes.md ]; then
-            echo "GoodObsidian $TAG. Install via Community Plugins or BRAT; manual install uses the three attached files." > release-notes.md
+            echo "FolioWorks $TAG. Install via BRAT or copy the three attached files into the plugin folder." > release-notes.md
           fi
           cat release-notes.md
 
@@ -66,6 +66,6 @@ jobs:
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" $prerelease \
-            --title "$TAG" \
+            --title "FolioWorks $TAG" \
             --notes-file release-notes.md \
             main.js manifest.json styles.css

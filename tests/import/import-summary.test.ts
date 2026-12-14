@@ -92,12 +92,12 @@ describe("import summary", () => {
       refused: "",
     });
     expect(sortDropped(f("a.goodnotes", "photo.png")).refused).toBe(
-      "photo.png is not a notebook FineNotes can import, so it was left out.",
+      "photo.png is not a notebook FolioWorks can import, so it was left out.",
     );
     const many = sortDropped(f("a.docx", "b.png", "c.md", "d.txt"));
     expect(many.accepted).toEqual([]);
     expect(many.refused).toBe(
-      "a.docx, b.png and 2 more are not notebooks FineNotes can import, so they were left out.",
+      "a.docx, b.png and 2 more are not notebooks FolioWorks can import, so they were left out.",
     );
   });
 

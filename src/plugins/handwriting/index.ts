@@ -240,7 +240,7 @@ export function handwritingPlugin(): PluginDefinition {
             if (!view) return;
             const page = handwriting.page(view);
             if (!page) {
-              context.service("ui").notice("FineNotes: no page to read.");
+              context.service("ui").notice("FolioWorks: no page to read.");
               return;
             }
             const dialog = handwriting.readingDialog(view, page.pageNumber);

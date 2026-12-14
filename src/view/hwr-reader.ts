@@ -32,7 +32,7 @@ export class HwrReadingModal extends Modal {
     this.contentEl.createDiv({
       cls: "finenotes-x-beta-note",
       text:
-        "Beta: reading handwriting is new in FineNotes and misreads some words. " +
+        "Beta: reading handwriting is new in FolioWorks and misreads some words. " +
         "Check the text before you rely on it.",
     });
     this.statusEl = this.contentEl.createDiv({
@@ -72,8 +72,8 @@ export class HwrReadingModal extends Modal {
         button.setButtonText("Copy text").onClick(() => {
           const text = reading.lines.map((l) => l.text).join("\n");
           writeSystemText(text).then(
-            () => new Notice("FineNotes: page text copied."),
-            () => new Notice("FineNotes: could not copy here; select the text instead."),
+            () => new Notice("FolioWorks: page text copied."),
+            () => new Notice("FolioWorks: could not copy here; select the text instead."),
           );
         }),
       )

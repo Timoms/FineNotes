@@ -5,6 +5,8 @@
  *   1. $OBSIDIAN_PLUGIN_DIR environment variable
  *   2. the trimmed contents of a gitignored `.deploy-target` file at repo root
  *
+ * `npm run build-main` uses the gitignored `.deploy-target-main` file instead.
+ *
  * The target is the plugin folder itself, e.g.
  *   <vault>/.obsidian/plugins/finenotes-x
  *
@@ -19,17 +21,31 @@ import { join } from "node:path";
 import process from "node:process";
 
 const ARTIFACTS = ["manifest.json", "styles.css", "main.js"];
-const TARGET_FILE = ".deploy-target";
 
-/** @returns {string | null} absolute/relative plugin dir, or null if unset. */
-export function resolveDeployDir() {
+/**
+ * @param {"default" | "main"} target
+ * @returns {string | null} absolute/relative plugin dir, or null if unset.
+ */
+export function resolveDeployDir(target = "default") {
+  if (target === "main") {
+    const dir = readDeployTarget(".deploy-target-main");
+    if (!dir) {
+      throw new Error(
+        "Set the main vault plugin folder path in `.deploy-target-main` before running `npm run build-main`.",
+      );
+    }
+    return dir;
+  }
+
   const env = process.env.OBSIDIAN_PLUGIN_DIR;
   if (env && env.trim()) return env.trim();
-  if (existsSync(TARGET_FILE)) {
-    const value = readFileSync(TARGET_FILE, "utf8").trim();
-    if (value) return value;
-  }
-  return null;
+  return readDeployTarget(".deploy-target");
+}
+
+/** @param {string} file */
+function readDeployTarget(file) {
+  if (!existsSync(file)) return null;
+  return readFileSync(file, "utf8").trim() || null;
 }
 
 /**

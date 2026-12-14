@@ -232,7 +232,7 @@ class Converter {
     }
     if (this.unknownPaper > 0) {
       warnings.push(
-        `The paper of ${plural(this.unknownPaper, "page")} is not one FineNotes knows; ` +
+        `The paper of ${plural(this.unknownPaper, "page")} is not one FolioWorks knows; ` +
           "it came over as blank paper.",
       );
     }

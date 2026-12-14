@@ -657,7 +657,7 @@ describe("which rows show", () => {
     plugin.updates.available = "2.4.2";
     const drawn = renderRow(rows(makeTab(plugin).tab)[0].def);
     expect(drawn.settingEl.find("finenotes-x-callout-title")?.textContent).toMatch(
-      /^FineNotesX 2\.4\.2 is out/,
+      /^FolioWorks 2\.4\.2 is out/,
     );
     const opened: string[] = [];
     vi.stubGlobal("window", { open: (url: string) => opened.push(url) });

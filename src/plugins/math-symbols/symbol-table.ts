@@ -45,7 +45,7 @@ export function renderSymbolTable(
   mount.onClose(() => cancelDrags.forEach((cancel) => cancel()));
   const practice = parent.createEl("button", {
     cls: "finenotes-x-math-practice clickable-icon",
-    text: "Teach FineNotes my symbols",
+    text: "Teach FolioWorks my symbols",
   });
   mount.icon(practice.createSpan({ cls: "finenotes-x-math-practice-icon" }), "pen-line");
   practice.addEventListener("click", mount.guard(actions.practice));

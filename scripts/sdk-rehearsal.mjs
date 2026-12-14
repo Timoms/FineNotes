@@ -9,8 +9,8 @@ import { build } from "esbuild";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
-const workspace = await mkdtemp(join(tmpdir(), "finenotes-sdk-rehearsal-"));
-const name = "@finenotes-x/sdk";
+const workspace = await mkdtemp(join(tmpdir(), "foliokit-rehearsal-"));
+const name = "@folioworks/foliokit";
 const sdk = join(workspace, "node_modules", name);
 const entry = join(sdk, "index.mjs");
 await mkdir(sdk, { recursive: true });

@@ -1,22 +1,26 @@
 # Changelog
 
-All notable changes to FineNotes (called GoodObsidian until 0.10.0) are
-documented here. The format follows
+This changelog covers FolioWorks, formerly FineNotesX, and includes the
+inherited FineNotes and GoodObsidian release history. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [semver](https://semver.org/). The GitHub Release notes for each tag are
 extracted from the matching section of this file by `release.yml`.
 
 ## [Unreleased]
 
-### Added
+## [3.0.0] - 2026-12-14
 
-- **A dot when a newer FineNotes is out.** Once a day FineNotes reads the
-  version of its newest release on GitHub and puts a dot on the toolbar's
-  gear, with "Update available" under it until you close it with its ✕
-  (once per version). A tap on it, or the line at the top of FineNotes'
-  settings, opens FineNotes in Community plugins. It only tells you;
-  Obsidian still does the updating. Switch it off under Advanced → Check
-  for updates.
+- **FineNotesX is now FolioWorks.** Update in the same `finenotes-x` plugin
+  folder to keep your notebooks, settings, and shortcuts.
+- **Tools & plugins.** Open FolioWorks settings to view bundled plugins and
+  configure their tools. The calculator, math symbols, stickers, templates,
+  page tools, and other features run on the new plugin host.
+- **FolioKit.** The preview SDK includes capability declarations and services
+  for commands, tools, settings, document actions, and overlays. Developers can
+  use the example in a FolioWorks source build.
+- **Update notifications.** FolioWorks checks the GitHub version once a day
+  and marks the settings gear when an update is available. You can turn off
+  the check in Advanced settings.
 
 ## [2.4.1] - 2026-10-22
 

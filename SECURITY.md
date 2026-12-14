@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release of FineNotes receives security fixes.
+Only the latest release of FolioWorks receives security fixes.
 
 ## Reporting a vulnerability
 
@@ -28,4 +28,4 @@ or iOS/iPadOS).
   agreement, background runs are skipped.
 - **Build provenance.** Release files carry GitHub build-provenance
   attestations. Verify them with
-  `gh attestation verify main.js --repo Joost-8/FineNotes`.
+  `gh attestation verify main.js --repo Timoms/FineNotes`.

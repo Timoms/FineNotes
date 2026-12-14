@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for taking the time. The more exactly you describe what happened, the faster it can be fixed.
         For a security problem, do not open an issue: use **Security → Report a vulnerability** instead.
-        Questions and ideas are welcome in [Discussions](https://github.com/Joost-8/FineNotes/discussions).
+        Questions and ideas are welcome in [Discussions](https://github.com/Timoms/FineNotes/discussions).
   - type: dropdown
     id: area
     attributes:
@@ -59,8 +59,8 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: FineNotes version (Settings → Community plugins), Obsidian version (Settings → About), and your iPadOS/OS version.
-      placeholder: "FineNotes 2.0.0, Obsidian 1.13.8, iPadOS 26.1"
+      description: FolioWorks version (Settings → Community plugins), Obsidian version (Settings → About), and your iPadOS/OS version.
+      placeholder: "FolioWorks 2.0.0, Obsidian 1.13.8, iPadOS 26.1"
     validations:
       required: true
   - type: markdown
@@ -70,9 +70,9 @@ body:
 
         Run these from Obsidian's command palette (Ctrl/Cmd+P on a computer; on an iPad, swipe down on a note or use the command button). Pick what fits your problem:
 
-        - **Writing, erasing, scrolling or zooming feels wrong** → run **FineNotes: Show or hide the input debug overlay**, then make a **screen recording** while it happens. The overlay shows what FineNotes received from the pen and fingers. Turn it off again with the same command.
-        - **A shape did not snap, or the ink looks wobbly or broken** → draw the problem a few times, then run **FineNotes: Copy shape diagnostics** and paste the result in the *Diagnostics* box below. It copies your recent strokes (their points, timing and how they were recognised) and also saves them as a note called *FineNotes shape diagnostics*; nothing else from your notes.
-        - **Handwriting is read wrongly** → run **FineNotes: Show this page read on this device** and add a screenshot of what it shows next to the page.
+        - **Writing, erasing, scrolling or zooming feels wrong** → run **FolioWorks: Show or hide the input debug overlay**, then make a **screen recording** while it happens. The overlay shows what FolioWorks received from the pen and fingers. Turn it off again with the same command.
+        - **A shape did not snap, or the ink looks wobbly or broken** → draw the problem a few times, then run **FolioWorks: Copy shape diagnostics** and paste the result in the *Diagnostics* box below. It copies your recent strokes (their points, timing and how they were recognised) and also saves them as a note called *FolioWorks shape diagnostics*; nothing else from your notes.
+        - **Handwriting is read wrongly** → run **FolioWorks: Show this page read on this device** and add a screenshot of what it shows next to the page.
         - **A notebook looks wrong, lost something or will not open** → attach the notebook file itself (`Name.notebook.md` in your vault). Only do this if you are fine with sharing what is in it; a small test notebook that shows the problem works just as well. If GitHub refuses the file, put it in a `.zip` first.
   - type: textarea
     id: diagnostics
